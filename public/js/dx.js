@@ -124,7 +124,8 @@ function particles(age,z,strength){
 }
 function draw(){
   const summon=action===0, attack=action===1;
-  const age=t-[.76,.61,.58][action], strength=.7+power/6000;
+  const launch=.37, flight=.16;
+  const age=t-[.76,launch+flight,.58][action], strength=.7+power/6000;
   const z=attack?-1.33:0;
   const impact=age<0?0:Math.exp(-age*5)*(attack?strength:1);
   uniforms.focusTime.value=t-age;
@@ -143,8 +144,8 @@ function draw(){
   if(attack){
     // At contact the two 2.34-unit cards meet edge to edge. Hold briefly before recoil.
     const wind=smooth((t-.05)/.32);
-    const dash=clamp((t-.37)/.24);
-    const drive=dash*dash;
+    const dash=clamp((t-launch)/flight);
+    const drive=dash*(.15+.85*dash);
     const back=clamp((age-.055)/.48);
     const recoil=1-(1-back)**3;
     const settle=Math.sin(Math.PI*clamp((age-.3)/.4))**2;
