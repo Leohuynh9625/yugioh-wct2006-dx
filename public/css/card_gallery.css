@@ -1,0 +1,86 @@
+/* Keep each row as tall as its scans, even when the viewport is shorter. */
+#gal-grid {
+  grid-auto-rows: max-content;
+  align-items: start;
+  gap: 20px 16px;
+  padding: 10px 12px 16px;
+  scrollbar-gutter: stable;
+}
+
+#gal-grid > .size-grid {
+  min-width: 0;
+  aspect-ratio: 813 / 1185;
+}
+
+#gal-grid > .last-viewed {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+  scroll-margin: 8px;
+}
+
+#gal-grid .size-grid .scan-img {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+}
+
+#gal-grid,
+#gal-info-drawer {
+  scrollbar-width: thin;
+  scrollbar-color: #9a783d #0c1324;
+}
+
+/* Equal outer columns keep the skin strip centered regardless of copy length. */
+#gal-showcase .gallery-showcase-topbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+}
+
+#gal-showcase .gallery-showcase-title-group {
+  min-width: 0;
+}
+
+#gal-sc-name,
+#gal-sc-rdesc {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.35;
+}
+
+#gal-sc-rarities {
+  justify-content: center;
+}
+
+#gal-showcase .gallery-showcase-actions {
+  justify-self: end;
+  white-space: nowrap;
+}
+
+#gal-sc-equip-skin {
+  width: 124px;
+}
+
+@media (max-width: 1630px) {
+  #gal-showcase .gallery-showcase-topbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 7px;
+  }
+
+  #gal-sc-rarities {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
+@media (max-width: 760px) {
+  #gal-showcase .gallery-showcase-topbar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #gal-showcase .gallery-showcase-actions {
+    justify-self: stretch;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+}

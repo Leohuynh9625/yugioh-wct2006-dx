@@ -1,0 +1,59 @@
+﻿Tier,Vị trí,Trang,Boss mới,Phim,Deck,Lá chủ lực,ID,Lua,AI,MR dự kiến,Avatar 104/400,Chiến thuật đề xuất,Nguồn nhân vật
+1,7,1,Téa Gardner,DM,Fairy,Shining Friendship,82085619,Quái thường,Sentinel,MR1,Cần ảnh,"Hồi LP, tăng ATK bằng phép trang bị",https://www.konami.com/yugioh/duel_links/en/series/dm/
+1,8,1,Tristan Taylor,DM,Machine,Cyber Commander,6400512,Quái thường,Juggernaut,MR1,Cần ảnh,Đánh bằng quái cấp thấp và trang bị,https://www.konami.com/yugioh/duel_links/en/series/dm/
+1,9,2,Mokuba Kaiba,DM,Dragon,Kidmodo Dragon,35629124,c35629124.lua,Juggernaut,MR1,Cần ảnh,Gọi rồng từ tay khi mất quái nhỏ,https://www.konami.com/yugioh/duel_links/en/series/dm/
+1,10,2,Serenity Wheeler,DM,Fairy Fusion,St. Joan,21175632,c21175632.lua,Virtuoso,MR1,Cần ảnh,"Ghép hai nguyên liệu, có phương án đánh thường",https://www.konami.com/yugioh/duel_links/en/series/dm/
+1,11,2,Bonz,DM,Zombie,Pumpking the King of Ghosts,29155212,c29155212.lua,Sentinel,MR1,Cần ảnh,Hồi sinh Zombie để giữ sân,https://www.konami.com/yugioh/duel_links/en/series/dm/
+1,12,2,Duke Devlin,DM,Dice,Orgoth the Relentless,15744417,c15744417.lua,Virtuoso,MR1,Cần ảnh,"Tung xúc xắc tăng công, hạn chế sát thương bất ngờ",https://www.konami.com/yugioh/duel_links/en/series/dm/
+1,13,2,Rebecca Hawkins,DM,Graveyard,Shadow Ghoul,30778711,c30778711.lua,Juggernaut,MR1,Cần ảnh,Tăng sức tấn công theo số quái trong mộ,https://www.konami.com/yugioh/duel_links/en/series/dm/
+1,14,2,PaniK,DM,Fiend,Castle of Dark Illusions,62121,c62121.lua,Sentinel,MR1,Cần ảnh,"Úp quái phòng thủ, lật bài để phản công",https://www.yugioh.com/characters/panik
+1,15,2,Syrus Truesdale,GX,Vehicroid,Steam Gyroid,5368615,c5368615.lua,Virtuoso,MR1,Cần ảnh,Dạy Fusion bằng hai Roid đơn giản,https://www.konami.com/yugioh/duel_links/en/series/gx/
+1,16,2,Chumley Huffington,GX,Koala,Master of Oz,27134689,c27134689.lua,Juggernaut,MR1,Cần ảnh,"Báo trước đòn 4200 ATK, hạn chế lá tìm Fusion",https://www.yugioh.com/cards/master-of-oz
+2,7,1,Paradox Brothers,DM,Gate Guardian,Gate Guardian,25833572,c25833572.lua,Juggernaut,MR1,paradox-brothers,Đánh bằng từng thần nguyên tố trước khi hợp thể,https://www.konami.com/yugioh/duel_links/en/series/dm/
+2,8,1,Odion,DM,Trap Monster,Embodiment of Apophis,28649820,c28649820.lua,Sentinel,MR1,odion,Biến bẫy thành quái trong lượt đối thủ,https://www.konami.com/yugioh/duel_links/en/series/dm/
+2,9,2,Espa Roba,DM,Psychic Machine,Jinzo,77585513,c77585513.lua,Juggernaut,MR1,Cần ảnh,"Khóa bẫy, ép đối thủ dùng phép",https://www.konami.com/yugioh/duel_links/en/series/dm/
+2,10,2,Arkana,DM,Magician Tribute,Dark Magician,46986420,Quái thường,Virtuoso,MR1,Cần ảnh,Dùng Dark Magic Curtain thay vì lối chơi của Dark Magus,https://www.konami.com/yugioh/duel_links/en/series/dm/
+2,11,2,Lumis & Umbra,DM,Mask Ritual,The Masked Beast,49064413,c49064413.lua,Sentinel,MR1,Cần ảnh,Ghép hai nhân vật vào một deck Ritual,https://www.konami.com/yugioh/duel_links/en/series/dm/
+2,12,2,Strings,DM,Slime,Revival Jam,31709826,c31709826.lua,Sentinel,MR1,Cần ảnh,"Giữ sân bằng Slime, Slifer là đích phụ",https://www.yugioh.com/characters/strings
+2,13,2,Alister,DM,Machine Beatdown,Machine King,46700124,c46700124.lua,Juggernaut,MR1,Cần ảnh,"Dàn máy để tăng ATK, không dùng lá chỉ có trong anime",https://www.konami.com/yugioh/duel_links/en/series/dm/
+2,14,2,Leon von Schroeder,DM,Fairy Tale,Golden Castle of Stromberg,72283691,c72283691.lua,Virtuoso,MR1,Cần ảnh,Tận dụng Field Spell trước khi hết bài,https://www.yugioh.com/cards/golden-castle-of-stromberg
+2,15,2,Johnny Steps,DM,Music Fusion,Musician King,56907389,c56907389.lua,Juggernaut,MR1,Cần ảnh,Dồn trang bị lên quái Fusion,https://www.yugioh.com/yu-gi-oh/steppin-out/5
+2,16,2,Bastion Misawa,GX,Water Dragon,Water Dragon,85066822,c85066822.lua,Virtuoso,MR1,Cần ảnh,Gom Hydrogeddon và Oxygeddon cho Bonding,https://www.konami.com/yugioh/duel_links/en/series/gx/
+3,7,1,Chazz Princeton,GX,Ojama,Ojama King,90140980,c90140980.lua,Sentinel,MR1,chazz-princeton,"Chặn một số ô quái, tránh khóa toàn sân quá sớm",https://www.konami.com/yugioh/duel_links/en/series/gx/
+3,8,1,Jesse Anderson,GX,Crystal Beast,Rainbow Dragon,79856792,c79856792.lua,Virtuoso,MR1,jesse-andersen,Tích đủ bảy tên khác nhau ở sân và mộ,https://www.konami.com/yugioh/duel_links/en/series/gx/
+3,9,2,Alexis Rhodes,GX,Cyber Angel,Cyber Angel Idaten,3629090,c3629090.lua,Virtuoso,MR1,Cần ảnh,Tái sử dụng phép Ritual,https://www.konami.com/yugioh/duel_links/en/series/gx/
+3,10,2,Tyranno Hassleberry,GX,Dinosaur,Ultimate Tyranno,15894048,c15894048.lua,Juggernaut,MR1,Cần ảnh,Quét quái trong Battle Phase,https://www.konami.com/yugioh/duel_links/en/series/gx/
+3,11,2,Axel Brodie,GX,Volcanic,Volcanic Doomfire,32543380,c32543380.lua,Sentinel,MR1,Cần ảnh,Đổi đạn Volcanic lấy sát thương và quyền kiểm soát,https://www.konami.com/yugioh/duel_links/en/series/gx/
+3,12,2,Jim Crocodile Cook,GX,Fossil,Fossil Warrior Skull King,96897184,c96897184.lua,Virtuoso,MR1,Cần ảnh,Fusion bằng nguyên liệu trong hai mộ,https://www.yugioh.com/characters/jim-cook
+3,13,2,Zigfried von Schroeder,DM,Valkyrie,Valkyrie Brunhilde,2204038,c2204038.lua,Juggernaut,MR1,Cần ảnh,Gọi nhiều Valkyrie để kết thúc trận,https://www.yugioh.com/yu-gi-oh/one-step-ahead-part-2/71
+3,14,2,Rafael,DM,Guardian,Guardian Eatos,34022290,c34022290.lua,Sentinel,MR1,Cần ảnh,Giữ mộ sạch quái để gọi Eatos,https://www.yugioh.com/characters/rafael?page=4
+3,15,2,Celina,ARC-V,Lunalight,Lunalight Leo Dancer,24550676,c24550676.lua,Juggernaut,MR1,Cần ảnh,"Fusion nhiều tầng, chỉ dùng nhánh không Pendulum",https://www.konami.com/yugioh/duel_links/en/series/arcv/
+3,16,2,Sora Perse,ARC-V,Fluffal,Frightfur Bear,85545073,c85545073.lua,Virtuoso,MR1,Cần ảnh,Tìm nguyên liệu rồi Fusion để xuyên phòng tuyến,https://www.konami.com/yugioh/duel_links/en/series/arcv/
+4,7,1,Ishizu Ishtar,DM,Gravekeeper,Necrovalley,47355498,c47355498.lua,Sentinel,MR1,ishizu-ishtar,"Kìm hãm deck hồi sinh, tránh combo xả toàn bộ deck",https://www.konami.com/yugioh/duel_links/en/series/dm/
+4,8,1,Kagemaru,GX,Sacred Beast,"Hamon, Lord of Striking Thunder",32491822,c32491822.lua,Juggernaut,MR1,kagemaru,Đổi phép liên tục lấy thần thú,https://www.yugioh.com/yu-gi-oh-gx/rise-of-the-sacred-beasts-part-1/362
+4,9,2,Yubel,GX,Yubel,Yubel,78371393,c78371393.lua,Apex,MR1,yubel,"Tự phá quái để tiến hóa, tránh tự kích hoạt sai thời điểm",https://www.konami.com/yugioh/duel_links/en/series/gx/
+4,10,2,Yugi Muto,DM,Silent & Gandora,Gandora the Dragon of Destruction,64681432,c64681432.lua,Virtuoso,MR1,Cần ảnh,"Chọn thời điểm trả LP dọn sân, tách khỏi Yami Yugi",https://www.konami.com/yugioh/duel_links/en/series/dm/
+4,11,2,Noah Kaiba,DM,Spirit Ritual,"Shinato, King of a Higher Plane",86327225,c86327225.lua,Virtuoso,MR1,Cần ảnh,Kết hợp Spirit trở về tay và nghi thức Shinato,https://www.konami.com/yugioh/duel_links/en/series/dm/
+4,12,2,Solomon Muto,DM,Exodia,Exodia the Forbidden One,33396948,c33396948.lua,Sentinel,MR1,Cần ảnh,"Bảo vệ năm mảnh, kiểm tra AI không bỏ nhầm",https://www.konami.com/yugioh/duel_links/en/series/dm/
+4,13,2,Dartz,DM,Orichalcos,The Seal of Orichalcos,48179391,c48179391.lua,Apex,MR1,Cần ảnh,"Dồn lực Main Deck, không ghép với chiến thuật Extra Deck",https://www.yugioh.com/characters/dartz
+4,14,2,Marik Ishtar,DM,Ra Tribute,The Winged Dragon of Ra - Sphere Mode,10000080,c10000080.lua,Sentinel,MR1,Cần ảnh,"Giải sân bằng hiến tế, khác bản Yami thiên về Ra",https://www.konami.com/yugioh/duel_links/en/series/dm/
+4,15,2,Sartorius Kumar,GX,Arcana Force,Arcana Force XXI - The World,23846921,c23846921.lua,Virtuoso,MR1,Cần ảnh,"Điều khiển kết quả đồng xu, hạn chế vòng lặp bỏ lượt",https://www.konami.com/yugioh/duel_links/en/series/gx/
+4,16,2,Adrian Gecko,GX,Cloudian,Cloudian - Eye of the Typhoon,57610714,c57610714.lua,Sentinel,MR1,Cần ảnh,"Tích Fog Counter, đổi thế trận bằng tư thế chiến đấu",https://www.yugioh.com/characters/adrian-gecko
+5,8,1,Akiza Izinski,5D’s,Plant Synchro,Black Rose Dragon,73580471,c73580471.lua,Virtuoso,MR2,akiza-izinski,Dọn sân rồi tái triển khai,https://www.konami.com/yugioh/duel_links/en/series/5ds/
+5,9,2,Crow Hogan,5D’s,Blackwing,Blackwing Armor Master,69031175,c69031175.lua,Juggernaut,MR2,crow-hogan,Triệu hồi liên tiếp để Synchro,https://www.konami.com/yugioh/duel_links/en/series/5ds/
+5,10,2,Shark,ZEXAL,Shark Xyz,Number 32: Shark Drake,65676461,c65676461.lua,Juggernaut,MR2,shark,Gọi lại mục tiêu để tấn công lần hai,https://www.konami.com/yugioh/duel_links/en/series/zexal/
+5,11,2,Shay Obsidian,ARC-V,Raidraptor,Raidraptor - Rise Falcon,73887236,c73887236.lua,Virtuoso,MR2,shay-obsidian,Tăng Rank để phá sân quái triệu hồi đặc biệt,https://www.konami.com/yugioh/duel_links/en/series/arcv/
+5,12,2,Kalin Kessler,5D’s,Infernity,Infernity Doom Dragon,72896720,c72896720.lua,Virtuoso,MR2,Cần ảnh,Đánh hết bài trên tay trước khi dùng hiệu ứng,https://www.konami.com/yugioh/duel_links/en/series/5ds/
+5,13,2,Anna Kaboom,ZEXAL,Train,Superdreadnought Rail Cannon Gustav Max,56910167,c56910167.lua,Juggernaut,MR2,Cần ảnh,Xyz Rank 10 kết thúc bằng sát thương hiệu ứng,https://www.konami.com/yugioh/duel_links/en/series/zexal/
+5,14,2,Trey,ZEXAL,Chronomaly,Number 6: Chronomaly Atlandis,9161357,c9161357.lua,Virtuoso,MR2,Cần ảnh,Chuẩn bị Number trong mộ trước khi Xyz,https://www.konami.com/yugioh/duel_links/en/series/zexal/
+5,15,2,Yugo,ARC-V,Speedroid,Clear Wing Synchro Dragon,82044279,c82044279.lua,Virtuoso,MR2,Cần ảnh,Chỉnh cấp Tuner để bảo vệ lượt bằng Synchro,https://www.konami.com/yugioh/duel_links/en/series/arcv/
+5,16,2,Blue Angel,VRAINS,Trickstar,Trickstar Holly Angel,32448765,c32448765.lua,Sentinel,MR5,Cần ảnh,Gây sát thương nhỏ qua các lần triệu hồi,https://www.konami.com/yugioh/duel_links/en/series/vrains/
+6,8,1,Declan Akaba,ARC-V,D/D/D,D/D/D Doom King Armageddon,47198668,c47198668.lua,Apex,MR5,declan-akaba,"Phối hợp Pendulum, Fusion, Synchro và Xyz",https://www.konami.com/yugioh/duel_links/en/series/arcv/
+6,9,2,Soulburner,VRAINS,Salamangreat,Salamangreat Heatleo,41463181,c41463181.lua,Apex,MR5,soulburner,Link lại cùng tên để tái sử dụng tài nguyên,https://www.konami.com/yugioh/duel_links/en/series/vrains/
+6,10,2,Z-one,5D’s,Timelord,"Sephylon, the Ultimate Timelord",8967776,c8967776.lua,Sentinel,MR5,Cần ảnh,"Câu lượt bằng Timelord, chỉ gọi Sephylon khi đủ mộ",https://www.konami.com/yugioh/duel_links/en/series/5ds/
+6,11,2,Aporia,5D’s,Meklord,Meklord Astro Dragon Triskelion,4837861,c4837861.lua,Juggernaut,MR5,Cần ảnh,"Khai thác Extra Deck đối phương, có đường đánh không cần Synchro",https://www.konami.com/yugioh/duel_links/en/series/5ds/
+6,12,2,Quattro,ZEXAL,Gimmick Puppet,Number 15: Gimmick Puppet Giant Grinder,88120966,c88120966.lua,Apex,MR5,Cần ảnh,"Phá quái đặc triệu, giới hạn combo thắng trước lượt đối thủ",https://www.konami.com/yugioh/duel_links/en/series/zexal/
+6,13,2,Yuri,ARC-V,Predaplant,Starving Venom Fusion Dragon,41209827,c41209827.lua,Virtuoso,MR5,Cần ảnh,Chọn nguyên liệu Fusion từ sân đối phương khi hợp lệ,https://www.konami.com/yugioh/duel_links/en/series/arcv/
+6,14,2,Ghost Gal,VRAINS,Altergeist,Altergeist Multifaker,42790071,c42790071.lua,Sentinel,MR5,Cần ảnh,Canh thời điểm mở bẫy để dựng chuỗi phản đòn,https://www.konami.com/yugioh/duel_links/en/series/vrains/
+6,15,2,Spectre,VRAINS,Sunavalon,Sunavalon Dryatrentiay,92770064,c92770064.lua,Virtuoso,MR5,Cần ảnh,"Từ hạt giống lên Link cao, tránh lãng phí ô liên kết",https://www.konami.com/yugioh/duel_links/en/series/vrains/
+6,16,2,The Gore,VRAINS,Gouki,Gouki The Great Ogre,78437364,c78437364.lua,Juggernaut,MR5,Cần ảnh,"Tìm bài sau khi dùng nguyên liệu, kết thúc bằng Link",https://www.konami.com/yugioh/duel_links/en/series/vrains/

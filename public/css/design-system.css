@@ -1,0 +1,148 @@
+/* Preview only. Core palette, blades and compact header come from styles.css. */
+:root {
+  --edge: #293d55;
+  --surface: #0b1526;
+  --sun: #ffe5a1;
+  --step-1: 4px;
+  --step-2: 8px;
+  --step-3: 12px;
+  --step-4: 16px;
+  --step-5: 24px;
+  --step-6: 32px;
+  --press: 120ms;
+  --reveal: 280ms;
+  --sweep: 600ms;
+}
+html,body {height:auto; overflow:visible}
+html {scroll-padding-top:76px; scrollbar-color:#355571 var(--bg-deep)}
+body {background:radial-gradient(ellipse at 50% 0,#112543,transparent 740px),#060c17; font-size:15px}
+button,input {font:inherit; color:inherit}
+button {cursor:pointer; border:0; background:none}
+a {color:inherit; text-decoration:none}
+:is(button,a,input,[tabindex]):focus-visible {outline:2px solid var(--cyan); outline-offset:3px}
+.blade-btn:focus-visible {box-shadow:inset 0 0 0 3px white}
+.ds-wrap {width:min(90%,1220px); margin:auto}
+.ds-bar {position:sticky; top:0; z-index:10; background:#060c17; border-bottom:1px solid var(--edge)}
+.ds-bar .ds-wrap,.brand,nav,.ds-switch,.ds-heading,footer,.actions,.inspect,.pager,#faces,#steps {display:flex; align-items:center}
+.ds-bar .ds-wrap,.ds-heading,.ds-switch,footer {justify-content:space-between}
+.ds-bar .ds-wrap {height:70px}
+.brand {font:800 19px var(--font-display); color:var(--sun); gap:10px}
+.brand svg {width:38px; color:var(--gold); filter:drop-shadow(0 0 8px #f4bf4238)}
+small,h3 {font:700 12px var(--font-ui); text-transform:uppercase; letter-spacing:.13em}
+.brand small {border-left:1px solid var(--edge); padding-left:14px; margin-left:4px; color:#bfcbdf}
+nav {gap:30px; height:100%}
+nav a {height:100%; align-content:center; font-weight:600; font-size:14px; color:#a6b6cd; border-bottom:2px solid transparent}
+nav a:hover,footer a:hover {color:white}
+nav a[aria-current] {color:#87efff; border-color:var(--cyan); background:linear-gradient(transparent 60%,#22d3ee10)}
+.ds-switch {gap:12px; font-size:14px; font-weight:600; color:#cad9ec}
+.ds-switch i {width:34px; height:18px; padding:3px; border-radius:14px; background:#394660}
+.ds-switch i:before {content:""; display:block; border-radius:50%; background:white; width:12px; height:12px; transition:transform var(--press)}
+.ds-switch[aria-checked=true] i {background:#178ea9}
+.ds-switch[aria-checked=true] i:before {transform:translateX(16px)}
+.ds-heading {padding:32px 0 18px; gap:18px}
+.ds-heading :is(h1,h2) {font:700 23px var(--font-body); letter-spacing:-.02em}
+.ds-heading:after {content:""; flex:1; height:1px; background:linear-gradient(90deg,#536078,#233046)}
+.ds-heading small {order:1; color:#9eb4cd; font-size:11px}
+.stage {background:linear-gradient(90deg,#031023e8,#03102339),url('../assets/title_temple.png') center 44%/cover; border:1px solid #46637e; box-shadow:0 12px 44px #0004; overflow:hidden; border-radius:5px}
+.stage .game-top-bar {min-height:40px;font-size:clamp(15px,min(1.45vw,2.3vh),22px);z-index:1}
+.scene {position:relative; isolation:isolate; overflow:hidden; background:linear-gradient(90deg,#040c1bde,transparent 73%),linear-gradient(transparent 65%,#02091994)}
+.sigil,#figure {position:absolute; pointer-events:none; z-index:-1}
+.sigil {width:54%; right:-1%; top:50%; transform:translateY(-50%); opacity:.78}
+#figure {height:114%; width:53%; object-fit:contain; object-position:center top; right:1%; top:2%; filter:drop-shadow(0 0 18px #4cdfff66)}
+.details {padding:clamp(32px,3.4vw,54px) 5%}
+#tier {display:flex; align-items:center; gap:12px; color:var(--gold-bright); letter-spacing:.2em}
+#tier:before {content:""; width:9px; height:9px; background:var(--gold); transform:rotate(45deg); box-shadow:0 0 12px #ffbd42aa}
+#duelist {font:800 clamp(38px,4.6vw,68px)/1.14 var(--font-display); color:#fff4cf; margin:12px 0 6px; text-shadow:0 3px 15px #000}
+#deck {font-size:16px; color:#c8d7ea}
+#faces {gap:12px; margin:26px 0}
+#faces button {height:54px; width:54px; border:1px solid #6583a6; background:#102341; border-radius:3px; opacity:.66; transition:opacity var(--press)}
+#faces img,#roster img {height:100%; width:100%; object-fit:cover; object-position:top}
+#faces button:is(:hover,[aria-pressed=true]) {opacity:1}
+#faces button[aria-pressed=true] {border-color:var(--gold);box-shadow:0 0 0 2px #182233,0 0 0 3px var(--gold),0 0 18px #ffba303f}
+.actions {gap:var(--step-2); flex-wrap:wrap}
+.actions+.actions {margin-top:var(--step-3)}
+.blade-btn {min-height:36px; min-width:112px}
+.details button.blade-btn {height:44px; padding-inline:28px; font-size:14px}
+.blade-btn b {font:24px/1 Arial}
+.blade-btn:active:not(:disabled) {transform:scale(.97)}
+.ds-grid,#palette {display:grid; gap:var(--step-4); grid-template-columns:repeat(3,minmax(0,1fr))}
+article,.swatch,.sample,dialog {background:linear-gradient(120deg,#101e33,var(--surface)); border:1px solid var(--edge); border-radius:5px; padding:var(--step-5)}
+h3 {color:var(--sun); margin-bottom:20px}
+article p,section>p,dialog p,footer {font-size:14px; color:#a6b7ce; line-height:1.55; margin-top:12px}
+label {font-size:13px; color:#bfcee2}
+.choice {position:relative; margin:6px 0 16px}
+.choice button,input {display:block; text-align:left; width:100%; padding:10px 12px; border:1px solid #385370; background:#061125; border-radius:3px; font-size:14px}
+input {margin-top:6px; user-select:text}
+#rule:after {content:"▾"; float:right; color:var(--cyan)}
+#formats {position:absolute; top:100%; width:100%; z-index:2; box-shadow:0 8px 20px #0009}
+#formats button:hover,.choice button:hover,#roster button:hover {background:#16314b}
+article .ds-switch {width:100%}
+.inspect {gap:18px}
+#card {width:76px; flex:none; perspective:460px}
+#card img {width:100%; display:block; transition:transform var(--reveal); box-shadow:0 6px 12px #0008}
+#card:hover img {transform:rotateY(-20deg) rotateX(8deg) scale(1.08)}
+#hint {font-size:12px; margin:6px 0 12px}
+.pager {gap:12px; font-size:13px}
+.pager button {border:1px solid #476489; color:#84efff; width:30px; height:26px; font:20px/1 Arial}
+#roster {max-height:118px; overflow:auto; scrollbar-color:#4f799e #050c19}
+#roster button {display:flex; gap:12px; align-items:center; width:100%; padding:5px; font-size:14px}
+#roster img {width:36px; height:36px}
+#palette {grid-template-columns:repeat(6,1fr); margin-bottom:16px}
+.swatch {text-align:left; padding:12px; font-size:14px}
+.swatch i {display:block; height:66px; margin-bottom:12px; border:1px solid #ffffff21}
+.swatch code,.sample span {display:block; color:#b8c6dc; margin-top:6px}
+.swatch:hover,.sample:hover,.pager button:hover {border-color:var(--cyan)}
+.display,.ui-type,.body-type {height:42px; align-content:center}
+.display {font:800 32px var(--font-display); color:var(--sun)}
+.ui-type {font:700 16px var(--font-ui); letter-spacing:.06em}
+.body-type {font-size:16px}
+.scale {margin-top:16px}
+#steps {gap:6%; flex-wrap:wrap}
+#steps span {display:flex; gap:8px; align-items:center; font:14px monospace}
+#steps i {height:20px; background:var(--cyan)}
+.sample {text-align:left; overflow:hidden}
+.sample i {display:block; width:24px; height:24px; margin:4px 8px 24px; background:var(--gold); transform:rotate(45deg); box-shadow:0 0 20px #ffcc5566}
+footer {margin:40px 0 0; padding:24px 0; border-top:1px solid var(--edge)}
+dialog {margin:auto; color:white; width:min(92%,420px); padding:32px; border-color:#a98a4c}
+dialog::backdrop {background:#010714c9; backdrop-filter:blur(4px)}
+dialog small {color:var(--gold)}
+dialog h2 {margin-top:14px; font:700 26px var(--font-display)}
+dialog .actions {justify-content:end; margin-top:24px}
+#message {position:fixed; bottom:24px; left:50%; transform:translateX(-50%); padding:14px 24px; background:#091a30; border:1px solid var(--cyan); z-index:12; box-shadow:0 8px 32px black}
+body.quiet * {transition:none!important; animation:none!important}
+.quiet #card:hover img,.quiet .blade-btn:hover:not(:disabled) {transform:none}
+@media(max-width:1030px){
+ .brand small {display:none}
+ .ds-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+ #palette {grid-template-columns:repeat(3,1fr)}
+}
+@media(max-width:780px){
+ .ds-wrap {width:94%}
+ .ds-bar .ds-wrap {height:90px; flex-wrap:wrap}
+ nav {order:3; width:100%; height:38px; gap:0; justify-content:space-between}
+ nav a {font-size:13px}
+ html {scroll-padding-top:94px}
+ .ds-heading small {display:none}
+ .ds-grid {grid-template-columns:1fr}
+ .details {padding:24px 4%}
+ #figure {width:56%;right:-9%;top:6%}
+ .sigil {width:74%;right:-18%}
+ #duelist {font-size:clamp(25px,6vw,38px)}
+ #tier {font-size:10px}
+ #deck {font-size:13px;max-width:56%}
+ #faces button {width:38px;height:38px}
+ #faces {gap:8px}
+ .details button.blade-btn {padding-inline:14px; font-size:12px; min-width:92px}
+ #palette {grid-template-columns:repeat(2,1fr)}
+ #steps {gap:16px}
+ .stage .game-top-bar {padding:0 5%}
+ .scene {background:linear-gradient(90deg,#040c1bee,transparent),linear-gradient(transparent 55%,#020919cc)}
+}
+#large-card {width:100%; height:min(50vh,490px); object-fit:contain; margin-top:12px}
+#roster button[aria-pressed=true] {color:var(--gold-bright)}
+@media(max-width:480px){
+ #faces button {width:clamp(30px,9vw,38px);height:clamp(30px,9vw,38px)}
+ #faces {gap:6px}
+ #duelist {max-width:60%}
+ .sigil {opacity:.5}
+}

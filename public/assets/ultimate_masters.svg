@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 418 216">
+  <title>Ultimate Masters</title>
+  <defs>
+    <linearGradient id="silver" x2="0" y2="1">
+      <stop stop-color="#fff"/>
+      <stop offset=".43" stop-color="#d8e2ed"/>
+      <stop offset=".49" stop-color="#b8c6dc"/>
+      <stop offset=".50" stop-color="#8093ad"/>
+      <stop offset=".84" stop-color="#bccadc"/>
+      <stop offset="1" stop-color="#f3faff"/>
+    </linearGradient>
+    <linearGradient id="gold" gradientUnits="userSpaceOnUse" x1="0" y1="85" x2="2" y2="151">
+      <stop stop-color="#fff4bd"/>
+      <stop offset=".18" stop-color="#ffe298"/>
+      <stop offset=".23" stop-color="#ffcf59"/>
+      <stop offset=".46" stop-color="#eab044"/>
+      <stop offset=".485" stop-color="#d6992d"/>
+      <stop offset=".49" stop-color="#a7641a"/>
+      <stop offset=".68" stop-color="#d18a1e"/>
+      <stop offset=".83" stop-color="#ffcf5c"/>
+      <stop offset="1" stop-color="#f6ad29"/>
+    </linearGradient>
+    <linearGradient id="edge" x2="0.05" y2="1">
+      <stop stop-color="#fff5c1"/>
+      <stop offset=".25" stop-color="#ffedac"/>
+      <stop offset=".5" stop-color="#bd7516"/>
+      <stop offset=".78" stop-color="#ffdc74"/>
+      <stop offset="1" stop-color="#fff1bd"/>
+    </linearGradient>
+    <radialGradient id="shade">
+      <stop stop-color="#030910" stop-opacity=".98"/>
+      <stop offset=".67" stop-color="#030918" stop-opacity=".81"/>
+      <stop offset="1" stop-color="#030918" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="line">
+      <stop stop-color="#00bfff" stop-opacity="0"/>
+      <stop offset=".25" stop-color="#72e6ff"/>
+      <stop offset=".5" stop-color="#efffff"/>
+      <stop offset=".75" stop-color="#72e6ff"/>
+      <stop offset="1" stop-color="#00bfff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="halo">
+      <stop stop-color="#00aeff" stop-opacity="0"/>
+      <stop offset=".32" stop-color="#00e7ff"/>
+      <stop offset=".64" stop-color="#73ffff"/>
+      <stop offset="1" stop-color="#00caff" stop-opacity=".4"/>
+    </linearGradient>
+    <linearGradient id="blade">
+      <stop stop-color="#cf8c28"/>
+      <stop offset=".39" stop-color="#fff6ae"/>
+      <stop offset=".5" stop-color="#fff"/>
+      <stop offset=".61" stop-color="#fff6ae"/>
+      <stop offset="1" stop-color="#cf8c28"/>
+    </linearGradient>
+    <radialGradient id="star">
+      <stop stop-color="white"/>
+      <stop offset=".12" stop-color="#dcffff"/>
+      <stop offset=".28" stop-color="#36eaff" stop-opacity=".82"/>
+      <stop offset=".67" stop-color="#00bcff" stop-opacity=".33"/>
+      <stop offset="1" stop-color="#008aff" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="glow" x="-50%" width="200%" y="-100%" height="300%">
+      <feGaussianBlur stdDeviation="3.7"/>
+    </filter>
+    <filter id="shadow" x="-20%" y="-30%" width="140%" height="170%">
+      <feDropShadow dx="0" dy="2.2" stdDeviation="1.5" flood-color="#00050e" flood-opacity=".95"/>
+    </filter>
+    <path id="crown" d="M148 54Q157 39 166 33L161 34L171 29Q188 17 202 13L190 20C230 6 275 23 297 54C268 21 226 10 188 24L216 20Q176 26 156 52L158 46Z"/>
+    <path id="foot" d="M162 190Q175 199 192 201L182 200Q194 205 204 204L209 199L215 204Q230 204 246 194L240 195L251 189Q237 203 215 207L209 211L202 207Q176 204 162 190Z"/>
+    <!-- Custom capital outlines, including the swept left M and extended R. -->
+    <path id="ultimate" fill-rule="evenodd" d="
+      M102 60H114L111 62L106 78Q105 82 110 82H117Q121 82 122 78L127 62L125 60H136L133 62L128 79Q126 86 119 86H106Q99 86 101 79L106 62Z
+      M140 60H152L149 62L143 82H154L160 79L156 86H133L136 84L142 62Z
+      M161 60H190L186 66L184 64H177L171 84L173 86H163L165 84L171 64H164L159 66Z
+      M193 60H205L202 62L196 84L198 86H187L190 84L196 62Z
+      M211 60H220L227 77L244 60H252L249 62L242 84L244 86H233L236 84L241 68L224 85L216 68L211 84L213 86H204L207 84L214 62Z
+      M266 60H275L280 84L282 86H272L274 84L273 78H260L255 84L256 86H249L268 62Z
+      M263 74H272L270 65Z
+      M287 60H315L311 66L309 64H302L296 84L298 86H288L290 84L296 64H289L284 66Z
+      M318 60H343L339 66L337 64H325L323 71H333L336 69L333 76L331 75H322L320 82H333L338 79L334 86H311L314 84L320 62Z"/>
+    <path id="masters" fill-rule="evenodd" d="
+      M10 164L20 155L53 100L57 110L37 147L40 149Z
+      M18 80L64 84L78 120L109 95L126 94L119 99L103 143L108 144L82 158L88 150L104 108L69 139L52 89Z
+      M141 97H155L161 135L164 138H147L151 135L150 126H129L122 135L124 138H110L116 134L144 100Z
+      M133 121H149L146 104Z
+      M175 107Q178 97 190 97H215L208 106L206 102H190Q186 102 185 106L184 109L205 117Q210 119 207 126L204 132Q201 138 193 138H168L171 128L174 132H191Q195 132 196 129L197 125Q197 123 194 122L178 116Q172 114 175 107Z
+      M223 97H261L258 106L254 102H245L234 135L237 138H218L223 135L234 102H222L216 105Z
+      M265 97H304L299 105L296 102H278L274 114H290L295 111L289 121L287 119H272L268 132H290L297 128L291 138H253L258 135L269 100Z
+      M309 97H343Q355 97 352 107L350 113Q348 119 336 121L354 155L360 162L341 151L322 116H335Q339 116 340 112L342 106Q343 102 338 102H323L312 135L315 138H298L303 135L313 101Z
+      M360 107Q365 97 377 97H398L416 92L394 110L392 105L389 103H376Q372 103 371 106L370 110L390 122Q396 125 393 131L391 137Q389 144 378 144H354L356 133L359 137H376Q380 137 381 133L382 129L363 118Q355 115 360 107Z"/>
+  </defs>
+
+  <ellipse cx="209" cy="115" rx="209" ry="109" fill="url(#shade)"/>
+  <g fill="#00dbff" filter="url(#glow)">
+    <use href="#crown"/>
+    <use href="#foot"/>
+  </g>
+  <use href="#crown" fill="url(#halo)"/>
+  <path d="M155 48Q177 20 211 17M222 16Q261 15 291 47" stroke="#83faff" stroke-width=".7" fill="none"/>
+  <use href="#foot" fill="#24ecff"/>
+  <path d="M179 191L198 201L188 198ZM221 201L237 191L230 198Z" fill="#65eaff"/>
+  <path d="M43 60L109 60V62L43 61ZM341 60H390L341 62Z" fill="url(#line)"/>
+  <path d="M31 192H140L166 194L72 193ZM389 192H278L252 194L346 193Z" fill="url(#line)"/>
+  <ellipse cx="209" cy="205" rx="32" ry="11" fill="url(#star)"/>
+  <path d="M204 205L209 202L214 205L209 208Z" fill="#fff"/>
+  <g filter="url(#shadow)" stroke-linejoin="round">
+    <use href="#ultimate" fill="url(#silver)" stroke="#263448" stroke-width="2.5"/>
+    <use href="#ultimate" fill="url(#silver)" stroke="#e4f1ff" stroke-width=".56"/>
+    <use href="#masters" fill="url(#gold)" stroke="#23180c" stroke-width="3"/>
+    <use href="#masters" fill="url(#gold)" stroke="url(#edge)" stroke-width="1.1"/>
+  </g>
+  <g fill="#fff7c7" opacity=".92">
+    <path d="M22 81L63 84L77 119L62 86ZM78 121L110 95L124 94L110 97ZM54 103L38 146L34 149Z"/>
+    <path d="M142 97H155L161 133L153 99ZM187 98L214 97L210 99ZM223 97H260L258 99H222ZM268 97H303L299 99H270ZM310 97H343Q350 97 351 103Q349 98 340 99H313ZM376 97L397 97L414 93L398 99H371Z"/>
+    <path d="M104 109L89 149L92 144ZM244 103L234 135L233 134ZM322 117L342 151L346 153L325 118Z"/>
+  </g>
+  <g fill="#7a430f" opacity=".68">
+    <path d="M61 114L70 137L104 108L71 133ZM118 100L103 143L101 144ZM151 124L152 134L154 135Z"/>
+    <path d="M186 104L185 109L204 117L187 108ZM267 133L278 102L276 103L265 133ZM333 120L348 146L336 120ZM376 138Q383 138 383 128L381 134Z"/>
+  </g>
+  <ellipse cx="209" cy="152" rx="95" ry="12" fill="url(#star)"/>
+  <path d="M92 152L198 149L209 144L220 149L333 152L220 154L209 159L198 154Z" fill="url(#blade)"/>
+  <path d="M99 152H319" stroke="url(#line)" stroke-width="1.5"/>
+  <ellipse cx="209" cy="152" rx="31" ry="17" fill="url(#star)"/>
+  <path fill="#fff" d="M194 152L209 148L224 152L209 155Z"/>
+</svg>

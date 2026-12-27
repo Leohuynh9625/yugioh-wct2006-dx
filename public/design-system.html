@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WCT 2006 HD · Design System</title>
+<link rel="stylesheet" href="css/styles.css">
+<link rel="stylesheet" href="css/design-system.css">
+<script defer src="js/design-system.js"></script>
+</head>
+<body class="design-preview">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+ <symbol id="eye" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M1 11Q12 0 23 11Q12 22 1 11M5 11Q12 4 19 11Q12 18 5 11"/><circle cx="12" cy="11" r="3.2"/><path d="M10 15h4l-2 6z"/></symbol>
+</svg>
+<div class="ds-bar"><div class="ds-wrap">
+ <a class="brand" href="#preview"><svg viewBox="0 0 48 44" fill="currentColor" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" d="M2 4H46L24 41Z M9 8H39L24 34Z"/><use href="#eye" x="12" y="5" width="24" height="24"/></svg>WCT 2006 HD <small>Design System</small></a>
+ <nav><a href="#preview">Preview</a><a href="#components">Components</a><a href="#foundations">Foundations</a><a href="#motion">Motion</a></nav>
+ <button class="ds-switch" role="switch" aria-checked="true" id="fx">Effects <i></i></button>
+</div></div>
+<main class="ds-wrap">
+<section id="preview">
+ <div class="ds-heading"><h1>Campaign preview</h1><small>Sandbox · Sample data</small></div>
+ <div class="stage">
+  <header class="game-top-bar">
+   <button class="vault-menu" id="menu"><svg aria-hidden="true" viewBox="0 0 24 36" fill="currentColor"><path d="M18 1L2 18l16 17 4-2L8 18 22 3z"/></svg>MENU</button>
+   <div class="dp-crest"><span class="vault-coin"><svg viewBox="0 0 24 24" fill="currentColor"><use href="#eye"/></svg></span>47,950 DP</div>
+  </header>
+  <div class="scene">
+   <img class="sigil" src="assets/campaign_magic_circle.png" alt="">
+   <img id="figure" alt="" src="assets/avatars/standee/yami-yugi.png">
+   <div class="details">
+    <small id="tier"></small>
+    <h2 id="duelist"></h2>
+    <p id="deck"></p>
+    <div id="faces" aria-label="Choose opponent"></div>
+    <div class="actions"><button class="blade-btn blade-gold" id="challenge">CHALLENGE <b>»</b></button><button class="blade-btn blade-dark" id="info">DECK INFO</button></div>
+   </div>
+  </div>
+ </div>
+</section>
+<section id="components">
+ <div class="ds-heading"><h2>Components</h2><small>Interactive states</small></div>
+ <div class="ds-grid">
+  <article><h3>Actions</h3><div class="actions"><button class="blade-btn blade-gold" id="primary">CONFIRM</button><button class="blade-btn blade-dark" id="secondary">CANCEL</button></div>
+   <div class="actions"><button class="blade-btn blade-danger" id="danger">RESET</button><button class="blade-btn blade-dark" disabled>LOCKED</button></div></article>
+  <article><h3>Selection</h3><label for="rule">Duel format</label>
+   <div class="choice"><button id="rule" aria-expanded="false" aria-controls="formats">AUTO (Era-Sync)</button><div id="formats" hidden><button>AUTO (Era-Sync)</button><button>MR1</button><button>MR2</button><button>MR5</button></div></div>
+   <button class="ds-switch" id="tips" role="switch" aria-checked="true">Card tooltips <i></i></button></article>
+  <article><h3>Card inspection</h3><div class="inspect">
+   <button id="card" aria-label="Inspect card"><img src="assets/card_back.png" alt=""></button>
+   <div><strong id="ace"></strong><p id="hint">Hover to tilt · Click to inspect</p>
+   <div class="pager"><button aria-label="Previous card">‹</button><span></span><button aria-label="Next card">›</button></div></div></div></article>
+  <article><h3>Feedback</h3><div class="actions"><button class="blade-btn blade-dark" id="notice">NOTIFICATION</button><button class="blade-btn blade-dark" id="modal">DIALOG</button></div><p>Confirm an action in a dialog or show a short status message.</p></article>
+  <article><h3>Text input</h3><label for="name">Deck name</label><input id="name" maxlength="24" placeholder="Name your deck" autocomplete="off"><p id="count"></p></article>
+  <article><h3>Opponent list</h3><div id="roster" tabindex="0" aria-label="Scrollable opponent list"></div></article>
+ </div>
+</section>
+<section id="foundations">
+ <div class="ds-heading"><h2>Foundations</h2><small>Click a color to copy</small></div>
+ <div id="palette"></div>
+ <div class="ds-grid">
+  <article><h3>Display · Cinzel</h3><div class="display">Duel Academy</div><p>32 px · Screen titles and ceremonies</p></article>
+  <article><h3>Interface · Chakra Petch</h3><div class="ui-type">BATTLE PHASE</div><p>16 px · Buttons and counters</p></article>
+  <article><h3>Body · Inter</h3><div class="body-type">Draw a card from your Deck.</div><p>16 px · Instructions and card text</p></article>
+ </div>
+ <article class="scale"><h3>Spacing · px</h3><div id="steps"></div></article>
+ <p id="fonts"></p>
+</section>
+<section id="motion">
+ <div class="ds-heading"><h2>Motion</h2><small>Click to replay</small></div>
+ <div class="ds-grid" id="samples"></div>
+</section>
+<footer>WCT 2006 HD &nbsp; / &nbsp; Design System <a href="#preview">Back to top ↑</a></footer>
+</main>
+<dialog aria-labelledby="subject"><form method="dialog"><small>WCT 2006 HD · Preview</small><h2 id="subject"></h2><img id="large-card" hidden alt=""><p id="description"></p><div class="actions"><button class="blade-btn blade-dark" value="cancel">CANCEL</button><button class="blade-btn blade-gold" value="ok">OK</button></div></form></dialog>
+<div id="message" role="status" hidden></div>
+</body></html>

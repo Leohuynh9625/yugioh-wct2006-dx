@@ -1,0 +1,1707 @@
+/**
+ * Top-level Game Shell & Fullscreen Title Menu Router for Yu-Gi-Oh! WCT 2006 HD.
+ * Zero web-dashboard navbars, zero raw <select> chrome, zero emojis.
+ */
+
+import { gameHeader } from "./ui/game_header.js";
+import { arenaReports, mountArenaReports } from "./ui/arena_report.js";
+import { sfx, bgm } from "./audio.js";
+import { prepareTokenArt, recoverBossPortrait } from "./ui/token_art.js";
+import { vfx } from "./vfx.js";
+import {
+  STARTER_DECKS,
+  CPU_OPPONENTS,
+  buildCardLookup,
+  resolveCardByName,
+  resolveNamesToCards,
+  resolveDeckCoverCard,
+} from "./data/presets.js";
+import { buildDeckResolver, parseDeckInput } from "./data/deck_import.js";
+import { matchBossToDeck } from "./data/boss_match.js";
+import { artCropUrl, artFullUrl, createGlitchAvatarHtml, createHdCard, escapeHtml, SVG_ICONS } from "./ui/card_render.js";
+import { loadOcgRuntime } from "./engine/ocg_engine.js";
+import { inferBossNativeEra, formatRulesetShort } from "./engine/boss_profiles.js";
+import { ATEM_MIRACLE_CODES, isAtemTagAllowed } from "./engine/atem_tag.js";
+import { startDuelScreen } from "./ui/board_ui.js";
+import { renderPackShop } from "./ui/pack_shop.js";
+import { renderDeckBuilder } from "./ui/deck_builder.js";
+import { renderCardGallery } from "./ui/card_gallery.js";
+
+const state = {
+  cards: [],
+  packs: [],
+  profile: null,
+  banlist: null,
+  updateMeta: null,
+  byId: new Map(),
+  byName: new Map(),
+  ocgRuntime: null,
+  screen: "hub",
+  cleanupDuel: null,
+  cleanupScreen: null,
+};
+
+let pendingCatalog = null;
+let hasNavigated = false;
+
+async function reloadBootstrap(defer = false) {
+  const res = await fetch("/api/bootstrap");
+  if (!res.ok) throw new Error(`Failed reloading game data (${res.status})`);
+  const data = await res.json();
+  if (defer && state.screen !== "hub") {
+    // Do not replace a running duel's lookups or discard unsaved deck edits.
+    pendingCatalog = data;
+  } else {
+    installCatalog(data);
+  }
+  return data;
+}
+
+function installCatalog(data) {
+  pendingCatalog = null;
+  state.cards = data.cards;
+  state.packs = data.packs;
+  state.banlist = data.banlist || null;
+  state.updateMeta = data.updateMeta || null;
+  const lookup = buildCardLookup(state.cards);
+  state.byId.clear();
+  for (const [k, v] of lookup.byId.entries()) state.byId.set(k, v);
+  state.byName.clear();
+  for (const [k, v] of lookup.byName.entries()) state.byName.set(k, v);
+  state.ocgRuntime?.refreshCardIndex?.();
+}
+
+function notify(message, type = "info") {
+  const root = document.getElementById("toast-root");
+  if (!root) return;
+
+  const scheduleHide = (el) => {
+    if (el._hideTimer) clearTimeout(el._hideTimer);
+    if (el._removeTimer) clearTimeout(el._removeTimer);
+    el.classList.remove("fade-out");
+    el._hideTimer = setTimeout(() => {
+      el.classList.add("fade-out");
+      el._removeTimer = setTimeout(() => el.remove(), 300);
+    }, 2600);
+  };
+
+  for (const child of root.children) {
+    if (child.dataset.msg === message && !child.classList.contains("fade-out")) {
+      child.className = `toast-item toast-${type}`;
+      void child.offsetWidth;
+      child.classList.add("toast-pulse");
+      scheduleHide(child);
+      return;
+    }
+  }
+
+  while (root.children.length >= 2) {
+    const oldest = root.firstElementChild;
+    if (oldest._hideTimer) clearTimeout(oldest._hideTimer);
+    if (oldest._removeTimer) clearTimeout(oldest._removeTimer);
+    oldest.remove();
+  }
+
+  const t = document.createElement("div");
+  t.className = `toast-item toast-${type}`;
+  t.dataset.msg = message;
+  t.textContent = message;
+  root.appendChild(t);
+  scheduleHide(t);
+}
+
+function syncObjectInPlace(target, source) {
+  if (!target || !source || typeof source !== "object") return;
+  for (const key of Object.keys(target)) {
+    if (!(key in source)) delete target[key];
+  }
+  for (const [k, v] of Object.entries(source)) {
+    if (
+      v &&
+      typeof v === "object" &&
+      !Array.isArray(v) &&
+      target[k] &&
+      typeof target[k] === "object" &&
+      !Array.isArray(target[k])
+    ) {
+      syncObjectInPlace(target[k], v);
+    } else {
+      target[k] = v;
+    }
+  }
+}
+
+async function saveProfile() {
+  if (!state.profile) return;
+  try {
+    const res = await fetch("/api/profile", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(state.profile),
+    });
+    if (res.ok) {
+      const updated = await res.json();
+      syncObjectInPlace(state.profile, updated);
+      return true;
+    }
+  } catch (err) {
+    console.error("Failed saving profile", err);
+  }
+  return false;
+}
+
+function seedStarterTrunkIfNeeded() {
+  if (state.profile.initializedStarterTrunk) return false;
+  for (const deck of STARTER_DECKS) {
+    const all = [
+      ...resolveNamesToCards(state.byName, deck.mainNames),
+      ...resolveNamesToCards(state.byName, deck.fusionNames || []),
+    ];
+    const counts = new Map();
+    for (const c of all) counts.set(c.id, (counts.get(c.id) || 0) + 1);
+    for (const [id, cnt] of counts.entries()) {
+      state.profile.ownedCards[id] = Math.max(state.profile.ownedCards[id] || 0, cnt);
+    }
+  }
+  state.profile.initializedStarterTrunk = true;
+  return true;
+}
+
+function getActiveDeck() {
+  const id = state.profile.activeDeckId || STARTER_DECKS[0].id;
+  if (state.profile.customDecks?.[id]) {
+    const cd = state.profile.customDecks[id];
+    if ((cd.mainIds || []).length >= 40) return { id, ...cd };
+  }
+  const st = STARTER_DECKS.find((d) => d.id === id) || STARTER_DECKS[0];
+  return {
+    id: st.id,
+    name: st.name,
+    coverCardName: st.coverCardName,
+    mainIds: resolveNamesToCards(state.byName, st.mainNames).map((c) => c.id),
+    fusionIds: resolveNamesToCards(state.byName, st.fusionNames || []).map((c) => c.id),
+  };
+}
+
+async function toggleFullscreen() {
+  sfx.click();
+  if (window.pywebview?.api?.toggle_fullscreen) {
+    await window.pywebview.api.toggle_fullscreen();
+  } else if (!document.fullscreenElement) {
+    await document.documentElement.requestFullscreen().catch(() => {});
+  } else {
+    await document.exitFullscreen().catch(() => {});
+  }
+}
+
+async function prepareDuelBundle(extra) {
+  const codeSet = new Set();
+  const addId = (c) => {
+    if (!c) return;
+    codeSet.add(Number(c.id || c));
+  };
+  for (const id of extra?.playerDeck?.mainIds || []) addId(id);
+  for (const id of extra?.playerDeck?.fusionIds || []) addId(id);
+  if (extra?.cpuOpponent) {
+    if (Array.isArray(extra.cpuOpponent.mainIds)) {
+      for (const id of extra.cpuOpponent.mainIds) addId(id);
+    } else {
+      for (const c of resolveNamesToCards(state.byName, extra.cpuOpponent.mainNames)) addId(c);
+    }
+    if (Array.isArray(extra.cpuOpponent.fusionIds)) {
+      for (const id of extra.cpuOpponent.fusionIds) addId(id);
+    } else {
+      for (const c of resolveNamesToCards(state.byName, extra.cpuOpponent.fusionNames || [])) addId(c);
+    }
+  }
+  if (isAtemTagAllowed(extra?.mode, extra?.cpuOpponent)) {
+    for (const id of ATEM_MIRACLE_CODES) addId(id);
+  }
+  const resp = await fetch("/api/ocg/duel-bundle", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ codes: [...codeSet] }),
+  });
+  if (!resp.ok) throw new Error(`Failed preparing OCGCore duel bundle (${resp.status})`);
+  const bundle = await resp.json();
+  state.ocgRuntime.mergeBundle(bundle);
+  // Warm in parallel with the duel intro. Missing art must never stall a match.
+  prepareTokenArt(state.ocgRuntime, bundle);
+}
+
+async function navigate(screenName, extra = null) {
+  if (state.cleanupDuel) {
+    state.cleanupDuel();
+    state.cleanupDuel = null;
+  }
+  if (state.cleanupScreen) {
+    state.cleanupScreen();
+    state.cleanupScreen = null;
+  }
+  if (pendingCatalog) installCatalog(pendingCatalog);
+  const prevScreen = state.screen;
+  state.screen = screenName;
+  if (hasNavigated && screenName !== prevScreen) {
+    if (screenName === "duel") {
+      bgm.prepareDuelTransition();
+    } else {
+      bgm.duck(0.68, 170, 420);
+    }
+    sfx.screenTransition(screenName);
+  }
+  hasNavigated = true;
+  if (screenName !== "duel") {
+    bgm.enterMenuScreen(screenName);
+  }
+  const root = document.getElementById("screen-root");
+  const ctx = {
+    cards: state.cards,
+    packs: state.packs,
+    profile: state.profile,
+    banlist: state.banlist,
+    updateMeta: state.updateMeta,
+    byId: state.byId,
+    byName: state.byName,
+    ocgRuntime: state.ocgRuntime,
+    cpuOpponents: CPU_OPPONENTS,
+    resolveCard: (n) => resolveCardByName(state.byName, n),
+    resolveList: (ns) => resolveNamesToCards(state.byName, ns),
+    saveProfile,
+    reloadBootstrap,
+    notify,
+    onBack: () => navigate("hub"),
+  };
+
+  if (screenName === "hub") renderTitleMenu(root, ctx);
+  else if (screenName === "campaign") renderCampaign(root, ctx);
+  else if (screenName === "arena") renderAiArena(root, ctx);
+  else if (screenName === "shop") renderPackShop(root, ctx);
+  else if (screenName === "deck") state.cleanupScreen = renderDeckBuilder(root, ctx);
+  else if (screenName === "gallery") state.cleanupScreen = renderCardGallery(root, ctx);
+  else if (screenName === "settings") state.cleanupScreen = renderSettings(root, ctx);
+  else if (screenName === "duel") {
+    root.innerHTML = `<div class="loading-screen"><p>Preparing OCGCore duel engine &amp; card scripts...</p></div>`;
+    try {
+      await prepareDuelBundle(extra);
+    } catch (err) {
+      console.error(err);
+      notify(err.message, "error");
+      navigate(extra?.returnTo || "campaign");
+      return;
+    }
+    if (state.screen !== "duel") return;
+    state.cleanupDuel = startDuelScreen(
+      root,
+      { ...ctx, onExit: () => navigate(extra?.returnTo || "campaign") },
+      extra
+    );
+  }
+}
+
+const TITLE_ACTIONS = [
+  ["campaign", "Campaign Duel", '<g fill="currentColor" stroke-width="1.8"><path d="m2 2 4 1 12 13-2 2L3 6zM13 19l6-6m-2 4 5 5M22 2l-4 1-5 6 2 2 6-5zM9 13l-3 3 2 2 3-3M5 13l6 6m-4-2-5 5"/></g>'],
+  ["deck", "Deck Studio", '<path d="m7 19-5-1 2-15 11 1-.4 2M10 21H7V6h11v2"/><path d="m14 7 9 3-4 13-9-3z"/>'],
+  ["shop", "Card Shop", '<path d="M1 3h3l3 13h12l3-10H5m2 6h13"/><circle cx="9" cy="20" r="1.6"/><circle cx="18" cy="20" r="1.6"/>'],
+  ["gallery", "Card Gallery", '<path d="M12 6Q8 3 1.5 4v15q6-1 10.5 2 4.5-3 10.5-2V4Q16 3 12 6v15"/>'],
+  ["arena", "Auto Arena", '<ellipse cx="12" cy="10" rx="10.5" ry="3.6"/><path d="M1.5 10 3 18q9 6 18 0l1.5-8M6 13l.8 6.8M18 13l-.8 6.8M10 20.7V18a2 2 0 0 1 4 0v2.7M5 7.2V2l3 1.4-3 1.4M19 7.2V2l-3 1.4 3 1.4"/>'],
+  ["settings", "Options", '<path fill="currentColor" fill-rule="evenodd" stroke="none" d="M10 1h4l.6 2.7 1.7.7 2.4-1.5 2.8 2.8L20 8.1l.7 1.7 2.3.5v3.6l-2.5.6-.8 1.8 1.5 2.2-2.7 2.8-2.5-1.5-1.6.7L14 23h-4l-.6-2.6-1.7-.7-2.4 1.5-2.8-2.8L4 16l-.7-1.6L1 14v-4l2.5-.6.7-1.7-1.5-2.4 2.8-2.8L8 4l1.5-.6zM16 12a4 4 0 1 0-8 0 4 4 0 0 0 8 0"/>'],
+];
+
+function renderTitleMenu(root, ctx) {
+  const activeDeck = getActiveDeck();
+  const starterMatch = STARTER_DECKS.find((d) => d.id === activeDeck.id);
+  const aceCard =
+    resolveDeckCoverCard(activeDeck, state.byId, state.byName, starterMatch) ||
+    state.byId.get(activeDeck.mainIds[0]) ||
+    state.cards[0];
+
+  root.innerHTML = `
+    <div class="title-screen">
+      <img class="title-duelist" src="/assets/title_duelist.png" alt="" draggable="false" />
+      <!-- Top-Right Duelist License & System Buttons -->
+      <div class="title-top-hud">
+        <div class="license-plate">
+          <span>${escapeHtml(ctx.profile.duelistName || "WCT Challenger")}</span>
+          <strong>${ctx.profile.wins}W - ${ctx.profile.losses}L</strong>
+        </div>
+        <div class="dp-crest">${SVG_ICONS.dp} ${ctx.profile.dp.toLocaleString()} DP</div>
+        <button id="title-btn-mute" class="game-icon-btn" title="Toggle Audio">${sfx.muted ? SVG_ICONS.soundOff : SVG_ICONS.soundOn}</button>
+        <button id="title-btn-fs" class="game-icon-btn" title="Fullscreen (F11)">${SVG_ICONS.fullscreen}</button>
+      </div>
+
+      <!-- Left Brand Emblem & Angled Menu Blades -->
+      <div class="title-left-column">
+        <h1 class="game-logo-lockup">
+          <img src="/assets/ultimate_masters.svg" width="418" height="216" alt="Yu-Gi-Oh! Ultimate Masters" />
+          <span class="logo-sub">
+            World Championship <span class="logo-era">${escapeHtml(formatRulesetShort(ctx.profile.settings?.ruleset || "AUTO"))}</span>
+          </span>
+        </h1>
+
+        <nav class="title-menu-stack" aria-label="Main menu">
+          ${TITLE_ACTIONS.map(([screen, label, icon]) => `
+            <button type="button" class="menu-blade" data-go="${screen}">
+              <span class="mb-face">
+                <span class="mb-icon">
+                  <svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.65"
+                    fill="none" stroke-linecap="round" stroke-linejoin="round">${icon}</svg>
+                </span>
+                <span class="mb-label">${label}</span>
+              </span>
+            </button>
+          `).join("")}
+        </nav>
+      </div>
+
+      <!-- Right Floating 3D Ace Card & Active Deck Switcher -->
+      <div class="title-right-showcase">
+        <div class="ace-card-stage" id="ace-card-stage"></div>
+        <div class="active-deck-plaque">
+          <div class="adp-tag">EQUIPPED DECK</div>
+          <div class="adp-name">${escapeHtml(activeDeck.name)}</div>
+          <div class="adp-counts">${activeDeck.mainIds.length} Main • ${(activeDeck.fusionIds || []).length} Extra</div>
+          <button id="btn-swap-deck" class="blade-btn blade-gold btn-xs">CHANGE DECK</button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  const aceEl = createHdCard(aceCard, { size: "showcase", tilt: true });
+  root.querySelector("#ace-card-stage").appendChild(aceEl);
+
+  root.querySelectorAll(".menu-blade").forEach((btn) => {
+    btn.addEventListener("mouseenter", () => sfx.hover());
+    btn.addEventListener("click", () => {
+      sfx.click();
+      navigate(btn.dataset.go);
+    });
+  });
+
+  root.querySelector("#title-btn-mute").addEventListener("click", async (e) => {
+    sfx.setMuted(!sfx.muted);
+    e.currentTarget.innerHTML = sfx.muted ? SVG_ICONS.soundOff : SVG_ICONS.soundOn;
+    state.profile.settings.muted = sfx.muted;
+    await saveProfile();
+  });
+
+  root.querySelector("#title-btn-fs").addEventListener("click", toggleFullscreen);
+
+  root.querySelector("#btn-swap-deck").addEventListener("click", () => {
+    sfx.click();
+    const modalRoot = document.getElementById("modal-root");
+    const customKeys = Object.keys(ctx.profile.customDecks || {});
+    modalRoot.innerHTML = `
+      <div class="modal-backdrop">
+        <div class="game-modal">
+          <div class="modal-tag">EQUIP DECK</div>
+          <h3>CHOOSE YOUR DUEL DECK</h3>
+          <div class="deck-picker-grid" id="hub-deck-list"></div>
+          <div class="modal-footer"><button id="btn-close-hdp" class="blade-btn blade-dark">CANCEL</button></div>
+        </div>
+      </div>
+    `;
+    const list = modalRoot.querySelector("#hub-deck-list");
+    const addDeck = (id, name, sub, coverCard) => {
+      const b = document.createElement("button");
+      b.className = `deck-pick-option with-thumb ${activeDeck.id === id ? "active" : ""}`;
+      b.innerHTML = `
+        ${coverCard ? `<img class="deck-pick-thumb" src="${artCropUrl(coverCard)}" alt="" loading="lazy" />` : ""}
+        <span class="deck-pick-meta">
+          <strong>${escapeHtml(name)}</strong>
+          <span>${escapeHtml(sub)}</span>
+        </span>
+      `;
+      b.addEventListener("click", async () => {
+        sfx.activateSpell();
+        ctx.profile.activeDeckId = id;
+        await saveProfile();
+        modalRoot.innerHTML = "";
+        renderTitleMenu(root, ctx);
+        notify(`Equipped "${name}"!`, "success");
+      });
+      list.appendChild(b);
+    };
+    for (const s of STARTER_DECKS) {
+      const stCover = resolveCardByName(state.byName, s.coverCardName) || resolveNamesToCards(state.byName, s.mainNames)[0];
+      addDeck(s.id, s.name, s.tagline, stCover);
+    }
+    for (const cid of customKeys) {
+      const cd = ctx.profile.customDecks[cid];
+      if (!cd) continue;
+      const cdCover = resolveDeckCoverCard(cd, state.byId, state.byName);
+      const validNote = (cd.mainIds || []).length < 40 ? " • Draft (<40)" : "";
+      addDeck(cid, cd.name, `Custom (${(cd.mainIds || []).length} Main / ${(cd.fusionIds || []).length} Extra)${validNote}`, cdCover);
+    }
+    modalRoot.querySelector("#btn-close-hdp").addEventListener("click", () => (modalRoot.innerHTML = ""));
+  });
+}
+
+function renderCampaign(root, ctx) {
+  let selectedTier = 1;
+  let selectedId;
+  const tiers = ["Novice", "Challenger", "Championship", "WCT Legends", "Modern Era", "Apex Legends"];
+  const numbers = ["I", "II", "III", "IV", "V", "VI"];
+  const isOpen = t => t >= 5 || ctx.profile.sandboxUnlockAll || (ctx.profile.unlockedTier || 2) >= t;
+  const reward = dp => `+${dp.toLocaleString("en-US")} DP`;
+
+  let cachedResolver = null;
+  const getResolver = () => (cachedResolver ||= buildDeckResolver(ctx.cards));
+
+  function openGlitchDeckModal() {
+    const modalRoot = document.getElementById("modal-root");
+    if (!modalRoot) return;
+
+    const current = ctx.profile.glitchBossDeck;
+    const playerDecks = [
+      ...Object.values(ctx.profile.customDecks || {}).map((d) => ({
+        name: d.name || "Custom Deck",
+        mainIds: [...(d.mainIds || [])],
+        fusionIds: [...(d.fusionIds || [])],
+      })),
+      ...STARTER_DECKS.map((sd) => ({
+        name: sd.name,
+        mainIds: resolveNamesToCards(state.byName, sd.mainNames).map((c) => c.id),
+        fusionIds: resolveNamesToCards(state.byName, sd.fusionNames || []).map((c) => c.id),
+      })),
+    ].filter((d) => d.mainIds.length >= 20);
+
+    let stagedDeckIds = current?.mainIds?.length
+      ? { mainIds: [...current.mainIds], fusionIds: [...(current.fusionIds || [])] }
+      : null;
+
+    modalRoot.innerHTML = `
+      <div class="modal-backdrop">
+        <div class="game-modal import-modal glitch-import-modal">
+          <div class="modal-tag">ANOMALY // CUSTOM OPPONENT DECK</div>
+          <h3>LOAD DECK FOR UNKNOWN // GLITCH</h3>
+          <p class="import-hint">
+            Paste a <code>.ydk</code> file, <code>ydke://</code> link, or YGOPro / MasterDuelMeta text decklist, load a local <code>.ydk</code> file, or copy one of your own decks below.
+          </p>
+
+          <div class="import-row">
+            <input id="glitch-deck-name" class="game-input" type="text" maxlength="40"
+              placeholder="Boss Deck Name (e.g. Tearlaments)"
+              value="${escapeHtml(current?.name || "")}" />
+            <input id="glitch-ydk-file" type="file" accept=".ydk,.txt" style="display:none" />
+            <button id="btn-glitch-load-file" class="blade-btn blade-dark btn-xs">LOAD .YDK FILE</button>
+          </div>
+
+          <div class="glitch-copy-section">
+            <span class="glitch-copy-label">COPY FROM MY DECKS:</span>
+            <div class="glitch-deck-pills" id="glitch-deck-pills">
+              ${playerDecks
+                .map(
+                  (d, idx) =>
+                    `<button type="button" class="glitch-deck-pill" data-idx="${idx}">${escapeHtml(d.name)} (${d.mainIds.length}/${d.fusionIds.length})</button>`
+                )
+                .join("")}
+            </div>
+          </div>
+
+          <textarea id="glitch-deck-input" class="game-input glitch-deck-textarea" rows="8"
+            placeholder="#main&#10;89631139&#10;...&#10;or plain text like:&#10;3x Blue-Eyes White Dragon&#10;or ydke://..."></textarea>
+
+          <div class="glitch-parse-status" id="glitch-parse-status">
+            ${
+              stagedDeckIds
+                ? `Active custom deck: <strong>${escapeHtml(current.name || "Custom")}</strong> (Main ${stagedDeckIds.mainIds.length} / Extra ${stagedDeckIds.fusionIds.length})`
+                : "No custom deck loaded yet (currently using Default Apex Chaos)."
+            }
+          </div>
+
+          <div class="modal-footer">
+            <button id="btn-glitch-save" class="blade-btn blade-gold">SAVE TO GLITCH BOSS</button>
+            <button id="btn-glitch-reset" class="blade-btn blade-dark">RESET DEFAULT</button>
+            <button id="btn-glitch-cancel" class="blade-btn blade-dark">CANCEL</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const closeModal = () => {
+      modalRoot.innerHTML = "";
+    };
+
+    const nameInput = modalRoot.querySelector("#glitch-deck-name");
+    const textarea = modalRoot.querySelector("#glitch-deck-input");
+    const fileInput = modalRoot.querySelector("#glitch-ydk-file");
+    const statusEl = modalRoot.querySelector("#glitch-parse-status");
+
+    function updateStatusFromText() {
+      const raw = textarea.value.trim();
+      if (!raw) {
+        if (stagedDeckIds) {
+          statusEl.innerHTML = `Ready: Main <strong>${stagedDeckIds.mainIds.length}</strong> / Extra <strong>${stagedDeckIds.fusionIds.length}</strong>`;
+        } else {
+          statusEl.textContent = "Paste decklist or pick one of your decks above.";
+        }
+        return null;
+      }
+      stagedDeckIds = null;
+      const parsed = parseDeckInput(raw, getResolver(), state.ocgRuntime?.cardsMap || null);
+      const warn = parsed.notFound.length
+        ? ` • <span style="color:#f87171">${parsed.notFound.length} unknown skipped</span>`
+        : "";
+      statusEl.innerHTML = `Parsed [${parsed.format}]: Main <strong>${parsed.mainCount}</strong> / Extra <strong>${parsed.extraCount}</strong>${warn}`;
+      return parsed;
+    }
+
+    textarea.addEventListener("input", updateStatusFromText);
+
+    modalRoot.querySelector("#btn-glitch-load-file").addEventListener("click", () => {
+      sfx.click();
+      fileInput.click();
+    });
+
+    fileInput.addEventListener("change", async (ev) => {
+      const file = ev.target.files?.[0];
+      if (!file) return;
+      textarea.value = await file.text();
+      if (!nameInput.value.trim()) {
+        nameInput.value = file.name.replace(/\.(ydk|txt)$/i, "");
+      }
+      updateStatusFromText();
+    });
+
+    modalRoot.querySelectorAll(".glitch-deck-pill").forEach((pill) => {
+      pill.addEventListener("click", () => {
+        sfx.click();
+        const picked = playerDecks[Number(pill.dataset.idx)];
+        if (!picked) return;
+        modalRoot.querySelectorAll(".glitch-deck-pill").forEach((p) => p.classList.remove("active"));
+        pill.classList.add("active");
+        stagedDeckIds = { mainIds: [...picked.mainIds], fusionIds: [...picked.fusionIds] };
+        nameInput.value = picked.name;
+        textarea.value = "";
+        statusEl.innerHTML = `Selected Deck: <strong>${escapeHtml(picked.name)}</strong> (Main ${picked.mainIds.length} / Extra ${picked.fusionIds.length})`;
+      });
+    });
+
+    modalRoot.querySelector("#btn-glitch-save").addEventListener("click", async () => {
+      sfx.click();
+      let finalIds = stagedDeckIds;
+      if (!finalIds && textarea.value.trim()) {
+        const parsed = parseDeckInput(textarea.value, getResolver(), state.ocgRuntime?.cardsMap || null);
+        finalIds = { mainIds: parsed.mainIds, fusionIds: parsed.fusionIds };
+      }
+      if (!finalIds || finalIds.mainIds.length < 20) {
+        notify("Deck needs at least 20 valid Main Deck cards.", "error");
+        return;
+      }
+      const deckName = nameInput.value.trim() || "Custom Import";
+      ctx.profile.glitchBossDeck = {
+        name: deckName,
+        mainIds: finalIds.mainIds.slice(0, 60),
+        fusionIds: (finalIds.fusionIds || []).slice(0, 15),
+      };
+      await saveProfile();
+      notify(`Loaded "${deckName}" into UNKNOWN // GLITCH.`, "success");
+      closeModal();
+      renderTier();
+    });
+
+    modalRoot.querySelector("#btn-glitch-reset").addEventListener("click", async () => {
+      sfx.click();
+      ctx.profile.glitchBossDeck = null;
+      await saveProfile();
+      notify("UNKNOWN // GLITCH reset to Default Apex Chaos.", "info");
+      closeModal();
+      renderTier();
+    });
+
+    modalRoot.querySelector("#btn-glitch-cancel").addEventListener("click", () => {
+      sfx.click();
+      closeModal();
+    });
+
+    modalRoot.querySelector(".modal-backdrop").addEventListener("click", (ev) => {
+      if (ev.target === ev.currentTarget) closeModal();
+    });
+  }
+
+  root.innerHTML = `
+    <div class="campaign-hall">
+      ${gameHeader("camp", `WCT CHAMPIONSHIP • CLASSIC &amp; MODERN`, ctx.profile.dp)}
+
+      <section class="camp-roster">
+        <nav id="tier-tabs" aria-label="Campaign tiers"></nav>
+        <div id="cpu-grid"></div>
+        <nav class="camp-pages" aria-label="Opponent pages" hidden>
+          <button aria-label="Previous page">◀</button>
+          <span aria-live="polite"></span>
+          <button aria-label="Next page">▶</button>
+        </nav>
+      </section>
+      <aside class="camp-preview"></aside>
+    </div>
+  `;
+
+  root.querySelector("#camp-btn-back").addEventListener("click", () => {
+    sfx.click();
+    ctx.onBack();
+  });
+
+  const pageSize = 8;
+  let page = 0;
+  let pageCount = 1;
+  const grid = root.querySelector("#cpu-grid");
+  const pager = root.querySelector(".camp-pages");
+  const [prev, next] = pager.querySelectorAll("button");
+  function changePage(step) {
+    if (page + step < 0 || page + step >= pageCount) return;
+    page += step;
+    sfx.click();
+    renderPage();
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      grid.animate([{ opacity: .45, transform: `translateX(${step * 18}px)` },
+                    { opacity: 1, transform: "translateX(0)" }], {duration: 180, easing: "ease-out"});
+    }
+  }
+  prev.onclick = () => changePage(-1);
+  next.onclick = () => changePage(1);
+  function onPageKey(ev) {
+    if (pageCount < 2 || ev.defaultPrevented || ev.altKey || ev.ctrlKey || ev.metaKey ||
+        document.querySelector("#modal-root > *") || ev.target.closest?.("input,textarea,[contenteditable]")) return;
+    if (ev.key !== "ArrowLeft" && ev.key !== "ArrowRight") return;
+    ev.preventDefault();
+    if (!ev.repeat) changePage(ev.key === "ArrowLeft" ? -1 : 1);
+  }
+  window.addEventListener("keydown", onPageKey);
+  state.cleanupScreen = () => window.removeEventListener("keydown", onPageKey);
+
+  let lastWheel = -Infinity;
+  root.querySelector(".camp-roster").addEventListener("wheel", ev => {
+    if (pageCount < 2 || !ev.deltaY || ev.ctrlKey || document.querySelector("#modal-root > *")) return;
+    ev.preventDefault();
+    const now = performance.now();
+    if (now - lastWheel < 300) return;
+    lastWheel = now;
+    changePage(Math.sign(ev.deltaY));
+  }, {passive: false});
+
+  function renderTier() {
+    const tabsEl = root.querySelector("#tier-tabs");
+    tabsEl.innerHTML = "";
+    tiers.forEach((label, index) => {
+      const t = index + 1;
+      const btn = document.createElement("button");
+      const baseDp = Math.min(...CPU_OPPONENTS.filter(c => c.tier === t).map(c => c.rewardDp));
+      btn.setAttribute("aria-pressed", String(t === selectedTier));
+      btn.innerHTML = `<span>Tier ${numbers[index]}${isOpen(t) ? "" : " · Locked"}</span>
+        <strong>${label}</strong><b>${reward(baseDp)}</b>`;
+      btn.onclick = () => {
+        sfx.click();
+        if (selectedTier !== t) page = 0;
+        selectedTier = t;
+        renderTier();
+        tabsEl.children[index].focus({preventScroll: true});
+      };
+      tabsEl.appendChild(btn);
+    });
+
+    renderPage();
+  }
+
+  function renderPage() {
+    const unlocked = isOpen(selectedTier);
+    const preview = root.querySelector(".camp-preview");
+    const roster = CPU_OPPONENTS.filter(c => c.tier === selectedTier);
+    pageCount = Math.ceil(roster.length / pageSize);
+    pager.hidden = pageCount <= 1;
+    prev.disabled = page === 0;
+    next.disabled = page >= pageCount - 1;
+    pager.querySelector("span").textContent = `${page + 1} / ${pageCount}`;
+    const opponents = roster.slice(page * pageSize, (page + 1) * pageSize);
+    if (!opponents.some(c => c.id === selectedId)) selectedId = opponents[0].id;
+    grid.replaceChildren();
+
+    for (const cpu of opponents) {
+      const avCard = resolveCardByName(state.byName, cpu.avatarCardName);
+      const alternate = cpu.alternateArtName && resolveCardByName(state.byName, cpu.alternateArtName);
+      const customGlitch = cpu.isGlitchBoss ? ctx.profile.glitchBossDeck : null;
+      const bossCards =
+        cpu.isGlitchBoss && customGlitch?.mainIds?.length
+          ? [...customGlitch.mainIds, ...(customGlitch.fusionIds || [])].map((id) => state.byId.get(id)).filter(Boolean)
+          : [
+              ...resolveNamesToCards(state.byName, cpu.mainNames),
+              ...resolveNamesToCards(state.byName, cpu.fusionNames || []),
+            ];
+      const bossEra = inferBossNativeEra(cpu, bossCards);
+      const portraitHtml = cpu.isGlitchBoss
+        ? createGlitchAvatarHtml()
+        : cpu.avatarId
+          ? `<img src="/assets/avatars/400/${escapeHtml(cpu.avatarId)}.png" alt="${escapeHtml(cpu.name)}" />`
+          : `<img src="${artCropUrl(avCard)}" alt="${escapeHtml(cpu.name)}" />`;
+      const glitchMetaHtml = cpu.isGlitchBoss
+        ? `<div class="plaque-glitch-meta">${
+            customGlitch?.mainIds?.length
+              ? `${escapeHtml(customGlitch.name || "Custom")} [${customGlitch.mainIds.length}/${(customGlitch.fusionIds || []).length}]`
+              : "Default: Apex Chaos [40/6]"
+          }</div>`
+        : "";
+      const action = unlocked ? `DUEL • ${reward(cpu.rewardDp)}` : "LOCKED";
+      const title = `<span class="camp-title">${escapeHtml(cpu.title)}</span>`;
+      const nameLabel = `<strong class="camp-name">${escapeHtml(cpu.name)}</strong>`;
+      const cardEl = document.createElement("article");
+      cardEl.className = "camp-card";
+      cardEl.innerHTML = `
+        <button class="camp-pick" aria-pressed="false">
+          <span class="camp-art">${portraitHtml}</span>
+          ${title}
+          ${nameLabel}
+        </button>`;
+      if (!cpu.avatarId && !cpu.isGlitchBoss) {
+        recoverBossPortrait(cardEl.querySelector(".camp-art img"), avCard, alternate);
+      }
+      function duel() {
+        if (!unlocked) return;
+        sfx.click();
+        const activeCpu =
+          cpu.isGlitchBoss && customGlitch?.mainIds?.length
+            ? {
+                ...cpu,
+                name: customGlitch.name ? `GLITCH // ${customGlitch.name}` : cpu.name,
+                mainIds: customGlitch.mainIds,
+                fusionIds: customGlitch.fusionIds || [],
+              }
+            : cpu;
+        navigate("duel", {
+          mode: "cpu",
+          cpuOpponent: activeCpu,
+          playerDeck: getActiveDeck(),
+          returnTo: "campaign",
+        });
+      }
+
+      const pick = cardEl.querySelector(".camp-pick");
+      function selectBoss() {
+        selectedId = cpu.id;
+        grid.querySelector(".selected")?.classList.remove("selected");
+        grid.querySelector('[aria-pressed="true"]')?.setAttribute("aria-pressed", "false");
+        cardEl.classList.add("selected");
+        pick.setAttribute("aria-pressed", "true");
+        const figure = cpu.avatarId && !cpu.portraitOnly
+          ? `<img class="camp-standee" src="/assets/avatars/standee/${escapeHtml(cpu.avatarId)}.png" alt="">`
+          : portraitHtml;
+        preview.innerHTML = `
+          <div class="camp-seal"></div>
+          <div class="camp-figure">${figure}</div>
+          <div class="camp-panel">
+            <div class="camp-heading">
+              ${title}
+              <span class="camp-era">${escapeHtml(bossEra)}</span>
+            </div>
+            ${nameLabel}
+            ${glitchMetaHtml}
+            ${cpu.isGlitchBoss ? '<button class="camp-import">IMPORT DECK</button>' : ""}
+            <button class="camp-duel" ${unlocked ? "" : "disabled"}>
+              ${unlocked ? action : "LOCKED · WIN 2 IN PREV TIER"}
+            </button>
+          </div>`;
+        if (!cpu.avatarId && !cpu.isGlitchBoss) {
+          recoverBossPortrait(preview.querySelector(".camp-figure img"), avCard, alternate);
+        }
+        const standee = preview.querySelector(".camp-standee");
+        if (standee) standee.onerror = () => { standee.parentElement.innerHTML = portraitHtml; };
+        preview.querySelector(".camp-duel").onclick = duel;
+        preview.querySelector(".camp-import")?.addEventListener("click", () => {
+          sfx.click();
+          openGlitchDeckModal();
+        });
+      }
+      pick.onclick = () => { sfx.click(); selectBoss(); };
+      grid.appendChild(cardEl);
+      if (cpu.id === selectedId) selectBoss();
+    }
+  }
+
+  renderTier();
+}
+
+function renderAiArena(root, ctx) {
+  const resolveSlotBoss = (slot) =>
+    matchBossToDeck(slot, {
+      byId: state.byId,
+      cpuOpponents: CPU_OPPONENTS,
+      glitchBossDeck: ctx.profile.glitchBossDeck || null,
+    });
+
+  if (!state.aiArenaDecks) {
+    const active = getActiveDeck();
+    const defaultBoss = CPU_OPPONENTS.find((c) => c.tier === 6 && !c.isGlitchBoss) || CPU_OPPONENTS[0];
+    const bossMain = Array.isArray(defaultBoss.mainIds)
+      ? [...defaultBoss.mainIds]
+      : resolveNamesToCards(state.byName, defaultBoss.mainNames).map((c) => c.id);
+    const bossExtra = Array.isArray(defaultBoss.fusionIds)
+      ? [...defaultBoss.fusionIds]
+      : resolveNamesToCards(state.byName, defaultBoss.fusionNames || []).map((c) => c.id);
+    state.aiArenaDecks = [
+      {
+        name: active.name,
+        mainIds: [...(active.mainIds || [])],
+        fusionIds: [...(active.fusionIds || [])],
+      },
+      {
+        name: defaultBoss.name,
+        mainIds: bossMain,
+        fusionIds: bossExtra,
+        bossId: defaultBoss.id,
+      },
+    ];
+  }
+
+  const getAllPresetDecks = () => {
+    const custom = Object.values(ctx.profile.customDecks || {}).map((d) => {
+      const cover = resolveDeckCoverCard(d, state.byId, state.byName, null) || state.byId.get(d.mainIds?.[0]);
+      const mainIds = [...(d.mainIds || [])];
+      const fusionIds = [...(d.fusionIds || [])];
+      return {
+        group: "MY DECKS",
+        badge: "MY",
+        name: d.name || "Custom Deck",
+        desc: `${mainIds.length} Main • ${fusionIds.length} Extra`,
+        thumbUrl: cover ? artCropUrl(cover) : "",
+        mainIds,
+        fusionIds,
+      };
+    });
+    const starters = STARTER_DECKS.map((sd) => {
+      const cover = resolveCardByName(state.byName, sd.coverCardName);
+      const mainIds = resolveNamesToCards(state.byName, sd.mainNames).map((c) => c.id);
+      const fusionIds = resolveNamesToCards(state.byName, sd.fusionNames || []).map((c) => c.id);
+      return {
+        group: "STARTERS",
+        badge: "STARTER",
+        name: sd.name,
+        desc: `${mainIds.length} Main • ${fusionIds.length} Extra`,
+        thumbUrl: cover ? artCropUrl(cover) : "",
+        mainIds,
+        fusionIds,
+      };
+    });
+    const bosses = CPU_OPPONENTS.map((cpu) => {
+      const customGlitch = cpu.isGlitchBoss ? ctx.profile.glitchBossDeck : null;
+      const mainIds = cpu.isGlitchBoss && customGlitch?.mainIds?.length
+        ? [...customGlitch.mainIds]
+        : Array.isArray(cpu.mainIds)
+          ? [...cpu.mainIds]
+          : resolveNamesToCards(state.byName, cpu.mainNames || []).map((c) => c.id);
+      const fusionIds = cpu.isGlitchBoss && customGlitch?.mainIds?.length
+        ? [...(customGlitch.fusionIds || [])]
+        : Array.isArray(cpu.fusionIds)
+          ? [...cpu.fusionIds]
+          : resolveNamesToCards(state.byName, cpu.fusionNames || []).map((c) => c.id);
+      const avCard = resolveCardByName(state.byName, cpu.avatarCardName);
+      const displayName = cpu.isGlitchBoss && customGlitch?.name
+        ? `GLITCH // ${customGlitch.name}`
+        : cpu.name;
+      return {
+        group: "BOSSES",
+        badge: cpu.isGlitchBoss ? "GLITCH" : "BOSS",
+        name: displayName,
+        desc: `${cpu.title || "Boss"} • ${mainIds.length}/${fusionIds.length}`,
+        bossId: cpu.id,
+        isGlitchBoss: Boolean(cpu.isGlitchBoss),
+        thumbUrl: cpu.isGlitchBoss
+          ? ""
+          : cpu.avatarId
+            ? `/assets/avatars/104/${escapeHtml(cpu.avatarId)}.png`
+            : (avCard ? artCropUrl(avCard) : ""),
+        mainIds,
+        fusionIds,
+      };
+    });
+    return [...custom, ...starters, ...bosses].filter((d) => d.mainIds.length >= 20);
+  };
+
+  const arenaLabels = ["YOU", "OPPS"];
+  const openArenaDeckModal = (slotIdx) => {
+    const modalRoot = document.getElementById("modal-root");
+    if (!modalRoot) return;
+    const current = state.aiArenaDecks[slotIdx];
+    const presets = getAllPresetDecks();
+    let activeGroup = "ALL";
+    let selectedPresetIdx = presets.findIndex((p) => current?.bossId ? p.bossId === current.bossId : !p.bossId && p.name === current?.name);
+
+    modalRoot.innerHTML = `
+      <div class="modal-backdrop">
+        <div class="game-modal arena-picker-modal">
+          <header>
+            <h3>${arenaLabels[slotIdx]} &bull; CHOOSE A DECK</h3>
+            <p class="arena-picker-hint">Import and save decks in <strong>Deck Studio</strong> to find them under <strong>MY DECKS</strong>.</p>
+          </header>
+          <div class="arena-picker-toolbar">
+            <input id="arena-deck-search" class="game-input arena-search-input" type="text" placeholder="Search deck name..." />
+            <div class="arena-filter-tabs" id="arena-filter-tabs">
+              <button type="button" class="gtab active" data-grp="ALL">ALL</button>
+              <button type="button" class="gtab" data-grp="MY DECKS">MY DECKS</button>
+              <button type="button" class="gtab" data-grp="STARTERS">STARTER</button>
+              <button type="button" class="gtab" data-grp="BOSSES">BOSS</button>
+            </div>
+          </div>
+          <div class="arena-picker-grid" id="arena-picker-grid"></div>
+
+          <div class="modal-footer">
+            <button id="btn-arena-save" class="blade-btn blade-gold">LOAD DECK &bull; ${arenaLabels[slotIdx]}</button>
+            <button id="btn-arena-cancel" class="blade-btn blade-dark">CANCEL</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const close = () => { modalRoot.innerHTML = ""; };
+    const searchInput = modalRoot.querySelector("#arena-deck-search");
+    const gridEl = modalRoot.querySelector("#arena-picker-grid");
+
+    const renderPresetGrid = () => {
+      gridEl.scrollTop = 0;
+      const q = (searchInput.value || "").toLowerCase().trim();
+      const filtered = presets
+        .map((d, idx) => ({ d, idx }))
+        .filter(({ d }) => {
+          if (activeGroup !== "ALL" && d.group !== activeGroup) return false;
+          if (q && !d.name.toLowerCase().includes(q) && !d.desc.toLowerCase().includes(q)) return false;
+          return true;
+        });
+
+      if (!filtered.length) {
+        gridEl.innerHTML = `<div class="arena-grid-empty">No matching decks found.</div>`;
+        return;
+      }
+      gridEl.innerHTML = filtered
+        .map(
+          ({ d, idx }) => `
+            <button type="button" class="arena-picker-card ${idx === selectedPresetIdx ? "active" : ""}" data-idx="${idx}">
+              ${d.isGlitchBoss ? `<div class="arena-picker-thumb">${createGlitchAvatarHtml()}</div>` : d.thumbUrl ? `<img class="arena-picker-thumb" src="${d.thumbUrl}" alt="${escapeHtml(d.name)}" />` : `<div class="arena-picker-thumb"></div>`}
+              <div class="arena-picker-meta">
+                <div class="arena-picker-title-row">
+                  <span class="arena-picker-name">${escapeHtml(d.name)}</span>
+                  <span class="arena-picker-badge">${escapeHtml(d.badge)}</span>
+                </div>
+                <span class="arena-picker-sub">${escapeHtml(d.desc)}</span>
+              </div>
+            </button>`
+        )
+        .join("");
+
+      gridEl.querySelectorAll(".arena-picker-card").forEach((cardBtn) => {
+        cardBtn.addEventListener("click", () => {
+          sfx.click();
+          const idx = Number(cardBtn.dataset.idx);
+          const picked = presets[idx];
+          if (!picked) return;
+          selectedPresetIdx = idx;
+          gridEl.querySelectorAll(".arena-picker-card").forEach((el) => el.classList.remove("active"));
+          cardBtn.classList.add("active");
+        });
+      });
+    };
+
+    searchInput.addEventListener("input", renderPresetGrid);
+    modalRoot.querySelectorAll("#arena-filter-tabs .gtab").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        sfx.click();
+        activeGroup = tab.dataset.grp;
+        modalRoot.querySelectorAll("#arena-filter-tabs .gtab").forEach((t) => t.classList.remove("active"));
+        tab.classList.add("active");
+        renderPresetGrid();
+      });
+    });
+    modalRoot.querySelector("#btn-arena-save").addEventListener("click", () => {
+      sfx.click();
+      const finalIds = presets[selectedPresetIdx] || current;
+      if (!finalIds || finalIds.mainIds.length < 20) {
+        notify("Deck needs at least 20 valid Main Deck cards.", "error");
+        return;
+      }
+      state.aiArenaDecks[slotIdx] = {
+        name: finalIds.name || `${arenaLabels[slotIdx]} Deck`,
+        mainIds: finalIds.mainIds.slice(0, 60),
+        fusionIds: (finalIds.fusionIds || []).slice(0, 15),
+        bossId: finalIds.bossId || null,
+        isGlitchBoss: Boolean(finalIds.isGlitchBoss),
+      };
+      close();
+      renderAiArena(root, ctx);
+    });
+    modalRoot.querySelector("#btn-arena-cancel").addEventListener("click", () => {
+      sfx.click();
+      close();
+    });
+
+    renderPresetGrid();
+  };
+
+  const getSlotAceCard = (d) => {
+    if (!d) return state.cards[0];
+    const picked = resolveDeckCoverCard(d, state.byId, state.byName, null);
+    if (picked) return picked;
+    // Fallback: pick highest ATK Extra/Main monster so the showcase shows a boss card like Odin / Dark Magician
+    const candidates = [...(d.fusionIds || []), ...(d.mainIds || [])]
+      .map((id) => state.byId.get(id))
+      .filter((c) => c && (c.frameType || "").toLowerCase() !== "spell" && (c.frameType || "").toLowerCase() !== "trap");
+    if (candidates.length > 0) {
+      candidates.sort((a, b) => Number(b.atk || 0) - Number(a.atk || 0));
+      return candidates[0];
+    }
+    return state.byId.get(d?.mainIds?.[0]) || state.byId.get(d?.fusionIds?.[0]) || state.cards[0];
+  };
+
+  state.cleanupScreen?.();
+  const reports = arenaReports(state.aiArenaDecks, ctx);
+  // Keep the matchup anonymous until START DUEL, including after a swap.
+  const renderArenaStandee = (side) => `
+    <div class="arena-standee is-ai${side}" aria-hidden="true">
+      ${createGlitchAvatarHtml()}
+    </div>`;
+  const renderSlotShowcase = (slotIdx) => {
+    const d = state.aiArenaDecks[slotIdx];
+    const deckName = d?.name || arenaLabels[slotIdx];
+    return `
+      <div class="arena-showcase-col ${slotIdx === 1 ? "is-ai2" : "is-ai1"}">
+        <div class="ace-card-stage arena-card-stage" id="arena-card-stage-${slotIdx}"></div>
+        <div class="active-deck-plaque arena-deck-plaque">
+          <div class="adp-name" title="${escapeHtml(deckName)}">${escapeHtml(deckName)}</div>
+          <div class="arena-deck-actions"><button type="button" class="blade-btn blade-gold btn-xs btn-arena-change" data-slot="${slotIdx}">CHANGE DECK</button>
+          <button type="button" class="arena-report-btn" id="arena-report-${slotIdx}"></button></div>
+        </div>
+      </div>
+    `;
+  };
+
+  root.innerHTML = `
+    <div class="arena-screen">
+      ${gameHeader("arena", `AUTO ARENA • SPECTATE MODE`)}
+
+      <div class="arena-stage-wrap">
+        ${renderArenaStandee(1)}
+        ${renderArenaStandee(2)}
+        <div class="arena-vs-stage">
+          ${renderSlotShowcase(0)}
+          <div class="arena-center-vs">
+            <img class="arena-vs-badge" src="/assets/arena_vs.png" alt="VS" draggable="false">
+            <button type="button" id="btn-arena-swap" class="blade-btn blade-dark btn-xs">⇄ SWAP</button>
+          </div>
+          ${renderSlotShowcase(1)}
+        </div>
+
+        <div class="arena-launch-bar">
+          <button type="button" id="btn-arena-start" class="blade-btn blade-gold btn-arena-start">START DUEL</button>
+          <span class="arena-note">Pause or adjust the speed during the duel.</span>
+        </div>
+      </div>
+    </div>
+  `;
+
+  [0, 1].forEach((slotIdx) => {
+    const stage = root.querySelector(`#arena-card-stage-${slotIdx}`);
+    if (!stage) return;
+    const aceCard = getSlotAceCard(state.aiArenaDecks[slotIdx]);
+    const cardEl = createHdCard(aceCard, { size: "showcase", tilt: true });
+    stage.appendChild(cardEl);
+  });
+
+  state.cleanupScreen = mountArenaReports(root, reports);
+  root.querySelector("#arena-btn-back").addEventListener("click", () => {
+    sfx.click();
+    ctx.onBack();
+  });
+  root.querySelectorAll(".btn-arena-change").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      sfx.click();
+      openArenaDeckModal(Number(btn.dataset.slot));
+    });
+  });
+  root.querySelector("#btn-arena-swap").addEventListener("click", () => {
+    sfx.click();
+    state.aiArenaDecks = [state.aiArenaDecks[1], state.aiArenaDecks[0]];
+    renderAiArena(root, ctx);
+  });
+  root.querySelector("#btn-arena-start").addEventListener("click", () => {
+    sfx.click();
+    const [ai1, ai2] = state.aiArenaDecks;
+    if (!ai1?.mainIds?.length || !ai2?.mainIds?.length) {
+      notify("Load valid decks for both sides first.", "error");
+      return;
+    }
+    const ai1Boss = resolveSlotBoss(ai1);
+    const ai2Boss = resolveSlotBoss(ai2);
+    navigate("duel", {
+      mode: "spectate",
+      arenaSamples: reports.map(r=>r.sample),
+      playerDeck: {
+        id: "arena_ai1",
+        tier: 6, // AUTO ruleset only. Arena AI ignores tiers.
+        name: ai1.name,
+        mainIds: ai1.mainIds,
+        fusionIds: ai1.fusionIds || [],
+        avatarId: ai1Boss.avatarId || null,
+        isGlitchBoss: Boolean(ai1Boss.isGlitchBoss),
+      },
+      cpuOpponent: {
+        id: "arena_ai2",
+        tier: 6, // Keep AUTO on MR5 for both sides.
+        name: ai2.name,
+        rewardDp: 0,
+        avatarId: ai2Boss.isGlitchBoss ? null : (ai2Boss.avatarId || null),
+        isGlitchBoss: Boolean(ai2Boss.isGlitchBoss),
+        avatarCardName: ai2Boss.avatarCardName,
+        mainIds: ai2.mainIds,
+        fusionIds: ai2.fusionIds || [],
+      },
+      returnTo: "arena",
+    });
+  });
+}
+
+function renderSettings(root, ctx) {
+  const icon = (path) => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
+  const activeRulesetPref = ctx.profile.settings?.ruleset || "AUTO";
+  const activeBanlist = ctx.profile.settings?.banlist || "TCG";
+  const includeUnreleased = Boolean(ctx.profile.settings?.includeUnreleased);
+  const tcgName = ctx.banlist?.lists?.TCG?.name || "Not loaded";
+  const ocgName = ctx.banlist?.lists?.OCG?.name || "Not loaded";
+  const updatedLabel = ctx.updateMeta?.updatedAt || "2026-11-12 (Base Build)";
+
+  root.innerHTML = `
+    <div class="vault-screen-bg">
+      ${gameHeader("set", `GAME OPTIONS &amp; SANDBOX`, ctx.profile.dp)}
+
+      <div class="settings-body">
+        <div class="settings-card">
+          <div class="setting-row">
+            <div>
+              <h4>${icon("M7 10V7a5 5 0 0 1 10 0M4 10h16v11H4zM12 14v3")}SANDBOX MODE</h4>
+              <p>Unlock all tiers and all ${ctx.cards.length.toLocaleString()} cards (×3) in Deck Studio.</p>
+            </div>
+            <button id="set-sandbox" class="blade-btn ${ctx.profile.sandboxUnlockAll ? "blade-gold" : "blade-dark"}">
+              ${ctx.profile.sandboxUnlockAll ? "ENABLED" : "DISABLED"}
+            </button>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <h4>${icon("M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14")}MASTER RULE / FORMAT</h4>
+              <p>Auto matches the boss era (T1–4 MR1, T5 MR2, T6 MR5). Link or Pendulum cards in either deck always trigger MR5.</p>
+            </div>
+            <div class="game-tab-strip">
+              <button class="gtab ${activeRulesetPref === "AUTO" ? "active" : ""}" data-ruleset="AUTO">AUTO <small>ERA-SYNC</small></button>
+              <button class="gtab ${activeRulesetPref === "MR5" ? "active" : ""}" data-ruleset="MR5">MR5 <small>MODERN</small></button>
+              <button class="gtab ${activeRulesetPref === "MR2" ? "active" : ""}" data-ruleset="MR2">MR2 <small>5D'S / XYZ</small></button>
+              <button class="gtab ${activeRulesetPref === "MR1" ? "active" : ""}" data-ruleset="MR1">MR1 <small>2006</small></button>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <h4>${icon("M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M6 6l12 12")}BANLIST FORMAT</h4>
+              <p>${escapeHtml(tcgName)} (West/VN) · ${escapeHtml(ocgName)} (Japan/Asia) · OFF removes card limits.</p>
+            </div>
+            <div class="game-tab-strip">
+              <button class="gtab ${activeBanlist === "TCG" ? "active" : ""}" data-banlist="TCG">TCG</button>
+              <button class="gtab ${activeBanlist === "OCG" ? "active" : ""}" data-banlist="OCG">OCG</button>
+              <button class="gtab ${activeBanlist === "OFF" ? "active" : ""}" data-banlist="OFF">OFF</button>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <h4>${icon("M3 18a10 10 0 1 1 18 0H3zM12 14l5-6M6 12h1M12 6v1")}CPU TURN PACING</h4>
+              <p>Set the delay between CPU summons, attacks and flips.</p>
+            </div>
+            <div class="game-tab-strip">
+              <button class="gtab ${ctx.profile.settings.aiSpeed === "slow" ? "active" : ""}" data-speed="slow">SLOW (1.5s)</button>
+              <button class="gtab ${(!ctx.profile.settings.aiSpeed || ctx.profile.settings.aiSpeed === "normal") ? "active" : ""}" data-speed="normal">NORMAL (1.1s)</button>
+              <button class="gtab ${ctx.profile.settings.aiSpeed === "fast" ? "active" : ""}" data-speed="fast">FAST (0.6s)</button>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <h4>${icon("M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0M21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0")}BACKGROUND MUSIC</h4>
+              <p id="bgm-status-line">Checking <code>public/assets/bgm/</code> for tracks...</p>
+            </div>
+            <div class="game-tab-strip">
+              ${(() => {
+                const mv = ctx.profile.settings?.duelBgm === false ? 0 : (ctx.profile.settings?.musicVolume ?? 0.45);
+                const opts = [
+                  [0, "OFF"],
+                  [0.25, "25%"],
+                  [0.45, "45%"],
+                  [0.7, "70%"],
+                  [1.0, "100%"],
+                ];
+                return opts.map(([val, lbl]) => {
+                  const isAct = val === 0 ? mv <= 0.001 : Math.abs(mv - val) < 0.08;
+                  return `<button class="gtab ${isAct ? "active" : ""}" data-bgmvol="${val}">${lbl}</button>`;
+                }).join("");
+              })()}
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <h4>${icon("M2 9l5-6h10l5 6-10 12zM2 9h20M9 3L7 9l5 12 5-12-2-6")}DUELIST POINTS</h4>
+              <p>Grant +5,000 DP to open additional WCT 2006 Booster Packs.</p>
+            </div>
+            <button id="btn-grant-dp" class="blade-btn blade-gold">+5,000 DP</button>
+          </div>
+        </div>
+
+        <div class="settings-card">
+          <div class="setting-row setting-row-col">
+            <div class="setting-row-head">
+              <div>
+                <h4>${icon("M3 11a9 9 0 0 1 16-5l2 3m0-6v6h-6M21 13a9 9 0 0 1-16 5l-2-3m0 6v-6h6")}CARD &amp; BANLIST UPDATES</h4>
+                <p id="upd-meta-line">Daily sync on launch · <strong>${ctx.cards.length.toLocaleString()}</strong> cards · <span>Updated <strong>${escapeHtml(updatedLabel)}</strong></span></p>
+              </div>
+              <div class="setting-actions-inline">
+                <button id="btn-toggle-unreleased" class="gtab ${includeUnreleased ? "active" : ""}">
+                  UNRELEASED: ${includeUnreleased ? "SHOWN" : "HIDDEN"}
+                </button>
+                <button id="btn-check-updates" class="blade-btn blade-gold">CHECK FOR UPDATES</button>
+              </div>
+            </div>
+            <div id="update-preview-box" class="update-preview-box hidden"></div>
+            <div id="update-progress-wrap" class="update-progress-wrap hidden">
+              <div class="update-progress-track"><div id="update-progress-fill" class="update-progress-fill" style="width:0%"></div></div>
+              <div id="update-progress-msg" class="update-progress-msg"></div>
+            </div>
+          </div>
+
+          <div class="setting-row setting-row-col">
+            <div class="setting-row-head">
+              <div>
+                <h4>${icon("M3 4h18v16H3zM3 17l6-6 4 4 3-3 5 5M16 8h.5")}OFFLINE ARTWORK PACK</h4>
+                <p id="art-pack-status">Checking cached card artwork...</p>
+              </div>
+              <button id="btn-art-download" class="blade-btn blade-dark">DOWNLOAD ALL ARTWORK</button>
+            </div>
+            <div id="art-progress-wrap" class="update-progress-wrap hidden">
+              <div class="update-progress-track"><div id="art-progress-fill" class="update-progress-fill" style="width:0%"></div></div>
+              <div id="art-progress-msg" class="update-progress-msg"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  let pollTimer = null;
+  let lastRunningType = null;
+  let autoLockRetryUsed = false;
+
+  const stopPolling = () => {
+    if (pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+  };
+
+  const applyStatusToUi = async (st) => {
+    if (!root.querySelector("#art-pack-status")) {
+      stopPolling();
+      return;
+    }
+    const artEl = root.querySelector("#art-pack-status");
+    const artBtn = root.querySelector("#btn-art-download");
+    const updBtn = root.querySelector("#btn-check-updates");
+    const updWrap = root.querySelector("#update-progress-wrap");
+    const updFill = root.querySelector("#update-progress-fill");
+    const updMsg = root.querySelector("#update-progress-msg");
+    const artWrap = root.querySelector("#art-progress-wrap");
+    const artFill = root.querySelector("#art-progress-fill");
+    const artMsg = root.querySelector("#art-progress-msg");
+
+    if (artEl) {
+      if (st.artRemaining <= 0) {
+        artEl.innerHTML = `<strong>${st.artCached.toLocaleString()} / ${st.artTotal.toLocaleString()}</strong> artworks cached locally — 100% ready offline!`;
+        if (artBtn) {
+          artBtn.textContent = "ALL ARTWORK CACHED";
+          artBtn.disabled = true;
+        }
+      } else {
+        artEl.innerHTML = `<strong>${st.artCached.toLocaleString()} / ${st.artTotal.toLocaleString()}</strong> cached · <strong>${st.artRemaining.toLocaleString()}</strong> missing (~${st.artRemainingMb.toLocaleString()} MB)`;
+        if (artBtn) artBtn.disabled = false;
+      }
+    }
+
+    const job = st.job || {};
+    if (job.running) {
+      lastRunningType = job.type;
+      if (job.type === "update") {
+        updWrap?.classList.remove("hidden");
+        if (updFill) updFill.style.width = `${job.percent || 0}%`;
+        if (updMsg) updMsg.textContent = `${job.percent || 0}% — ${job.message || ""}`;
+        if (updBtn) updBtn.disabled = true;
+        if (artBtn) artBtn.disabled = true;
+      } else if (job.type === "art") {
+        artWrap?.classList.remove("hidden");
+        if (artFill) artFill.style.width = `${job.percent || 0}%`;
+        if (artMsg) artMsg.textContent = `${job.percent || 0}% — ${job.message || ""}`;
+        if (artBtn) {
+          artBtn.textContent = "STOP DOWNLOAD";
+          artBtn.className = "blade-btn blade-gold";
+          artBtn.disabled = false;
+        }
+        if (updBtn) updBtn.disabled = true;
+      }
+      if (!pollTimer) {
+        pollTimer = setInterval(refreshStatus, 800);
+      }
+    } else {
+      if (artBtn && st.artRemaining > 0) {
+        artBtn.textContent = "DOWNLOAD ALL ARTWORK";
+        artBtn.className = "blade-btn blade-dark";
+      }
+      if (updBtn) updBtn.disabled = false;
+
+      if (lastRunningType === "update") {
+        lastRunningType = null;
+        stopPolling();
+        if (job.error) {
+          if (!autoLockRetryUsed && /WinError\s*(5|32)|Access is denied|being used by another process/i.test(String(job.error))) {
+            autoLockRetryUsed = true;
+            if (updWrap) updWrap.classList.remove("hidden");
+            if (updMsg) updMsg.textContent = "Finalizing files after Windows security scan — retrying automatically...";
+            if (updBtn) updBtn.disabled = true;
+            if (artBtn) artBtn.disabled = true;
+            setTimeout(async () => {
+              if (!root.querySelector("#art-pack-status")) return;
+              try {
+                const retryResp = await fetch("/api/update/apply", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ includeUnreleased: Boolean(ctx.profile.settings?.includeUnreleased) }),
+                });
+                const retryData = await retryResp.json();
+                if (retryResp.ok && retryData.ok) {
+                  lastRunningType = "update";
+                  refreshStatus();
+                  if (!pollTimer) pollTimer = setInterval(refreshStatus, 800);
+                  return;
+                }
+              } catch {
+                // Fall through to error message below
+              }
+              if (updMsg) updMsg.textContent = job.message || job.error;
+              if (updBtn) updBtn.disabled = false;
+              notify(`Update failed: ${job.error}`, "error");
+            }, 1200);
+            return;
+          }
+          if (updMsg) updMsg.textContent = job.message || job.error;
+          notify(`Update failed: ${job.error}`, "error");
+        } else {
+          await ctx.reloadBootstrap();
+          ctx.cards = state.cards;
+          ctx.banlist = state.banlist;
+          ctx.updateMeta = state.updateMeta;
+          const added = job.result?.addedCards ?? 0;
+          notify(`Database updated! ${added} new · ${job.result?.upgradedCards || 0} released.`, "success");
+          renderSettings(root, { ...ctx, cards: state.cards, banlist: state.banlist, updateMeta: state.updateMeta });
+        }
+        return;
+      }
+
+      if (lastRunningType === "art") {
+        lastRunningType = null;
+        stopPolling();
+        if (artWrap) artWrap.classList.remove("hidden");
+        if (artFill) artFill.style.width = `${job.percent || 0}%`;
+        if (artMsg) artMsg.textContent = job.message || "";
+        notify(job.message || "Artwork download finished.", job.error ? "error" : "success");
+      }
+    }
+  };
+
+  const refreshStatus = async () => {
+    try {
+      const r = await fetch("/api/update/status");
+      if (r.ok) {
+        const st = await r.json();
+        await applyStatusToUi(st);
+      }
+    } catch {
+      // Ignore transient polling errors
+    }
+  };
+
+  refreshStatus();
+  bgm.getAvailableTracks().then((tracks) => {
+    const el = root.querySelector("#bgm-status-line");
+    if (!el) return;
+    if (!tracks.length) {
+      el.innerHTML = `No music files found in <code>public/assets/bgm/</code> yet. Drop ACE-Step files (<code>.ogg</code>/<code>.mp3</code>/<code>.wav</code>) there and press <strong>F5</strong>.`;
+    } else {
+      el.innerHTML = `Loaded <strong>${tracks.length} / 11</strong> BGM track${tracks.length > 1 ? "s" : ""}: ${escapeHtml(tracks.join(", "))}`;
+    }
+  }).catch(() => {});
+
+  root.querySelector("#set-btn-back").addEventListener("click", () => {
+    stopPolling();
+    sfx.click();
+    ctx.onBack();
+  });
+
+  root.querySelector("#set-sandbox").addEventListener("click", async (e) => {
+    sfx.click();
+    ctx.profile.sandboxUnlockAll = !ctx.profile.sandboxUnlockAll;
+    e.currentTarget.className = `blade-btn ${ctx.profile.sandboxUnlockAll ? "blade-gold" : "blade-dark"}`;
+    e.currentTarget.textContent = ctx.profile.sandboxUnlockAll ? "ENABLED" : "DISABLED";
+    await saveProfile();
+    notify(ctx.profile.sandboxUnlockAll ? "Sandbox Mode ENABLED!" : "Sandbox Mode disabled.", "success");
+  });
+
+  root.querySelectorAll("[data-ruleset]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      sfx.click();
+      root.querySelectorAll("[data-ruleset]").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      ctx.profile.settings.ruleset = btn.dataset.ruleset;
+      await saveProfile();
+      notify(`Master Rule set to ${btn.textContent.trim()}`, "success");
+    });
+  });
+
+  root.querySelectorAll("[data-banlist]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      sfx.click();
+      root.querySelectorAll("[data-banlist]").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      ctx.profile.settings.banlist = btn.dataset.banlist;
+      await saveProfile();
+      notify(`Banlist set to ${btn.dataset.banlist}`, "success");
+    });
+  });
+
+  root.querySelectorAll("[data-speed]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      sfx.click();
+      root.querySelectorAll("[data-speed]").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      ctx.profile.settings.aiSpeed = btn.dataset.speed;
+      await saveProfile();
+    });
+  });
+
+  root.querySelectorAll("[data-bgmvol]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const val = Number(btn.dataset.bgmvol);
+      root.querySelectorAll("[data-bgmvol]").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      ctx.profile.settings ??= {};
+      if (val <= 0.001) {
+        ctx.profile.settings.duelBgm = false;
+        bgm.setEnabled(false);
+      } else {
+        ctx.profile.settings.duelBgm = true;
+        ctx.profile.settings.musicVolume = val;
+        bgm.setVolume(val);
+        bgm.setEnabled(true);
+      }
+      sfx.click();
+      await saveProfile();
+    });
+  });
+
+  root.querySelector("#btn-grant-dp").addEventListener("click", async () => {
+    ctx.profile.dp += 5000;
+    await saveProfile();
+    sfx.packRip(true);
+    stopPolling();
+    renderSettings(root, ctx);
+    notify("+5,000 DP granted!", "success");
+  });
+
+  root.querySelector("#btn-toggle-unreleased").addEventListener("click", async (e) => {
+    sfx.click();
+    const next = !Boolean(ctx.profile.settings?.includeUnreleased);
+    ctx.profile.settings.includeUnreleased = next;
+    e.currentTarget.classList.toggle("active", next);
+    e.currentTarget.textContent = `UNRELEASED: ${next ? "SHOWN" : "HIDDEN"}`;
+    await saveProfile();
+  });
+
+  root.querySelector("#btn-check-updates").addEventListener("click", async (e) => {
+    sfx.click();
+    const btn = e.currentTarget;
+    const box = root.querySelector("#update-preview-box");
+    btn.disabled = true;
+    btn.textContent = "CHECKING...";
+    box.classList.remove("hidden");
+    box.innerHTML = `<span>Contacting Project Ignis card database...</span>`;
+    try {
+      const resp = await fetch("/api/update/check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ includeUnreleased: Boolean(ctx.profile.settings?.includeUnreleased) }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) throw new Error(data.error || "Check failed");
+      const sample = (data.sampleNewCards || []).length
+        ? `<div class="update-sample">Examples: ${escapeHtml(data.sampleNewCards.join(", "))}</div>`
+        : "";
+      box.innerHTML = `
+        <div class="update-preview-top">
+          <div>
+            <strong>${data.newCardsCount > 0 ? `+${data.newCardsCount.toLocaleString()} new cards available` : "Card pool is up to date"}</strong>
+            <div>Banlists: TCG (${escapeHtml(data.tcgBanlist)}) · OCG (${escapeHtml(data.ocgBanlist)}) · ~${data.estimatedSizeMb} MB</div>
+            ${sample}
+          </div>
+          <button id="btn-apply-update" class="blade-btn blade-gold">${data.newCardsCount > 0 ? "UPDATE NOW" : "SYNC BANLIST & SCRIPTS"}</button>
+        </div>
+      `;
+      box.querySelector("#btn-apply-update").addEventListener("click", async () => {
+        sfx.click();
+        autoLockRetryUsed = false;
+        box.classList.add("hidden");
+        const applyResp = await fetch("/api/update/apply", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ includeUnreleased: Boolean(ctx.profile.settings?.includeUnreleased) }),
+        });
+        const applyData = await applyResp.json();
+        if (!applyResp.ok || !applyData.ok) {
+          notify(applyData.error || "Could not start update.", "error");
+          return;
+        }
+        lastRunningType = "update";
+        refreshStatus();
+        if (!pollTimer) pollTimer = setInterval(refreshStatus, 800);
+      });
+    } catch (err) {
+      box.innerHTML = `<span class="update-err">Could not check updates (check internet connection): ${escapeHtml(err.message)}</span>`;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "CHECK FOR UPDATES";
+    }
+  });
+
+  root.querySelector("#btn-art-download").addEventListener("click", async (e) => {
+    sfx.click();
+    if (lastRunningType === "art") {
+      await fetch("/api/art/cancel", { method: "POST" });
+      return;
+    }
+    const resp = await fetch("/api/art/download-all", { method: "POST" });
+    const data = await resp.json();
+    if (!resp.ok || !data.ok) {
+      notify(data.error || "Could not start artwork download.", "error");
+      return;
+    }
+    if (data.alreadyComplete) {
+      notify("All card artworks are already cached locally!", "success");
+      refreshStatus();
+      return;
+    }
+    lastRunningType = "art";
+    refreshStatus();
+    if (!pollTimer) pollTimer = setInterval(refreshStatus, 800);
+  });
+
+  return stopPolling;
+}
+
+function applyAutoUiScale() {
+  const vw = window.innerWidth || 1600;
+  const vh = window.innerHeight || 900;
+  const raw = Math.min(vw / 1600, vh / 900);
+  const scale = Math.round(Math.max(1, Math.min(2.0, raw)) * 100) / 100;
+  const rootStyle = document.documentElement.style;
+  rootStyle.setProperty("--ui-scale", String(scale));
+  rootStyle.setProperty("--app-w", `${(vw / scale).toFixed(2)}px`);
+  rootStyle.setProperty("--app-h", `${(vh / scale).toFixed(2)}px`);
+  rootStyle.zoom = "";
+}
+
+async function boot() {
+  applyAutoUiScale();
+  window.addEventListener("resize", applyAutoUiScale);
+  vfx.init();
+
+  const res = await fetch("/api/bootstrap");
+  const data = await res.json();
+  state.cards = data.cards;
+  state.packs = data.packs;
+  state.profile = data.profile;
+  state.banlist = data.banlist || null;
+  state.updateMeta = data.updateMeta || null;
+
+  const lookup = buildCardLookup(state.cards);
+  state.byId = lookup.byId;
+  state.byName = lookup.byName;
+
+  const [wasmBuf, ocgStrings] = await Promise.all([
+    fetch("/js/vendor/ocgcore/ocgcore.sync.wasm").then((r) => {
+      if (!r.ok) throw new Error(`Failed loading OCGCore WASM (${r.status})`);
+      return r.arrayBuffer();
+    }),
+    fetch("/api/ocg/strings").then((r) => r.json()),
+  ]);
+  state.ocgRuntime = await loadOcgRuntime({
+    wasmBinary: new Uint8Array(wasmBuf),
+    ocgCards: null,
+    ocgScripts: null,
+    ocgStrings,
+    byId: state.byId,
+    byName: state.byName,
+  });
+
+  if (seedStarterTrunkIfNeeded()) {
+    await saveProfile();
+  }
+
+  sfx.setMuted(state.profile.settings?.muted);
+  bgm.setVolume(state.profile.settings?.musicVolume ?? 0.45);
+  bgm.setEnabled(state.profile.settings?.duelBgm !== false);
+  const unlockAudioOnce = () => {
+    bgm.unlock();
+    window.removeEventListener("pointerdown", unlockAudioOnce);
+    window.removeEventListener("keydown", unlockAudioOnce);
+  };
+  window.addEventListener("pointerdown", unlockAudioOnce, { passive: true });
+  window.addEventListener("keydown", unlockAudioOnce, { passive: true });
+  window.addEventListener("keydown", (ev) => {
+    if (ev.key === "F11") {
+      ev.preventDefault();
+      toggleFullscreen();
+    }
+  });
+
+  navigate("hub");
+  void syncCardsOnLaunch();
+}
+
+async function syncCardsOnLaunch() {
+  try {
+    const response = await fetch("/api/update/auto", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ includeUnreleased: Boolean(state.profile.settings?.includeUnreleased) }),
+    });
+    if (!response.ok) return;
+    let { job } = await response.json();
+    if (!job?.automatic) return;
+    while (job.running) {
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      const status = await fetch("/api/update/job");
+      if (!status.ok) return;
+      job = await status.json();
+      if (!job.automatic) return;
+    }
+    if (job.error || job.phase !== "done") return;
+    if (state.updateMeta?.lastSyncAt === job.result?.lastSyncAt) return;
+    await reloadBootstrap(true);
+    if (state.screen === "hub" && (job.result?.addedCards || job.result?.upgradedCards)) {
+      notify(job.message, "success");
+    }
+  } catch (err) {
+    console.warn("Card sync unavailable. Using installed cards.", err);
+  }
+}
+
+boot().catch((err) => {
+  console.error(err);
+  document.getElementById("screen-root").innerHTML = `<div class="loading-screen"><p style="color:#ef4444;">Failed to boot WCT 2006 HD: ${escapeHtml(err.message)}</p></div>`;
+});

@@ -1,0 +1,254 @@
+[
+  {
+    "id": "yami-yugi",
+    "name": "Yami Yugi",
+    "series": "Duel Monsters",
+    "avatar": "104/yami-yugi.png",
+    "hd": "400/yami-yugi.png"
+  },
+  {
+    "id": "seto-kaiba",
+    "name": "Seto Kaiba",
+    "series": "Duel Monsters",
+    "avatar": "104/seto-kaiba.png",
+    "hd": "400/seto-kaiba.png"
+  },
+  {
+    "id": "yami-marik",
+    "name": "Yami Marik",
+    "series": "Duel Monsters",
+    "avatar": "104/yami-marik.png",
+    "hd": "400/yami-marik.png"
+  },
+  {
+    "id": "joey-wheeler",
+    "name": "Joey Wheeler",
+    "series": "Duel Monsters",
+    "avatar": "104/joey-wheeler.png",
+    "hd": "400/joey-wheeler.png"
+  },
+  {
+    "id": "maximillion-pegasus",
+    "name": "Maximillion Pegasus",
+    "series": "Duel Monsters",
+    "avatar": "104/maximillion-pegasus.png",
+    "hd": "400/maximillion-pegasus.png"
+  },
+  {
+    "id": "yami-bakura",
+    "name": "Yami Bakura",
+    "series": "Duel Monsters",
+    "avatar": "104/yami-bakura.png",
+    "hd": "400/yami-bakura.png"
+  },
+  {
+    "id": "mai-valentine",
+    "name": "Mai Valentine",
+    "series": "Duel Monsters",
+    "avatar": "104/mai-valentine.png",
+    "hd": "400/mai-valentine.png"
+  },
+  {
+    "id": "ishizu-ishtar",
+    "name": "Ishizu Ishtar",
+    "series": "Duel Monsters",
+    "avatar": "104/ishizu-ishtar.png",
+    "hd": "400/ishizu-ishtar.png"
+  },
+  {
+    "id": "bandit-keith",
+    "name": "Bandit Keith",
+    "series": "Duel Monsters",
+    "avatar": "104/bandit-keith.png",
+    "hd": "400/bandit-keith.png"
+  },
+  {
+    "id": "weevil-underwood",
+    "name": "Weevil Underwood",
+    "series": "Duel Monsters",
+    "avatar": "104/weevil-underwood.png",
+    "hd": "400/weevil-underwood.png"
+  },
+  {
+    "id": "rex-raptor",
+    "name": "Rex Raptor",
+    "series": "Duel Monsters",
+    "avatar": "104/rex-raptor.png",
+    "hd": "400/rex-raptor.png"
+  },
+  {
+    "id": "mako-tsunami",
+    "name": "Mako Tsunami",
+    "series": "Duel Monsters",
+    "avatar": "104/mako-tsunami.png",
+    "hd": "400/mako-tsunami.png"
+  },
+  {
+    "id": "odion",
+    "name": "Odion",
+    "series": "Duel Monsters",
+    "avatar": "104/odion.png",
+    "hd": "400/odion.png"
+  },
+  {
+    "id": "paradox-brothers",
+    "name": "Paradox Brothers",
+    "series": "Duel Monsters",
+    "avatar": "104/paradox-brothers.png",
+    "hd": "400/paradox-brothers.png"
+  },
+  {
+    "id": "jaden-yuki",
+    "name": "Jaden Yuki",
+    "series": "GX",
+    "avatar": "104/jaden-yuki.png",
+    "hd": "400/jaden-yuki.png"
+  },
+  {
+    "id": "zane-truesdale",
+    "name": "Zane Truesdale",
+    "series": "GX",
+    "avatar": "104/zane-truesdale.png",
+    "hd": "400/zane-truesdale.png"
+  },
+  {
+    "id": "chazz-princeton",
+    "name": "Chazz Princeton",
+    "series": "GX",
+    "avatar": "104/chazz-princeton.png",
+    "hd": "400/chazz-princeton.png"
+  },
+  {
+    "id": "aster-phoenix",
+    "name": "Aster Phoenix",
+    "series": "GX",
+    "avatar": "104/aster-phoenix.png",
+    "hd": "400/aster-phoenix.png"
+  },
+  {
+    "id": "jesse-andersen",
+    "name": "Jesse Andersen",
+    "series": "GX",
+    "avatar": "104/jesse-andersen.png",
+    "hd": "400/jesse-andersen.png"
+  },
+  {
+    "id": "dr-crowler",
+    "name": "Dr. Crowler",
+    "series": "GX",
+    "avatar": "104/dr-crowler.png",
+    "hd": "400/dr-crowler.png"
+  },
+  {
+    "id": "yubel",
+    "name": "Yubel",
+    "series": "GX",
+    "avatar": "104/yubel.png",
+    "hd": "400/yubel.png"
+  },
+  {
+    "id": "kagemaru",
+    "name": "Kagemaru",
+    "series": "GX",
+    "avatar": "104/kagemaru.png",
+    "hd": "400/kagemaru.png"
+  },
+  {
+    "id": "yusei-fudo",
+    "name": "Yusei Fudo",
+    "series": "5D's",
+    "avatar": "104/yusei-fudo.png",
+    "hd": "400/yusei-fudo.png"
+  },
+  {
+    "id": "jack-atlas",
+    "name": "Jack Atlas",
+    "series": "5D's",
+    "avatar": "104/jack-atlas.png",
+    "hd": "400/jack-atlas.png"
+  },
+  {
+    "id": "akiza-izinski",
+    "name": "Akiza Izinski",
+    "series": "5D's",
+    "avatar": "104/akiza-izinski.png",
+    "hd": "400/akiza-izinski.png"
+  },
+  {
+    "id": "crow-hogan",
+    "name": "Crow Hogan",
+    "series": "5D's",
+    "avatar": "104/crow-hogan.png",
+    "hd": "400/crow-hogan.png"
+  },
+  {
+    "id": "yuma-tsukumo",
+    "name": "Yuma Tsukumo",
+    "series": "ZEXAL",
+    "avatar": "104/yuma-tsukumo.png",
+    "hd": "400/yuma-tsukumo.png"
+  },
+  {
+    "id": "kite-tenjo",
+    "name": "Kite Tenjo",
+    "series": "ZEXAL",
+    "avatar": "104/kite-tenjo.png",
+    "hd": "400/kite-tenjo.png"
+  },
+  {
+    "id": "shark",
+    "name": "Shark",
+    "series": "ZEXAL",
+    "avatar": "104/shark.png",
+    "hd": "400/shark.png"
+  },
+  {
+    "id": "mizar",
+    "name": "Mizar",
+    "series": "ZEXAL",
+    "avatar": "104/mizar.png",
+    "hd": "400/mizar.png"
+  },
+  {
+    "id": "yuya-sakaki",
+    "name": "Yuya Sakaki",
+    "series": "ARC-V",
+    "avatar": "104/yuya-sakaki.png",
+    "hd": "400/yuya-sakaki.png"
+  },
+  {
+    "id": "declan-akaba",
+    "name": "Declan Akaba",
+    "series": "ARC-V",
+    "avatar": "104/declan-akaba.png",
+    "hd": "400/declan-akaba.png"
+  },
+  {
+    "id": "shay-obsidian",
+    "name": "Shay Obsidian",
+    "series": "ARC-V",
+    "avatar": "104/shay-obsidian.png",
+    "hd": "400/shay-obsidian.png"
+  },
+  {
+    "id": "playmaker",
+    "name": "Playmaker",
+    "series": "VRAINS",
+    "avatar": "104/playmaker.png",
+    "hd": "400/playmaker.png"
+  },
+  {
+    "id": "revolver",
+    "name": "Revolver",
+    "series": "VRAINS",
+    "avatar": "104/revolver.png",
+    "hd": "400/revolver.png"
+  },
+  {
+    "id": "soulburner",
+    "name": "Soulburner",
+    "series": "VRAINS",
+    "avatar": "104/soulburner.png",
+    "hd": "400/soulburner.png"
+  }
+]

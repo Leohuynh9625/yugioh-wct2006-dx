@@ -1,0 +1,26 @@
+# Heavy binaries & local artwork cache (packaged in portable .zip archive)
+YuGiOh_WCT2006_HD.exe
+*.exe.new
+cache/
+
+# Large generated OCG databases & live player save (protected from git reset/checkout)
+data/player_profile.json
+data/_backup_update/
+data/_tmp_*
+data/*.tmp
+data/ocg_scripts.zip
+data/ocg_scripts.json
+data/ocg_cards_full.json
+data/all_cards.json
+data/_ygopro_cache.json
+
+# Python / build / temp
+__pycache__/
+*.py[cod]
+.venv*/
+build/
+dist/
+*.spec
+
+# Unrelated local video project kept in place
+vlog/

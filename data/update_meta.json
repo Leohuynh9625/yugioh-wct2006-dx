@@ -1,0 +1,14 @@
+{
+  "updatedAt": "2026-12-27 18:29",
+  "lastSyncAt": 1798370978,
+  "cardCount": 14525,
+  "addedCards": 8,
+  "upgradedCards": 0,
+  "importCodeCount": 166,
+  "totalScripts": 13898,
+  "includeUnreleased": true,
+  "banlists": {
+    "TCG": "2026.10 TCG",
+    "OCG": "2026.10 OCG"
+  }
+}
