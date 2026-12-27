@@ -138,7 +138,7 @@ export function createPreviews({scene,plane,card,loader,hero,seal,wave,flare,pil
     flare.visible=age>=0&&age<.68;
     flare.position.set(px,linked ? .34:src.position.y+.18,pz-(linked?0:.12));
     flare.quaternion.copy(camera.quaternion);
-    flare.scale.setScalar(monster ? .65 :.75);
+    flare.scale.setScalar(target ? .36 : monster ? .65 : .75);
     sparks.position.set(px,linked?0:src.position.y,pz);
     particles(negate ? -1 : age,0,trap?1.35:negate ? .82:.72);
     if(linked){
@@ -152,7 +152,7 @@ export function createPreviews({scene,plane,card,loader,hero,seal,wave,flare,pil
       path.getPointAt(progress,bead.position);
       mark.visible=t>.38&&target;
       mark.position.set(2,.25,-1.55);
-      mark.scale.setScalar(1.55-.65*ease((t-.38)/.48));
+      mark.scale.setScalar(1.55-.55*ease((t-.38)/.48));
       if(equip&&age>=0){
         hero.obj.position.y+=.22*Math.sin(pi*ease(age/.55));
       }

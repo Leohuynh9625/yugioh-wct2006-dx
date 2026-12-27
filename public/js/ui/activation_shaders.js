@@ -20,7 +20,12 @@ export const activationShaders = {
     float arcs=step(.14,fract(a*1.27324-time*.35))*exp(-abs(r-1.48)*65.);
     float crosshair=exp(-min(abs(p.x),abs(p.y))*42.)*smoothstep(.45,.75,r)*(1.-smoothstep(1.55,1.7,r));
     float pointers=step(abs(r-1.13)+1.7*min(abs(p.x),abs(p.y)),.15);
-    gl_FragColor=vec4(ink+.15,intensity*(ticks*.68+arcs+crosshair+pointers+exp(-abs(r-1.24)*95.)));
+    // Corner sights close on the card as the travelling pulse arrives.
+    float lock=smoothstep(.30,.88,time);
+    vec2 box=abs(p)-vec2(.91,1.26)*(1.22-.22*lock);
+    float corners=exp(-min(abs(box.x),abs(box.y))*47.)*step(-.31,min(box.x,box.y))*step(max(box.x,box.y),.03);
+    float glint=exp(-abs(time-.88)*8.);
+    gl_FragColor=vec4(ink+.15+glint*.31,intensity*(corners*1.6+ticks*.5+arcs*.66+crosshair*.65+pointers+exp(-abs(r-1.24)*95.)));
   }`,
   stop: `uniform float intensity;
   void main(){
@@ -28,7 +33,9 @@ export const activationShaders = {
     float r=length(p);
     float d=min(abs(r-1.03),max(abs(p.x-p.y)*.707,r-1.03));
     float band=1.-smoothstep(.055,.077,d);
-    gl_FragColor=vec4(ink+vec3(.1,.04,.04),intensity*(band+.56*exp(-d*10.)));
+    float halo=exp(-abs(r-1.21)*48.)*step(.31,fract(atan(p.y,p.x)*1.27324-time*.85));
+    float cut=exp(-abs(p.x-p.y)*19.)*smoothstep(.16,.65,time);
+    gl_FragColor=vec4(ink+vec3(.1,.04,.04)+.28*cut,intensity*(band+.56*exp(-d*10.)+.76*halo+cut));
   }`,
 };
 

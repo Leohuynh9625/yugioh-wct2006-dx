@@ -1,3 +1,4 @@
+import { chainStage } from "./ui/chain_stage.js";
 import { attributeEffect } from "./ui/attribute_effects.js";
 import {previews,createPreviews} from "./dx_previews.js";
 import { fragments } from "./ui/dx_shaders.js";
@@ -14,7 +15,8 @@ const smooth = x => {x=clamp(x);return x*x*(3-2*x)};
 const palette={Dark:"#b893ff",Light:"#fff2ad",Fire:"#ff7045",Water:"#45caff",Wind:"#55f5bb",Earth:"#f2ae68",Divine:"#ffd245"};
 const tint=new T.Color(), clock={value:0}, pulse={value:0}, center={value:0};
 let action=0, quality=1, slow=false, t=0, power=3000, last=performance.now();
-const duration=[1.85,1.85,2.1,...previews.map(p=>p[4])];
+const duration=[1.85,1.85,2.1,...previews.map(p=>p[4]),3.4];
+const chainIndex=duration.length-1;
 const uniforms={ink:{value:tint},time:clock,flash:pulse,focus:center};
 const vertex=`varying vec2 v;
 void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
@@ -97,10 +99,28 @@ function particles(age,z,strength){
 }
 const sequences=createPreviews({scene,plane,card,loader,hero,seal,wave,flare,pillar,trail,particles,sparks,camera,clock,center,pulse,uniforms});
 const auras=new Map();
-let selectedAura;
+let selectedAura,chain;
+const chainExample=[
+  {chainSize:1,owner:0,card:{id:55144522,name:"Pot of Greed"}},
+  {chainSize:2,owner:1,card:{id:77414722,name:"Magic Jammer"},negated:true},
+  {chainSize:3,owner:0,card:{id:3819470,name:"Seven Tools of the Bandit"}}
+];
 function draw(){
   for(const aura of auras.values()) for(const obj of aura.objects) obj.visible=false;
-  if(action>=3){
+  if(action===chainIndex){
+    sequences.reset();
+    for(const obj of [enemy.obj,hero.obj,seal,wave,flare,pillar,trail])obj.visible=false;
+    for(const b of bits)b.obj.visible=false;
+    sparks.count=0;
+    clock.value=t;center.value=0;pulse.value=0;
+    camera.position.set(0,7,7);camera.lookAt(0,0,0);
+    chain??=chainStage(chainExample,card=>{
+      const tex=loader.load("/api/art/full/"+card.id);
+      tex.colorSpace=T.SRGBColorSpace;
+      return tex;
+    });
+    chain.update(t/duration[action]);
+  }else if(action>=3){
     enemy.obj.visible=false;
     for(const b of bits)b.obj.visible=false;
     sequences.draw(action-3,t);
@@ -179,6 +199,7 @@ function drawCombat(){
 }
 function renderStage(){
   renderer.render(scene,camera);
+  if(action===chainIndex)chain.render(renderer,camera.aspect);
   $('time').textContent=t.toFixed(2)+' s';
   document.querySelector('progress').value=t/duration[action];
   $('status').textContent=t>=duration[action]?'COMPLETE':slow?'SLOW MOTION':'PLAYING';
@@ -213,13 +234,13 @@ choose('attrs',0,(_,name)=>{
   document.body.style.setProperty('--accent',palette[name]);
 });
 choose('quality',1,i=>{quality=i;resize()});
-for(const [label] of previews){
+for(const [label] of [...previews,["Chain"]]){
   const button=document.createElement('button');
   button.textContent=label;
   $('actions').append(button);
 }
 choose('actions',3,(i,name)=>{
-  const preview=previews[i-3];
+  const preview=i===chainIndex ? ["Chain","Chain",null,"#49daff"] : previews[i-3];
   $('combat').hidden=!!preview;
   const color=preview?.[3]??combatColor;
   tint.set(color).convertLinearToSRGB();

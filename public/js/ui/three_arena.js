@@ -1,3 +1,4 @@
+import { chainStage } from "./chain_stage.js";
 import { DuelEffects } from "./duel_effects.js";
 /**
  * True WebGL Three.js 3D Duel Arena for Yu-Gi-Oh! Ultimate Masters: WCT 2006 HD.
@@ -465,6 +466,16 @@ export class ThreeArena {
 
   setPendingSpawnOrigin(worldVec) {
     this.pendingSpawnOrigin = worldVec ? worldVec.clone() : null;
+  }
+
+  showChain(links,duration,onStep) {
+    this.chain?.stage.dispose();
+    const stage=chainStage(links,card=>{
+      const art=card?.artId || card?.id;
+      return art ? this._loadTexture(cardArtUrl(art)) : this.cardBackTex;
+    },onStep);
+    this.chain={stage,start:performance.now(),duration};
+    stage.update(0);
   }
 
   triggerDrawSlide(side, duration) {
@@ -1567,11 +1578,23 @@ export class ThreeArena {
 
     this.duelEffects.tick(now);
     this.renderer.render(this.scene, this.camera);
+    if(this.chain){
+      const {stage,start,duration}=this.chain;
+      if(now-start>=duration){
+        stage.dispose();
+        this.chain=null;
+      }else{
+        stage.update((now-start)/duration);
+        stage.render(this.renderer,this.camera.aspect);
+      }
+    }
     requestAnimationFrame(() => this._animate());
   }
 
   destroy() {
     this.disposed = true;
+    this.chain?.stage.dispose();
+    this.chain=null;
     this.duelEffects.destroy();
     window.removeEventListener("resize", this._onResize);
     if (this.renderer?.domElement) {

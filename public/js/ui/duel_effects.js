@@ -297,10 +297,14 @@ export class DuelEffects {
           to.entry.mesh.position.y = to.entry.targetPos.y+y;
           mark.position.y = to.entry.mesh.position.y+.035;
         }
-      } else mark.scale.setScalar(1.45-.55*smooth((u-.14)/.28));
+      } else {
+        mark.rotation.order="YXZ";
+        mark.rotation.y=to.entry?.targetRotY || 0;
+        mark.scale.setScalar(1.52-.40*smooth((u-.14)/.28));
+      }
       if (!locked && u>=.42) {
         locked = true;
-        this.burst(to.pos,color,ms/1000,false,.53);
+        this.burst(to.pos,color,ms/1000,false,equip ? .53 : .32);
       }
     },objects);
   }
@@ -346,6 +350,7 @@ export class DuelEffects {
       stop.position.y+=.32;
       stop.quaternion.copy(camera.quaternion);
       stop.material.depthTest = false;
+      stop.material.uniforms.time.value = u*1.85;
       stop.material.uniforms.intensity.value = smooth(u/.12);
       stop.visible = age<.04;
       stop.scale.setScalar((1.45-.45*smooth(u/.2))*(1-smooth(age/.04)));

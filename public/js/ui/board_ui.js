@@ -2916,9 +2916,14 @@ export function startDuelScreen(root, ctx, config) {
       }
       case "chainLink": {
         const nLinks = Math.max(2, ev.links?.length || 2);
-        const chainMs = 950 + nLinks * 480 + 260;
+        const useStage = arena && ev.links?.length >= 2;
+        const chainMs = Math.round((1210 + nLinks * 480) * (useStage ? mul : 1));
         scheduleVisualBeat(chainMs, () => {
-          triggerMasterDuelChain(ev, chainMs);
+          if (!useStage) return triggerMasterDuelChain(ev, chainMs);
+          arena.showChain(ev.links, chainMs, (index,building) => {
+            if (building) sfx.chainClank();
+            else if (index === ev.links.length - 1) sfx.reveal();
+          });
         }, { blockInput: true });
         break;
       }
