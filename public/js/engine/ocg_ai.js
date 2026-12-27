@@ -62,7 +62,74 @@ const SINGLE_OPP_ST_REMOVALS = new Set([
   "Dust Tornado",
   "Cosmic Cyclone",
   "Twin Twisters",
+  "Stamping Destruction",
+  "Galaxy Cyclone",
+  "Twister",
 ]);
+
+// Limit this to dedicated removal. Double Cyclone, for example, requires an own target.
+function isBackrowRemoval(card) {
+  return SINGLE_OPP_ST_REMOVALS.has(card?.name) ||
+    card?.name === "Breaker the Magical Warrior" ||
+    /^Target 1 Spell\/Trap (?:Card )?on the field; (?:destroy|banish) (?:that target|it)\.?$/i.test(card?.desc || "");
+}
+
+function missingSummonSupport(engine, player, card) {
+  return card?.name === "Mystical Beast of Serket" &&
+    !engine.players[player].backrow.some(s => s && !s.faceDown && s.card?.name === "Temple of the Kings");
+}
+
+function selfDestructsInDefense(card) {
+  return /if this card is in face-up defense position, destroy (it|this card)/i.test(card?.desc || "");
+}
+
+const REVIVAL_SPELLS = new Set(["Monster Reborn", "Premature Burial", "Call of the Haunted"]);
+
+function lacksRevivalTarget(engine, player, card) {
+  if (!REVIVAL_SPELLS.has(card?.name)) return false;
+  const sides = card.name === "Monster Reborn" ? [player, 1 - player] : [player];
+  return !sides.some(p => engine.players[p].graveyard.some(c =>
+    engine.isMonsterCard(c) && !missingSummonSupport(engine, player, c)));
+}
+
+// Use the same price when planning a summon and when OCGCore asks for the actual tributes.
+function tributeCost(card, atk, def, defending) {
+  const roles = getCardRoles(card);
+  const body = defending ? Math.max(atk, def) : atk;
+  const protection = roles.isOmniNegate ? 3500 : roles.isFloodgate || card?.name === "Jinzo" ? 2000 : 0;
+  return Math.max(0, body + protection + getGyDiscardAdjustment(card));
+}
+
+function worthSummoning(engine, player, board, card, setting) {
+  if (missingSummonSupport(engine, player, card)) return false;
+  if (!(card?.level >= 5)) return true;
+  if (!setting && /^You can Normal Summon (?:or Set )?this card without Tributing/i.test(card.desc || "")) return true;
+  // Mandatory Monarch effects can target their own summoner on an empty board.
+  const forcedRemoval = /tribute summoned: target 1 (monster|card) on the field; (?:destroy|banish|place|return)/i.exec(card.desc || "");
+  if (forcedRemoval && !board.oppCount &&
+      (forcedRemoval[1].toLowerCase() === "monster" || !board.oppStCount)) return false;
+  const required = card.level >= 7 ? 2 : 1;
+  const costs = board.ownMonAtks.map(m => tributeCost(m.card, m.atk,
+    engine.getStat(player, m.zone, "def") ?? m.card?.def ?? 0, m.faceDown || m.pos === "DEF"));
+  costs.sort((a, b) => a - b);
+  const loss = costs.slice(0, required).reduce((sum, value) => sum + value, 0);
+  if (!loss) return true;
+  // A Set cannot attack or apply a face-up effect, even if its printed ATK is high.
+  if (setting) return loss < 1500 && Number(card.def || 0) > loss;
+  const payoff = (forcedRemoval || (card.name === "Mobius the Frost Monarch" && board.oppStCount)) ? 800 : 0;
+  return Number(card.atk || 0) + payoff > loss + (board.hasStrongLead && !board.oppCount ? 399 : 0);
+}
+
+function lacksBackrowTarget(engine, player, card, location) {
+  if (!isBackrowRemoval(card)) return false;
+  const opponent = engine.players[1 - player];
+  return ![...opponent.backrow, opponent.fieldSpell].some(slot => {
+    if (!slot) return false;
+    if (card.name === "Galaxy Cyclone") return !!slot.faceDown === (location !== OcgLocation.GRAVE);
+    if (card.name === "Twister") return !slot.faceDown;
+    return true;
+  });
+}
 
 const SELF_CHAIN_NEGATE_OR_DISRUPT = new Set([
   "Solemn Judgment",
@@ -842,7 +909,9 @@ function pickSelectOption(engine, prompt) {
     const srcName = srcCard?.name || "";
     const rawDesc = engine.runtime?.resolveDesc?.(opt, srcName) || "";
     const lowDesc = rawDesc.toLowerCase();
-    const sc = scoreOptionDesc(lowDesc, srcName, board, engine, prompt.player);
+    // OCGCore offers the standard Tribute Summon first, even for Labyrinth Heavy Tank.
+    const sc = /normal summon.*without tribut/.test(lowDesc) ? 10000
+      : scoreOptionDesc(lowDesc, srcName, board, engine, prompt.player);
     if (sc > bestScore) {
       bestScore = sc;
       bestIdx = idx;
@@ -877,6 +946,8 @@ function scoreActivationValue(engine, act, player, tracker, board = null) {
     }
   }
 
+  if (name === "Temple of the Kings" && engine.players[player].hand.some(c => c.name === "Mystical Beast of Serket") &&
+      (act.location === OcgLocation.HAND || engine.players[player].backrow[act.sequence]?.faceDown)) return 880;
   if (name === "Dark Hole") {
     if (st.hasBoardLead && oppMons <= 1) return -600;
     return oppMons > ownMons + (ownMons === 0 ? 0 : 1) ? 920 + mods.boardBreakerBonus : -500;
@@ -889,7 +960,8 @@ function scoreActivationValue(engine, act, player, tracker, board = null) {
     if (!((oppMons > 0 || oppSt > 0) && st.ownFaceUpCount === 0 && ownSt === 0)) return -500;
     return 940 + (oppSt >= 1 ? mods.backrowClearBonus : 0) + (oppMons >= 1 ? mods.boardBreakerBonus : 0);
   }
-  if (SINGLE_OPP_ST_REMOVALS.has(name)) {
+  if (lacksRevivalTarget(engine, player, card) || lacksBackrowTarget(engine, player, card, act.location)) return -500;
+  if (isBackrowRemoval(card)) {
     return oppSt >= 1 ? 820 + mods.backrowClearBonus : -500;
   }
   if (name === "Called by the Grave") {
@@ -956,7 +1028,7 @@ function scoreActivationValue(engine, act, player, tracker, board = null) {
     if (name === "Shien's Spy") return minOwnAtk <= 0 ? 300 : -800;
     return 860;
   }
-  if (name === "Premature Burial" || name === "Monster Reborn" || name === "Call of the Haunted") {
+  if (REVIVAL_SPELLS.has(name)) {
     if (st.hasLethalOnBoard && oppSt === 0) return -400;
     if (st.hasStrongLead && ownMons >= 3) return -250; // Keep revive as Plan B if board gets wiped!
     return ownMons < 5 ? 870 : -500;
@@ -1190,9 +1262,12 @@ function pickIdleCmd(engine, prompt, collectOnly = false) {
   const strategy = (card, action) => arenaBonus(plan, card, action, board, engine.players[player], engine.turn, engine.phase, engine.arenaInterrupted?.[player], tracker.previousArenaCard)
     + routeValue(plan, card, action, engine.players[player], board);
   // Preserve OCGCore indices even when all five Exodia pieces must stay in hand.
-  const protectedPiece = item => isProtectedPiece(plan, getCardInfo(engine, item.code)?.name);
-  const canSetMonster = prompt.monster_sets.some(item => !protectedPiece(item));
-  const fallbackSummon = prompt.summons.findIndex(item => !protectedPiece(item));
+  const canCommit = (item, setting = false) => {
+    const card = getCardInfo(engine, item.code);
+    return !isProtectedPiece(plan, card?.name) && worthSummoning(engine, player, board, card, setting);
+  };
+  const canSetMonster = prompt.monster_sets.some(item => canCommit(item, true));
+  const fallbackSummon = prompt.summons.findIndex(item => canCommit(item));
   let holdCombo = false;
   const moves = [];
   const addMove = (action, index, score, key = null) => {
@@ -1214,6 +1289,7 @@ function pickIdleCmd(engine, prompt, collectOnly = false) {
       const cnt = tracker.activatedCodes.get(sKey) || 0;
       if (cnt >= 2) return;
       const card = getCardInfo(engine, s.code);
+      if (missingSummonSupport(engine, player, card)) return;
       const name = card?.name || "";
       const lowDesc = (card?.desc || "").toLowerCase();
       const candAtk = Number(card?.atk || 0);
@@ -1366,7 +1442,7 @@ function pickIdleCmd(engine, prompt, collectOnly = false) {
   const hasExtraDeck = (engine.players[player]?.fusionDeck?.length || 0) > 0;
   if (!holdHandAsFallback) {
     prompt.summons.forEach((s, idx) => {
-      if (protectedPiece(s)) return;
+      if (!canCommit(s)) return;
       const c = getCardInfo(engine, s.code);
       const atk = Number(c?.atk || 0);
       const def = Number(c?.def || 0);
@@ -1374,14 +1450,6 @@ function pickIdleCmd(engine, prompt, collectOnly = false) {
       const lowDesc = (c?.desc || "").toLowerCase();
       const isFlip = lowDesc.includes("flip:");
       if (isFlip) return;
-      // Avoid tributing monsters if total attack power drops or if we already hold a strong lead with no threat
-      if (level >= 5) {
-        const ownMons = board.ownMonAtks.map((m) => m.atk).sort((a, b) => a - b);
-        const req = level >= 7 ? 2 : 1;
-        const loss = ownMons.slice(0, req).reduce((a, b) => a + b, 0);
-        if (board.hasStrongLead && board.oppCount === 0 && atk < loss + 400) return;
-        if (atk < loss && atk < 2300) return;
-      }
       const hasNormalSummonTrigger =
         lowDesc.includes("normal summon") ||
         lowDesc.includes("when this card is summoned") ||
@@ -1422,7 +1490,7 @@ function pickIdleCmd(engine, prompt, collectOnly = false) {
     let bestDef = 0;
     let bestIsFlip = false;
     prompt.monster_sets.forEach((s, idx) => {
-      if (protectedPiece(s)) return;
+      if (!canCommit(s, true)) return;
       const mc = getCardInfo(engine, s.code);
       const md = String(mc?.desc || "").toLowerCase();
       const isFlip = md.includes("flip:");
@@ -1485,7 +1553,7 @@ function pickIdleCmd(engine, prompt, collectOnly = false) {
       let bestSetIdx = 0;
       let bestSetScore = -1;
       prompt.monster_sets.forEach((s, idx) => {
-        if (protectedPiece(s)) return;
+        if (!canCommit(s, true)) return;
         const c = getCardInfo(engine, s.code);
         const isFlip = (c?.desc || "").toLowerCase().includes("flip:");
         const sc = Number(c?.def || 0) + (isFlip ? 500 : 0);
@@ -1503,6 +1571,7 @@ function pickIdleCmd(engine, prompt, collectOnly = false) {
   if (board.ownCount === 0 && fallbackSummon >= 0) {
     const oppAtkThreat = board.maxOppFaceUpAtk || 0;
     const hasThreatMatchOrCombo = prompt.summons.some((s) => {
+      if (!canCommit(s)) return false;
       const c = getCardInfo(engine, s.code);
       return Number(c?.atk || 0) >= oppAtkThreat || canNormalSummonComboOutOfTrouble(engine, c, player, prompt, board);
     });
@@ -1510,7 +1579,7 @@ function pickIdleCmd(engine, prompt, collectOnly = false) {
       let bestSetIdx = 0;
       let bestSetScore = -1;
       prompt.monster_sets.forEach((s, idx) => {
-        if (protectedPiece(s)) return;
+        if (!canCommit(s, true)) return;
         const c = getCardInfo(engine, s.code);
         const isFlip = (c?.desc || "").toLowerCase().includes("flip:");
         const sc = Number(c?.def || 0) + (isFlip ? 500 : 0);
@@ -1537,6 +1606,8 @@ function pickIdleCmd(engine, prompt, collectOnly = false) {
       const key = `${pc.controller}:${pc.location}:${pc.sequence}`;
       if (tracker.posChangedKeys.has(key)) continue;
       const slot = engine.players[player].monsters[pc.sequence];
+      if (slot?.faceDown && missingSummonSupport(engine, player, slot.card)) continue;
+      if (slot?.pos === "ATK" && selfDestructsInDefense(slot.card)) continue;
       const atk = engine.getStat(player, pc.sequence, "atk") ?? (getCardInfo(engine, pc.code)?.atk || 0);
       const def = engine.getStat(player, pc.sequence, "def") ?? (getCardInfo(engine, pc.code)?.def || 0);
       if (slot?.faceDown) {
@@ -1634,7 +1705,7 @@ function pickBattleCmd(engine, prompt) {
       if (MASS_SELF_HAZARD_CARDS.has(name)) return false;
       if (name === "S:P Little Knight" || name === "Evil Box") return false;
       if (SINGLE_OPP_MON_DISRUPTIONS.has(name) && board.oppCount === 0) return false;
-      if (SINGLE_OPP_ST_REMOVALS.has(name) && board.oppStCount === 0) return false;
+      if (lacksRevivalTarget(engine, player, card) || lacksBackrowTarget(engine, player, card, c.location)) return false;
       if (name === "The Fallen & The Virtuous" && getOppFaceUpCount(engine, player) === 0 && !(board.ownCount < 5 && hasEcclesiaOnFieldOrGy(engine, player) && hasAnyGyMonster(engine))) return false;
       if (holdEffect(engine.aiPlans?.[player], card, engine.players[player], board, c.location === OcgLocation.HAND, false)) return false;
       // Only activate genuinely battle-helpful / advantage / combo chains during Battle Phase (never random self-disrupt!)
@@ -1744,7 +1815,7 @@ function pickChainCmd(engine, prompt) {
         return;
       }
       if (name === "Torrential Tribute" && (ownMons > oppMons || (board.hasStrongLead && oppMons <= 1))) return;
-      if (SINGLE_OPP_ST_REMOVALS.has(name) && oppSt === 0) return;
+      if (lacksRevivalTarget(engine, player, card) || lacksBackrowTarget(engine, player, card, c.location)) return;
       if (SINGLE_OPP_MON_DISRUPTIONS.has(name) && oppMons === 0) return;
       if (name === "The Fallen & The Virtuous" && getOppFaceUpCount(engine, player) === 0 && !(board.ownCount < 5 && hasEcclesiaOnFieldOrGy(engine, player) && hasAnyGyMonster(engine))) return;
       if (name === "Called by the Grave") {
@@ -1851,13 +1922,21 @@ function pickSelectCard(engine, prompt) {
   }
   const lastCard = engine.lastActivatedCard || null;
   const lastName = lastCard?.name || "";
+  // Use actual legal targets even if the hint is absent or ambiguous.
+  // Twin Twisters' hand discard is a separate prompt.
+  const removingBackrow = isBackrowRemoval(lastCard) && selects.every(s => s.location === OcgLocation.SZONE);
+  if (removingBackrow) {
+    const enemies = selects.filter(s => s.controller !== player).length;
+    if (min === 0 && !enemies) return { type: OcgResponseType.SELECT_CARD, indicies: [] };
+    if (prompt.can_cancel && enemies < min) return { type: OcgResponseType.SELECT_CARD, indicies: null };
+  }
   const lastIsFriendlyEquip =
     (lastCard?.frameType || "").toLowerCase() === "spell" &&
     (lastCard?.race || "").toLowerCase() === "equip" &&
     lastName !== "Snatch Steal";
   const lastIsFriendly = lastIsFriendlyEquip || FRIENDLY_TARGET_SPELLS.has(lastName);
   const allInGraveOrBan = selects.every((s) => s.location === OcgLocation.GRAVE || s.location === OcgLocation.REMOVED);
-  const isRevive = (hint === 509 || hint === 526) && allInGraveOrBan;
+  const isRevive = (hint === 509 || hint === 526 || REVIVAL_SPELLS.has(lastName)) && allInGraveOrBan;
   const allOwnCostLoc = selects.every(
     (s) => s.controller === player && (s.location === OcgLocation.HAND || s.location === OcgLocation.MZONE || s.location === OcgLocation.SZONE)
   );
@@ -1869,14 +1948,14 @@ function pickSelectCard(engine, prompt) {
     lastName === "Switcheroroo" ||
     lastLowDesc.includes("switch control") ||
     lastLowDesc.includes("give control of 1");
-  const isCostMaterial =
+  const isCostMaterial = !removingBackrow && (
     COST_MATERIAL_HINTS.has(hint) ||
-    (allOwnCostLoc && !lastIsFriendly && !isRevive && (hint === 504 || isSwapGive || isDangerousCostDesc(lastLowDesc)));
+    (allOwnCostLoc && !lastIsFriendly && !isRevive && (hint === 504 || isSwapGive || isDangerousCostDesc(lastLowDesc))));
   const isOffensive =
     !isRevive &&
     !isCostMaterial &&
     !lastIsFriendly &&
-    (OFFENSIVE_HINTS.has(hint) ||
+    (removingBackrow || OFFENSIVE_HINTS.has(hint) ||
       ((hint === 551 || hint === 514 || hint === 504 || hint === 560 || hint === 577 || hint === 500) &&
         (selects.some((s) => s.controller !== player) ||
           SINGLE_OPP_MON_DISRUPTIONS.has(lastName) ||
@@ -1898,8 +1977,9 @@ function pickSelectCard(engine, prompt) {
       }
     } else if (isOffensive) {
       const roles = getCardRoles(info);
-      const targetThreat = (roles.isOmniNegate ? 350 : 0) + (roles.isFloodgate ? 320 : 0) + (roles.isStarter ? 180 : 0);
-      score = (isOpp ? 10000 : -10000) + (isOpp ? (stat + targetThreat) : -stat) + (c.location === OcgLocation.MZONE ? 400 : 200);
+      const equipValue = removingBackrow && ["Snatch Steal", "Premature Burial", "Call of the Haunted", "Amplifier", "Temple of the Kings"].includes(info?.name) ? 1800 : 0;
+      const targetThreat = equipValue + (roles.isOmniNegate ? 350 : 0) + (roles.isFloodgate ? 320 : 0) + (roles.isStarter ? 180 : 0);
+      score = (isOpp ? 10000 : -10000) + (isOpp ? (stat + targetThreat) : -stat - equipValue) + (c.location === OcgLocation.MZONE ? 400 : 200);
     } else if (isRevive) {
       const roles = getCardRoles(info);
       score = scoreMonsterCard(info) + (isOpp ? 80 : 0) + (roles.isOmniNegate ? 400 : 0);
@@ -1927,6 +2007,7 @@ function pickSelectCard(engine, prompt) {
         }
       }
     }
+    if (isRevive && missingSummonSupport(engine, player, info)) score -= 50000;
     return { idx, score };
   });
 
@@ -1965,7 +2046,9 @@ function pickSelectTribute(engine, prompt) {
       const liveAtk = c.location === OcgLocation.MZONE
         ? (engine.getStat(player, c.sequence, "atk") ?? (info?.atk ?? 0))
         : (info?.atk ?? 0);
-      sacrificeCost = liveAtk + (roles.isOmniNegate ? 3500 : 0) + (roles.isFloodgate ? 2000 : 0) + getGyDiscardAdjustment(info);
+      const slot = c.location === OcgLocation.MZONE && engine.players[player].monsters[c.sequence];
+      sacrificeCost = tributeCost(info, liveAtk, slot ? engine.getStat(player, c.sequence, "def") ?? info?.def ?? 0 : 0,
+        slot?.faceDown || slot?.pos === "DEF");
     }
     return { idx, val, sacrificeCost };
   });
@@ -2068,6 +2151,9 @@ function pickSelectSum(engine, prompt) {
 function pickSelectPosition(engine, prompt) {
   const info = getCardInfo(engine, prompt.code);
   const mask = prompt.positions;
+  if (selfDestructsInDefense(info) && (mask & OcgPosition.FACEUP_ATTACK)) {
+    return { type: OcgResponseType.SELECT_POSITION, position: OcgPosition.FACEUP_ATTACK };
+  }
   const atk = Number(info?.atk ?? 0);
   const def = Number(info?.def ?? 0);
   const lowDesc = String(info?.desc || "").toLowerCase();
@@ -2179,7 +2265,7 @@ export function chooseOcgAiResponse(engine, prompt) {
       if (topChain && topChain.owner === prompt.player && SELF_CHAIN_NEGATE_OR_DISRUPT.has(name)) {
         return { type: OcgResponseType.SELECT_EFFECTYN, yes: false };
       }
-      if (SINGLE_OPP_ST_REMOVALS.has(name) && board.oppStCount === 0) {
+      if (lacksRevivalTarget(engine, prompt.player, card) || lacksBackrowTarget(engine, prompt.player, card, prompt.location)) {
         return { type: OcgResponseType.SELECT_EFFECTYN, yes: false };
       }
       if (SINGLE_OPP_MON_DISRUPTIONS.has(name) && board.oppCount === 0) {

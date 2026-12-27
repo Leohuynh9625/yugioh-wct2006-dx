@@ -14,6 +14,8 @@ import {
   OcgAttribute,
   OcgDuelEngine,
   OcgMessageType,
+  OcgLocation,
+  OcgPosition,
   OcgOpCode,
   OcgResponseType,
   OcgType,
@@ -787,6 +789,88 @@ function stepAiTurn(engine, targetSide, maxSteps = 25) {
   assert.equal(chooseOcgAiResponse(eng, prompt).index, null);
   eng.destroy();
   console.log("[PASS] 15. Numeron selects four distinct Gates only for Calling or Network");
+}
+
+// Exercise complete OCGCore prompts, including follow-up options, costs and targets.
+{
+  const temple = "Temple of the Kings", beast = "Mystical Beast of Serket";
+  const combined = "Gate Guardians Combined", tank = "Labyrinth Heavy Tank";
+  const mst = "Mystical Space Typhoon", steal = "Snatch Steal", blue = "Blue-Eyes White Dragon";
+  function play(hand, monsters, { back = [], opp = [], enemyBack = [], grave = [] } = {}) {
+    const eng = new OcgDuelEngine(runtime, { humanSide: -1, aiSearchMs: 0 });
+    try {
+      eng.loadPuzzleState({
+        playerDeckNames: Array(10).fill("Kuriboh"), oppDeckNames: Array(10).fill("Kuriboh"),
+        playerHandNames: hand, playerGraveNames: grave,
+        playerMonsters: monsters.map(name => ({ name, pos: "ATK" })),
+        oppMonsters: opp.map(name => ({ name, pos: "ATK" })),
+        playerBackrow: back, oppBackrow: enemyBack,
+      }, rCard, rList);
+      for (let i = 0; i < 20 && eng.phase === "MAIN1" && eng.pendingPrompt; i++) {
+        eng.submitResponse(chooseOcgAiResponse(eng, eng.pendingPrompt));
+      }
+      assert.notEqual(eng.phase, "MAIN1", "AI stalled with " + hand);
+      const own = eng.players[0];
+      const names = slots => slots.filter(Boolean).map(s => s.card.name);
+      return { field: names(own.monsters), back: names(own.backrow), enemyBack: names(eng.players[1].backrow),
+        hand: own.hand.map(c => c.name), grave: own.graveyard.map(c => c.name) };
+    } finally {
+      eng.destroy();
+    }
+  }
+
+  for (const back of [[], [{ name: temple, faceDown: true }]]) {
+    const state = play([beast], ["Kuriboh"], { back });
+    assert.ok(state.hand.includes(beast) || (state.field.includes(beast) && state.back.includes(temple)));
+    if (state.hand.includes(beast)) assert.deepEqual(state.field, ["Kuriboh"]);
+  }
+  assert.deepEqual(play([beast, temple], ["Kuriboh"]).field, [beast]);
+  assert.deepEqual(play([beast], ["Kuriboh"], { back: [{ name: temple }] }).field, [beast]);
+  assert.ok(play(["Monster Reborn"], [], { grave: [beast] }).hand.includes("Monster Reborn"));
+  assert.deepEqual(play(["Monster Reborn"], [], { grave: [beast, "Gemini Elf"] }).field, ["Gemini Elf"]);
+  assert.deepEqual(play([tank], [combined, "Kuriboh"], { opp: [blue] }).field, [combined, "Kuriboh", tank]);
+  assert.deepEqual(play(["Summoned Skull"], [combined]).field, [combined]);
+  assert.deepEqual(play(["The Fiend Megacyber"], ["Jinzo"]).field, ["Jinzo"]);
+  assert.deepEqual(play(["Jinzo - Lord"], ["Jinzo"]).field, ["Jinzo - Lord"]);
+  assert.deepEqual(play(["Jinzo"], ["Kuriboh"]).field, ["Jinzo"]);
+  const zaborg = "Zaborg the Thunder Monarch";
+  assert.deepEqual(play([zaborg], ["Kuriboh"]).field, ["Kuriboh"]);
+  assert.deepEqual(play([zaborg], ["Summoned Skull"], { opp: [blue] }).field, [zaborg]);
+  const stolen = play([mst, steal], [], { opp: [blue] });
+  assert.deepEqual(stolen.field, [blue]);
+  assert.ok(stolen.back.includes(steal) && !stolen.grave.includes(mst));
+  const clear = play([mst], ["Jinzo"], { back: [{ name: "Amplifier" }], enemyBack: [{ name: "Mirror Force", faceDown: true }] });
+  assert.deepEqual(clear.enemyBack, []);
+  assert.deepEqual(clear.back, ["Amplifier"]);
+  assert.deepEqual(clear.field, ["Jinzo"]);
+  // A targeting hint can look like a cost. Always use the actual target controllers.
+  const eng = new OcgDuelEngine(runtime, { humanSide: -1 });
+  try {
+    eng.loadPuzzleState({
+      playerDeckNames: Array(10).fill("Kuriboh"), oppDeckNames: Array(10).fill("Kuriboh"),
+      playerMonsters: [{ name: "Cloudian - Acid Cloud", pos: "ATK" }],
+      oppMonsters: [{ name: blue, pos: "ATK" }],
+    }, rCard, rList);
+    const position = chooseOcgAiResponse(eng, {
+      type: OcgMessageType.SELECT_POSITION, player: 0, code: rCard("Cloudian - Acid Cloud").id,
+      positions: OcgPosition.FACEUP_ATTACK | OcgPosition.FACEUP_DEFENSE,
+    });
+    assert.equal(position.position, OcgPosition.FACEUP_ATTACK);
+    eng.lastSelectMsgCode = 504;
+    for (const name of [mst, "Dust Tornado", "Cosmic Cyclone", "Twin Twisters"]) {
+      eng.lastActivatedCard = rCard(name);
+      const prompt = {
+        type: OcgMessageType.SELECT_CARD, player: 0, min: 1, max: 1, can_cancel: true,
+        selects: [{ code: rCard(steal).id, location: OcgLocation.SZONE, controller: 0, sequence: 0 }],
+      };
+      assert.equal(chooseOcgAiResponse(eng, prompt).indicies, null, name);
+      prompt.selects.push({ code: rCard("Mirror Force").id, location: OcgLocation.SZONE, controller: 1, sequence: 0 });
+      assert.deepEqual(chooseOcgAiResponse(eng, prompt).indicies, [1], name);
+    }
+  } finally {
+    eng.destroy();
+  }
+  console.log("[PASS] 16. Preserve live equips, summon support and valuable tribute material");
 }
 
 console.log("ALL AI TACTICS & MULTI-CHAIN TESTS PASSED!");
