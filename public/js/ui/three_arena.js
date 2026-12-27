@@ -1,3 +1,4 @@
+import { DuelEffects } from "./duel_effects.js";
 /**
  * True WebGL Three.js 3D Duel Arena for Yu-Gi-Oh! Ultimate Masters: WCT 2006 HD.
  * Renders the ancient stone playmat table, flickering corner braziers, glowing
@@ -99,7 +100,7 @@ export class ThreeArena {
 
     this.zoneMap = new Map(); // key -> { info, group, borderMat, fillMat, hitMesh }
     this.pickables = [];
-    this.cardMeshes = new Map(); // key -> { mesh, targetPos, targetRotY, targetRotZ, lunge }
+    this.cardMeshes = new Map(); // key -> { mesh, targetPos, targetRotY, targetRotZ }
     this.deckShuffles = new Map();
     this.deckMeshes = new Map(); // `${side}-${row}` -> mesh
     this.fxObjects = [];
@@ -126,6 +127,7 @@ export class ThreeArena {
     this._bindEvents();
 
     this.lastTime = performance.now();
+    this.duelEffects = new DuelEffects(this);
     this._animate();
   }
 
@@ -601,7 +603,7 @@ export class ThreeArena {
     this._startCardLift(side, row, zone, card, { reveal: false, fromSet, durationMs });
   }
 
-  triggerCardDestruction3D(side, row, zone, cardOrBanish = null, toBanished = false, extraDelay = 0, isDef = false) {
+  triggerCardDestruction3D(side, row, zone, cardOrBanish = null, toBanished = false, extraDelay = 0, isDef = false, speed = 1, onBreak = null) {
     let card = cardOrBanish;
     let banished = toBanished;
     if (typeof cardOrBanish === "boolean") {
@@ -619,7 +621,7 @@ export class ThreeArena {
     const flipUntil = this.recentFlipUntil.get(key) || 0;
     const remainingFlipSec = Math.max(0, (flipUntil - performance.now()) / 1000);
     const delaySec = Math.max(extraDelay, remainingFlipSec);
-    this.recentDestroyUntil.set(key, performance.now() + (delaySec + 0.76) * 1000);
+    this.recentDestroyUntil.set(key, performance.now() + (delaySec + (banished ? 0.76 : .79 * speed)) * 1000);
 
     // Transfer ownership to the departure effect. It disposes the mesh on exit.
     const departing = this._takeSlotMesh(key);
@@ -638,77 +640,12 @@ export class ThreeArena {
     }
 
     const artId = card?.artId ?? card?.id ?? 0;
-    if (departing || artId || card) {
-      const dyingMesh = departing || this._makeCardMesh(artId, !artId);
-      dyingMesh.position.set(pos.x, 0.08, pos.z);
-      dyingMesh.rotation.y = rotY;
-      if (!artId) dyingMesh.rotation.z = Math.PI;
-      if (!departing) this.scene.add(dyingMesh);
-      this.fxObjects.push({
-        mesh: dyingMesh,
-        type: "dyingDestroy",
-        life: 0.82 + delaySec,
-        maxLife: 0.82,
-        delay: delaySec,
-        basePos: new THREE.Vector3(pos.x, 0.08, pos.z),
-        shardsSpawned: false,
-        side,
-        pos,
-      });
-    }
-
-    const crackRingGeo = new THREE.RingGeometry(0.32, 0.58, 32);
-    const crackRingMat = new THREE.MeshBasicMaterial({ color: 0xff2e4c, side: THREE.DoubleSide, transparent: true, opacity: 0.95 });
-    const crackRing = new THREE.Mesh(crackRingGeo, crackRingMat);
-    crackRing.rotation.x = -Math.PI / 2;
-    crackRing.position.set(pos.x, 0.05, pos.z);
-    this.scene.add(crackRing);
-    this.fxObjects.push({ mesh: crackRing, type: "ring", life: 0.65 + delaySec, maxLife: 0.65, delay: delaySec, maxScale: 3.4 });
-
-    const shardColor = 0xef4444;
-    const shardDelay = delaySec + 0.36;
-    for (let i = 0; i < 14; i++) {
-      const geo = new THREE.TetrahedronGeometry(0.14 + Math.random() * 0.1);
-      const mat = new THREE.MeshStandardMaterial({
-        color: i % 3 === 0 ? 0xf5c451 : shardColor,
-        emissive: shardColor,
-        emissiveIntensity: 0.55,
-        roughness: 0.35,
-      });
-      const shard = new THREE.Mesh(geo, mat);
-      shard.position.set(pos.x + (Math.random() - 0.5) * 0.8, 0.52, pos.z + (Math.random() - 0.5) * 0.8);
-      this.scene.add(shard);
-      const ang = (Math.PI * 2 * i) / 14 + Math.random() * 0.3;
-      const spd = 2.6 + Math.random() * 3.0;
-      this.fxObjects.push({
-        mesh: shard,
-        type: "shard3d",
-        life: 0.58 + shardDelay,
-        maxLife: 0.58,
-        delay: shardDelay,
-        vel: new THREE.Vector3(Math.cos(ang) * spd, 3.0 + Math.random() * 2.4, Math.sin(ang) * spd),
-        rotVel: new THREE.Vector3((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14),
-      });
-    }
-
-    const dstZone = this.zoneMap.get(`${side}-gy-GY`);
-    if (dstZone) {
-      const orbGeo = new THREE.SphereGeometry(0.19, 14, 14);
-      const orbMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.94 });
-      const orb = new THREE.Mesh(orbGeo, orbMat);
-      orb.position.set(pos.x, 0.45, pos.z);
-      this.scene.add(orb);
-      this.fxObjects.push({
-        mesh: orb,
-        type: "soulArc",
-        life: 0.52 + shardDelay,
-        maxLife: 0.52,
-        delay: shardDelay,
-        startPos: new THREE.Vector3(pos.x, 0.45, pos.z),
-        endPos: new THREE.Vector3(dstZone.info.x, 0.25, dstZone.info.z),
-        arcHeight: 2.1,
-      });
-    }
+    const mesh = departing || this._makeCardMesh(artId, !artId);
+    mesh.visible = true;
+    mesh.position.set(pos.x, .08, pos.z);
+    mesh.rotation.set(0, rotY, artId ? 0 : Math.PI);
+    if (!departing) this.scene.add(mesh);
+    this.duelEffects.shatter(mesh, pos, rotY, artId ? card : null, delaySec, speed, onBreak);
   }
 
   _spawnBanishVortex(side, pos, card, delaySec = 0, isDef = false, departing = null) {
@@ -889,78 +826,7 @@ export class ThreeArena {
       this._refreshZoneAndTetherHighlights();
     }
     const attKey = `${attSide}-monsters-${attZone}`;
-    const cObj = this.cardMeshes.get(attKey);
-    const isDirect = defZone === null;
-    const isLethal = Boolean(opts.isLethal);
-    const speedMul = Math.max(0.55, Math.min(1.5, opts.speedMul || 1));
-
-    if (isDirect) {
-      const toPos = new THREE.Vector3(
-        cObj ? cObj.targetPos.x * 0.35 : 0,
-        0.78,
-        defSide === 1 ? -5.85 : 5.85
-      );
-      if (cObj) {
-        cObj.lunge = {
-          start: cObj.targetPos.clone(),
-          target: toPos.clone(),
-          t: 0,
-          dur: 0.56 * speedMul,
-          isDirect: true,
-          isLethal,
-          attSide,
-          impactSpawned: false,
-        };
-        // Immediate launch ring beneath attacker to telegraph direct charge
-        const launchGeo = new THREE.RingGeometry(0.32, 0.72, 32);
-        const launchMat = new THREE.MeshBasicMaterial({
-          color: attSide === 0 ? 0x38bdf8 : 0xff3b3b,
-          side: THREE.DoubleSide,
-          transparent: true,
-          opacity: 0.92,
-        });
-        const launchRing = new THREE.Mesh(launchGeo, launchMat);
-        launchRing.rotation.x = -Math.PI / 2;
-        launchRing.position.set(cObj.targetPos.x, 0.08, cObj.targetPos.z);
-        this.scene.add(launchRing);
-        this.fxObjects.push({ mesh: launchRing, type: "ring", life: 0.32, maxLife: 0.32, maxScale: 2.8 });
-      }
-      return;
-    }
-
-    const toPos = this.zoneMap.get(`${defSide}-monsters-${defZone}`)?.group.position.clone() || new THREE.Vector3(0, 0.9, 0);
-
-    if (cObj) {
-      cObj.lunge = {
-        start: cObj.targetPos.clone(),
-        target: new THREE.Vector3(toPos.x, 0.95, toPos.z),
-        t: 0,
-        dur: 0.52 * speedMul,
-        slashSpawned: false,
-      };
-    }
-
-    // Impact ring + diagonal energy slash at target
-    const ringGeo = new THREE.RingGeometry(0.25, 0.62, 32);
-    const ringMat = new THREE.MeshBasicMaterial({
-      color: 0xff3b3b,
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity: 0.95,
-    });
-    const ring = new THREE.Mesh(ringGeo, ringMat);
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.set(toPos.x, 0.06, toPos.z);
-    this.scene.add(ring);
-    this.fxObjects.push({ mesh: ring, type: "ring", life: 0.48, maxLife: 0.48, maxScale: 3.6 });
-
-    const slashGeo = new THREE.PlaneGeometry(2.6, 0.26);
-    const slashMat = new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide, transparent: true, opacity: 0.95 });
-    const slash = new THREE.Mesh(slashGeo, slashMat);
-    slash.position.set(toPos.x, 0.55, toPos.z);
-    slash.rotation.set(-Math.PI / 3, 0, Math.PI / 4);
-    this.scene.add(slash);
-    this.fxObjects.push({ mesh: slash, type: "slash", life: 0.34, maxLife: 0.34 });
+    this.duelEffects.attack(attKey, defSide, defZone, opts);
   }
 
   /** Red rotating reticle + drop cone on a card that just became the target of an effect. */
@@ -1506,7 +1372,6 @@ export class ThreeArena {
         targetRotY: 0,
         targetRotZ: 0,
         baseScale,
-        lunge: null,
         controlSlide: initialSlide,
         spawnDelay,
       };
@@ -1739,127 +1604,11 @@ export class ThreeArena {
           for (const om of entry.overlayMeshes) om.visible = true;
         }
       }
-      if (entry.lift && !entry.lunge) {
+      if (entry.lift) {
         this._animateCardLift(entry, now);
         continue;
       }
-      if (entry.lunge) {
-        entry.lunge.t += dt;
-        const p = Math.min(1, entry.lunge.t / entry.lunge.dur);
-        const baseScale = entry.baseScale ?? 1;
-        if (entry.lunge.isDirect) {
-          const dirSign = entry.lunge.attSide === 0 ? 1 : -1;
-          const coilPos = new THREE.Vector3(
-            entry.lunge.start.x,
-            1.55,
-            entry.lunge.start.z + dirSign * 0.65
-          );
-          const flareHex = entry.lunge.attSide === 0 && !entry.lunge.isLethal ? 0x38bdf8 : 0xff3b1f;
-          if (p < 0.28) {
-            // Beat 1: Coiled Power-Up
-            const k = p / 0.28;
-            const e = 1 - (1 - k) * (1 - k);
-            m.position.set(
-              entry.lunge.start.x,
-              0.035 + e * 1.52,
-              entry.lunge.start.z + dirSign * 0.65 * e
-            );
-            m.rotation.x = -0.44 * dirSign * e;
-            m.scale.setScalar(baseScale * (1 + 0.1 * e));
-            if (m.userData.frontMat) {
-              m.userData.frontMat.emissive.setHex(flareHex);
-              m.userData.frontMat.emissiveIntensity = 0.2 + 0.35 * e;
-            }
-          } else if (p < 0.54) {
-            // Beat 2: Explosive Dive-Strike
-            const k = (p - 0.28) / 0.26;
-            const e = k * k * (3 - 2 * k);
-            m.position.lerpVectors(coilPos, entry.lunge.target, e);
-            m.position.y = 1.55 * (1 - e) + entry.lunge.target.y * e;
-            m.rotation.x = (-0.44 + e * 0.96) * dirSign;
-            m.scale.setScalar(baseScale * (1.1 + Math.sin(e * Math.PI) * 0.14));
-            if (m.userData.frontMat) {
-              m.userData.frontMat.emissive.setHex(flareHex);
-              m.userData.frontMat.emissiveIntensity = 0.55;
-            }
-            if (p >= 0.5 && !entry.lunge.impactSpawned) {
-              entry.lunge.impactSpawned = true;
-              const tgt = entry.lunge.target;
-              const mainHex = entry.lunge.attSide === 0 && !entry.lunge.isLethal ? 0x38bdf8 : 0xff2e4c;
-              const r1 = new THREE.Mesh(
-                new THREE.RingGeometry(0.28, 0.72, 32),
-                new THREE.MeshBasicMaterial({ color: mainHex, side: THREE.DoubleSide, transparent: true, opacity: 0.96 })
-              );
-              r1.rotation.x = -Math.PI / 2;
-              r1.position.set(tgt.x, 0.08, tgt.z);
-              this.scene.add(r1);
-              this.fxObjects.push({ mesh: r1, type: "ring", life: 0.46, maxLife: 0.46, maxScale: entry.lunge.isLethal ? 5.2 : 4.2 });
-
-              const r2 = new THREE.Mesh(
-                new THREE.RingGeometry(0.2, 0.5, 32),
-                new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide, transparent: true, opacity: 0.95 })
-              );
-              r2.rotation.x = -Math.PI / 2;
-              r2.position.set(tgt.x, 0.1, tgt.z);
-              this.scene.add(r2);
-              this.fxObjects.push({ mesh: r2, type: "ring", life: 0.34, maxLife: 0.34, maxScale: 2.8 });
-
-              for (const [ang, col] of [[Math.PI / 4, 0xfef08a], [-Math.PI / 4, mainHex]]) {
-                const sMesh = new THREE.Mesh(
-                  new THREE.PlaneGeometry(3.2, 0.3),
-                  new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide, transparent: true, opacity: 0.96 })
-                );
-                sMesh.position.set(tgt.x, 0.55, tgt.z);
-                sMesh.rotation.set(-Math.PI / 3, 0, ang);
-                this.scene.add(sMesh);
-                this.fxObjects.push({ mesh: sMesh, type: "slash", life: 0.36, maxLife: 0.36 });
-              }
-              this.shake(entry.lunge.isLethal ? 0.42 : 0.24);
-            }
-          } else {
-            // Beat 3: Crisp Return
-            const k = (p - 0.54) / 0.46;
-            const e = 1 - (1 - k) * (1 - k);
-            m.position.lerpVectors(entry.lunge.target, entry.lunge.start, e);
-            m.position.y = entry.lunge.target.y * (1 - e) + 0.035 * e;
-            m.rotation.x = 0.52 * dirSign * (1 - e);
-            m.scale.setScalar(baseScale * (1.1 - 0.1 * e));
-            if (m.userData.frontMat) {
-              m.userData.frontMat.emissiveIntensity = 0.55 * (1 - e);
-            }
-          }
-          if (p >= 1) {
-            m.rotation.x = 0;
-            m.scale.setScalar(baseScale);
-            if (m.userData.frontMat) m.userData.frontMat.emissiveIntensity = 0;
-            entry.lunge = null;
-          }
-        } else {
-          if (p < 0.25) {
-            // Beat 1: Wind-up lift & tilt back
-            const k = p / 0.25;
-            m.position.y = 0.035 + k * 1.15;
-            m.rotation.x = -0.28 * k;
-          } else if (p < 0.58) {
-            // Beat 2: Strike lunge
-            const k = (p - 0.25) / 0.33;
-            const ease = k * k * (3 - 2 * k);
-            m.position.lerpVectors(entry.lunge.start, entry.lunge.target, ease);
-            m.position.y = 1.18 - ease * 0.25;
-            m.rotation.x = -0.28 + ease * 0.56;
-          } else {
-            // Beat 3: Smooth return
-            const k = (p - 0.58) / 0.42;
-            m.position.lerpVectors(entry.lunge.target, entry.lunge.start, k);
-            m.position.y = 0.93 * (1 - k) + 0.035 * k;
-            m.rotation.x = 0.28 * (1 - k);
-          }
-          if (p >= 1) {
-            m.rotation.x = 0;
-            entry.lunge = null;
-          }
-        }
-      } else if (entry.controlSlide) {
+      if (entry.controlSlide) {
         entry.controlSlide.t += dt;
         const p = Math.min(1, entry.controlSlide.t / entry.controlSlide.dur);
         const ease = p * p * (3 - 2 * p);
@@ -1894,10 +1643,8 @@ export class ThreeArena {
         }
       }
       const baseScale = entry.baseScale ?? 1;
-      if (!entry.lunge || !entry.lunge.isDirect) {
-        const targetScale = isActiveAttacker && !entry.lunge ? baseScale * 1.12 : baseScale;
-        m.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), Math.min(1, dt * 12));
-      }
+      const targetScale = isActiveAttacker ? baseScale * 1.12 : baseScale;
+      m.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), Math.min(1, dt * 12));
       m.rotation.y += (entry.targetRotY - m.rotation.y) * Math.min(1, dt * 12);
       m.rotation.z += (entry.targetRotZ - m.rotation.z) * Math.min(1, dt * 12);
     }
@@ -1934,10 +1681,6 @@ export class ThreeArena {
         const s = 1 - p * 0.5;
         fx.mesh.scale.set(s, 1, s);
         fx.mesh.material.opacity = (1 - p) * 0.45;
-      } else if (fx.type === "slash") {
-        const s = 0.6 + p * 1.4;
-        fx.mesh.scale.set(s, 1 - p * 0.4, 1);
-        fx.mesh.material.opacity = (1 - p) * 0.95;
       } else if (fx.type === "drawSlide") {
         fx.mesh.position.lerpVectors(fx.startPos, fx.endPos, p);
         fx.mesh.position.y += Math.sin(p * Math.PI) * 1.25;
@@ -1949,25 +1692,6 @@ export class ThreeArena {
         const s = 1 - p * 0.4;
         fx.mesh.scale.setScalar(s);
         fx.mesh.material.opacity = 1 - p * 0.35;
-      } else if (fx.type === "dyingDestroy") {
-        if (p < 0.46) {
-          const shakeP = p / 0.46;
-          fx.mesh.position.set(
-            fx.basePos.x + Math.sin(shakeP * 38) * 0.14,
-            fx.basePos.y + shakeP * 0.65,
-            fx.basePos.z + Math.cos(shakeP * 30) * 0.08
-          );
-          fx.mesh.rotation.x = -0.25 * shakeP;
-          if (fx.mesh.userData.frontMat) {
-            fx.mesh.userData.frontMat.emissive.setHex(0xff1e42);
-            fx.mesh.userData.frontMat.emissiveIntensity = 0.2 + 0.65 * Math.abs(Math.sin(shakeP * 16));
-          }
-        } else {
-          const dropP = (p - 0.46) / 0.54;
-          fx.mesh.scale.setScalar(Math.max(0.02, 1 - dropP * 1.15));
-          fx.mesh.rotation.x += dt * 7;
-          fx.mesh.rotation.y += dt * 9;
-        }
       } else if (fx.type === "targetReticle") {
         fx.mesh.rotation.z += dt * 3.2;
         const pulse = 1 + Math.sin(p * Math.PI * 4) * 0.08;
@@ -2013,12 +1737,14 @@ export class ThreeArena {
       }
     }
 
+    this.duelEffects.tick(now);
     this.renderer.render(this.scene, this.camera);
     requestAnimationFrame(() => this._animate());
   }
 
   destroy() {
     this.disposed = true;
+    this.duelEffects.destroy();
     window.removeEventListener("resize", this._onResize);
     if (this.renderer?.domElement) {
       this.renderer.domElement.removeEventListener("mousemove", this._onMove);

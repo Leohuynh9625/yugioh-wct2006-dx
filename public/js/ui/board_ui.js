@@ -2432,6 +2432,7 @@ export function startDuelScreen(root, ctx, config) {
         const rawLv = Number(card?.level || card?.linkRating || 4);
         const fxLv = isExtraType ? Math.max(5, rawLv) : (isBoss ? Math.max(5, rawLv) : rawLv);
         const hasFxSummonCutIn = Boolean(!ev.isSet && card && duelFX && fxLv >= 5);
+        const dxSummon = !ev.isSet && !isSpecial && !hasFxSummonCutIn && !isBoss && !ev.fromDeck;
         const isQuickFx = Boolean(!ev.isSet && card && duelFX && fxLv < 5);
         const hasFallbackBossCutIn = Boolean(!duelFX && isBoss && card);
         const hasFusionVortex = Boolean(isExtraType && Array.isArray(ev.materials) && ev.materials.length >= 1);
@@ -2506,7 +2507,7 @@ export function startDuelScreen(root, ctx, config) {
               PENDULUM: 0x10b981,
             };
             const sumColor = typeColors[sType] || (isSpecial ? 0x00e5ff : (isBoss ? 0xf5c451 : 0x38bdf8));
-            const skip3dFx = hasFxSummonCutIn || isQuickFx;
+            const skip3dFx = dxSummon || hasFxSummonCutIn || isQuickFx;
             const cutInOffsetSec = timing?.drop ?? (hasFallbackBossCutIn ? fallbackMs / 1000 : 0);
             arena.triggerSummonEffect(ev.owner, "monsters", ev.zone, sumColor, isBoss, sType, Boolean(ev.fromDeck), cutInOffsetSec, skip3dFx);
             const liveSlot = engine.players[ev.owner]?.monsters[ev.zone] || (card ? {
@@ -2520,7 +2521,9 @@ export function startDuelScreen(root, ctx, config) {
             hiddenVisualSlots.delete(`${ev.owner}-monsters-${ev.zone}`);
             if (liveSlot) {
               arena.syncSingleSlot(ev.owner, "monsters", ev.zone, liveSlot, true);
-              if (cutInOffsetSec) {
+              if (dxSummon) {
+                arena.duelEffects.summon(`${ev.owner}-monsters-${ev.zone}`, card, beatMs);
+              } else if (cutInOffsetSec) {
                 arena.scheduleSummonDrop(ev.owner, ev.zone, summonStartedAt + cutInOffsetSec * 1000,
                   timing ? (timing.impact - timing.drop) * 1000 : 280);
               }
@@ -2530,7 +2533,7 @@ export function startDuelScreen(root, ctx, config) {
             }
           }
 
-          if (!ev.isSet && card && duelFX) {
+          if (!dxSummon && !ev.isSet && card && duelFX) {
             const scr = arena?.getZoneScreenCenter(ev.owner, "monsters", ev.zone);
             const vw = window.innerWidth || 1280;
             const vh = window.innerHeight || 800;
@@ -2897,24 +2900,15 @@ export function startDuelScreen(root, ctx, config) {
       }
       case "attackImpact": {
         scheduleVisualBeat(Math.round(580 * mul), () => {
-          sfx.attackImpact(false);
           if (displayedBoard) displayedBoard.activeAttack = null;
+          lastAttackTargetScr = ev.defenderZone == null ? null
+            : arena.getZoneScreenCenter(ev.defenderOwner, "monsters", ev.defenderZone);
           arena.triggerAttackLunge(ev.attackerOwner, ev.attackerZone, ev.defenderOwner, ev.defenderZone, {
-            isLethal: Boolean(ev.isLethal),
+            card: ev.attackerCard,
+            atk: ev.attackerAtk,
             speedMul: mul,
+            onHit: () => sfx.attackImpact(false),
           });
-          if (ev.defenderZone !== null) {
-            const fromScr = arena.getZoneScreenCenter(ev.attackerOwner, "monsters", ev.attackerZone);
-            const toScr = arena.getZoneScreenCenter(ev.defenderOwner, "monsters", ev.defenderZone);
-            lastAttackTargetScr = toScr;
-            if (fromScr && toScr) {
-              const beamColor = ev.isLethal ? "#ff2e4c" : "#00e5ff";
-              vfx.beams.push({ x1: fromScr.x, y1: fromScr.y, x2: toScr.x, y2: toScr.y, color: beamColor, life: 0.34, maxLife: 0.34 });
-              vfx.diagonalSlash(toScr.x, toScr.y, beamColor, ev.isLethal ? 1.45 : 1.0);
-            }
-          } else {
-            lastAttackTargetScr = null;
-          }
         }, { coalesceKind: "attackImpact" });
         break;
       }
@@ -3008,10 +3002,8 @@ export function startDuelScreen(root, ctx, config) {
         const rName = ev.row === "field" ? "field" : ev.row === "monsters" ? "monsters" : "backrow";
         scheduleVisualBeat(Math.round(860 * mul), () => {
           hiddenVisualSlots.add(`${ev.owner}-${rName}-${ev.zone}`);
-          arena?.triggerCardDestruction3D(ev.owner, rName, ev.zone, visualCard, false, 0, ev.pos === "DEF");
-          sfx.shatter();
-          const scr = arena?.getZoneScreenCenter(ev.owner, rName, ev.zone);
-          if (scr) vfx.rings.push({ x: scr.x, y: scr.y, r: 8, maxR: 70, color: "#ef4444", life: 0.35, maxLife: 0.35 });
+          arena?.triggerCardDestruction3D(ev.owner, rName, ev.zone, visualCard, false, 0,
+            ev.pos === "DEF", mul, () => sfx.shatter());
           pushActionCallout({
             tag: "DESTROYED",
             tagClass: "ac-destroy",
