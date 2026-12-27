@@ -1,0 +1,78 @@
+import assert from "node:assert/strict";
+import * as T from "../public/js/vendor/three.module.min.js";
+import { ThreeArena } from "../public/js/ui/three_arena.js";
+import { DuelEffects } from "../public/js/ui/duel_effects.js";
+
+for (const side of [0,1]) for (const speed of [.65,1,1.35]) {
+  const scene = new T.Scene(), cardMeshes = new Map(), zoneMap = new Map();
+  const arena = Object.assign(Object.create(ThreeArena.prototype), {
+    scene, cardMeshes, zoneMap, cardBackTex:new T.Texture(), deckMeshes:new Map(),
+    recentDestroyUntil:new Map(), recentFlipUntil:new Map(),
+    _loadTexture(){ throw Error("Hidden card art was requested"); },
+  });
+  const fx = arena.duelEffects = new DuelEffects(arena);
+  const sign = side ? -1 : 1;
+  const deck = new T.Group();
+  deck.position.set(6*sign,0,4*sign);
+  zoneMap.set(side+"-deck-DECK",{group:deck});
+  const drain = () => {
+    fx.tick(performance.now()+5000);
+    assert.equal(fx.jobs.size,0);
+    assert.equal(scene.children.length,cardMeshes.size);
+  };
+  const slot = (zone,row="monsters") => {
+    const group = new T.Group();
+    group.position.set(zone,0,2*sign);
+    const key = [side,row,zone].join("-");
+    zoneMap.set(key,{group});
+    const mesh = arena._makeCardMesh(0,true);
+    scene.add(mesh);
+    const entry = {mesh,targetPos:new T.Vector3(zone,.035,2*sign),
+      targetRotY:side*Math.PI+(row==="monsters"?Math.PI/2:0),targetRotZ:Math.PI};
+    cardMeshes.set(key,entry);
+    return entry;
+  };
+  for(let i=0;i<7;i++) arena.triggerDrawSlide(side,210*speed);
+  assert.equal(fx.jobs.size,7);
+  for(const job of fx.jobs) {
+    job.update(job.duration*.44);
+    const card=job.objects.at(-1);
+    assert.equal(card.userData.frontMat.map,arena.cardBackTex);
+    assert.ok(card.position.y>1);
+    assert.ok(card.position.z*sign>4);
+  }
+  drain();
+  const a=slot(0), b=slot(1), c=slot(2,"backrow");
+  for(const [zone,row,entry] of [[0,"monsters",a],[2,"backrow",c]]) {
+    fx.placeCard("Set",side,row,zone,420*speed);
+    drain();
+    assert.equal(entry.mesh.rotation.z,Math.PI);
+    assert.ok(entry.mesh.position.distanceTo(entry.targetPos)<1e-6);
+  }
+  a.targetRotY=side*Math.PI;
+  a.targetRotZ=0;
+  fx.placeCard("Flip",side,"monsters",0,520*speed);
+  const job=[...fx.jobs][0];
+  fx.tick(job.start+job.duration*.46);
+  assert.ok(a.mesh.position.y>1 && Math.abs(a.mesh.rotation.z-Math.PI/2)<.01);
+  drain();
+  assert.equal(a.mesh.rotation.z,0);
+  arena.tributeCard(side,0,410*speed);
+  arena.tributeCard(side,1,410*speed,true);
+  assert.equal(fx.jobs.size,2);
+  const replacement=slot(0);
+  drain();
+  assert.equal(replacement.mesh.parent,scene);
+  assert.equal(a.mesh.parent,null);
+  assert.equal(b.mesh.parent,null);
+  fx.placeCard("Set",side,"backrow",2,520*speed);
+  arena.triggerCardDestruction3D(side,"backrow",2,{id:123,artId:0},true,0,false,speed);
+  fx.tick(performance.now()+30);
+  assert.equal(fx.jobs.size,1);
+  assert.equal(c.mesh.userData.frontMat.map,arena.cardBackTex);
+  drain();
+  arena.triggerDrawSlide(side,215);
+  fx.destroy();
+  assert.deepEqual(scene.children,[replacement.mesh]);
+}
+console.log("PASS DX Draw, Set, Flip, Tribute, Banish, privacy and cleanup on both sides at three speeds");

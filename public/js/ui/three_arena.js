@@ -467,71 +467,27 @@ export class ThreeArena {
     this.pendingSpawnOrigin = worldVec ? worldVec.clone() : null;
   }
 
-  triggerDrawSlide(side, count = 1) {
-    const zObj = this.zoneMap.get(`${side}-deck-DECK`);
-    if (!zObj) return;
-    const n = Math.min(3, Math.max(1, count));
-    const startBase = zObj.group.position.clone().add(new THREE.Vector3(0, 0.28, 0));
-    const endTarget = new THREE.Vector3(0, 1.45, side === 0 ? 7.2 : -6.9);
-
-    for (let i = 0; i < n; i++) {
-      const geo = new THREE.BoxGeometry(CARD_W * 0.92, 0.025, CARD_H * 0.92);
-      const backMat = new THREE.MeshStandardMaterial({ map: this.cardBackTex, roughness: 0.4 });
-      const edgeMat = new THREE.MeshStandardMaterial({ color: 0x3b2a14, roughness: 0.6 });
-      const mesh = new THREE.Mesh(geo, [edgeMat, edgeMat, backMat, backMat, edgeMat, edgeMat]);
-      mesh.position.copy(startBase);
-      mesh.rotation.y = side === 0 ? 0 : Math.PI;
-      this.scene.add(mesh);
-      this.fxObjects.push({
-        mesh,
-        type: "drawSlide",
-        life: 0.36 + i * 0.09,
-        maxLife: 0.36,
-        delay: i * 0.09,
-        startPos: startBase.clone(),
-        endPos: endTarget.clone().add(new THREE.Vector3((i - (n - 1) / 2) * 0.9, 0, 0)),
-        side,
-      });
-    }
+  triggerDrawSlide(side, duration) {
+    const deck = this.zoneMap.get(side + "-deck-DECK");
+    if (!deck) return;
+    const mesh = this._makeCardMesh(0,true);
+    mesh.position.copy(deck.group.position);
+    const stack = this.deckMeshes.get(side + "-deck-DECK");
+    mesh.position.y = (stack?.geometry.parameters.height ?? .05) + .036;
+    this.scene.add(mesh);
+    const target = new THREE.Vector3(side ? -.8 : .8, 1.15, side ? -7.4 : 7.4);
+    this.duelEffects.moveCard("Draw",mesh,target,side ? Math.PI : 0,side,duration);
   }
 
-  triggerTributeStream(side, fromZones = [], toZone = 0, colorHex = 0xf5c451) {
-    const dst = this.zoneMap.get(`${side}-monsters-${toZone}`)?.group.position;
-    if (!dst || !fromZones.length) return;
-    for (const fz of fromZones) {
-      const src = this.zoneMap.get(`${side}-monsters-${fz}`)?.group.position;
-      if (!src) continue;
-
-      const beamGeo = new THREE.CylinderGeometry(0.16, 0.36, 4.4, 16, 1, true);
-      const beamMat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.42, side: THREE.DoubleSide });
-      const beam = new THREE.Mesh(beamGeo, beamMat);
-      beam.position.set(src.x, 2.2, src.z);
-      this.scene.add(beam);
-      this.fxObjects.push({ mesh: beam, type: "pillar", life: 0.48, maxLife: 0.48 });
-
-      const ringGeo = new THREE.RingGeometry(0.25, 0.48, 28);
-      const ringMat = new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.95 });
-      const ring = new THREE.Mesh(ringGeo, ringMat);
-      ring.rotation.x = -Math.PI / 2;
-      ring.position.set(src.x, 0.05, src.z);
-      this.scene.add(ring);
-      this.fxObjects.push({ mesh: ring, type: "ring", life: 0.42, maxLife: 0.42, maxScale: 3.0 });
-
-      const orbGeo = new THREE.SphereGeometry(0.24, 16, 16);
-      const orbMat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.95 });
-      const orb = new THREE.Mesh(orbGeo, orbMat);
-      orb.position.set(src.x, 0.25, src.z);
-      this.scene.add(orb);
-      this.fxObjects.push({
-        mesh: orb,
-        type: "soulArc",
-        life: 0.42,
-        maxLife: 0.42,
-        startPos: new THREE.Vector3(src.x, 0.25, src.z),
-        endPos: new THREE.Vector3(dst.x, 1.55, dst.z),
-        arcHeight: 2.0,
-      });
-    }
+  tributeCard(side, zone, duration, material=false) {
+    const key = side + "-monsters-" + zone;
+    const entry = this.cardMeshes.get(key);
+    if (!entry) return;
+    const mesh = this._takeSlotMesh(key);
+    delete mesh.userData.zoneKey;
+    delete mesh.userData.zoneInfo;
+    mesh.rotation.z = entry.targetRotZ;
+    this.duelEffects.moveCard("Tribute",mesh,entry.targetPos,entry.targetRotY,side,duration,{material});
   }
 
   // The slot owns the only card mesh. Events can arrive before the next
@@ -602,7 +558,7 @@ export class ThreeArena {
     const flipUntil = this.recentFlipUntil.get(key) || 0;
     const remainingFlipSec = Math.max(0, (flipUntil - performance.now()) / 1000);
     const delaySec = Math.max(extraDelay, remainingFlipSec);
-    this.recentDestroyUntil.set(key, performance.now() + (delaySec + (banished ? 0.76 : .79 * speed)) * 1000);
+    this.recentDestroyUntil.set(key, performance.now() + (delaySec + (banished ? .76 * speed : .79 * speed)) * 1000);
 
     // Transfer ownership to the departure effect. It disposes the mesh on exit.
     const departing = this._takeSlotMesh(key);
@@ -615,71 +571,17 @@ export class ThreeArena {
       delete departing.userData.zoneKey;
       delete departing.userData.zoneInfo;
     }
-    if (banished) {
-      this._spawnBanishVortex(side, pos, card, delaySec, isDef, departing);
-      return;
-    }
-
     const artId = card?.artId ?? card?.id ?? 0;
     const mesh = departing || this._makeCardMesh(artId, !artId);
     mesh.visible = true;
     mesh.position.set(pos.x, .08, pos.z);
     mesh.rotation.set(0, rotY, artId ? 0 : Math.PI);
     if (!departing) this.scene.add(mesh);
-    this.duelEffects.shatter(mesh, pos, rotY, artId ? card : null, delaySec, speed, onBreak);
-  }
-
-  _spawnBanishVortex(side, pos, card, delaySec = 0, isDef = false, departing = null) {
-    const discGeo = new THREE.RingGeometry(0.12, 1.05, 36);
-    const discMat = new THREE.MeshBasicMaterial({ color: 0x9333ea, side: THREE.DoubleSide, transparent: true, opacity: 0.92 });
-    const disc = new THREE.Mesh(discGeo, discMat);
-    disc.rotation.x = -Math.PI / 2;
-    disc.position.set(pos.x, 0.06, pos.z);
-    this.scene.add(disc);
-    this.fxObjects.push({ mesh: disc, type: "vortexRing", life: 0.96 + delaySec, maxLife: 0.96, delay: delaySec });
-
-    const coreGeo = new THREE.CircleGeometry(0.45, 28);
-    const coreMat = new THREE.MeshBasicMaterial({ color: 0x1e073b, side: THREE.DoubleSide, transparent: true, opacity: 0.92 });
-    const core = new THREE.Mesh(coreGeo, coreMat);
-    core.rotation.x = -Math.PI / 2;
-    core.position.set(pos.x, 0.055, pos.z);
-    this.scene.add(core);
-    this.fxObjects.push({ mesh: core, type: "ring", life: 0.96 + delaySec, maxLife: 0.96, delay: delaySec, maxScale: 1.6 });
-
-    const artId = card?.artId ?? card?.id ?? 0;
-    const dyingMesh = departing || this._makeCardMesh(artId, !artId);
-    dyingMesh.position.set(pos.x, 0.22, pos.z);
-    dyingMesh.rotation.y = (side === 0 ? 0 : Math.PI) + (isDef ? Math.PI / 2 : 0);
-    if (!artId) dyingMesh.rotation.z = Math.PI;
-    if (!departing) this.scene.add(dyingMesh);
-    this.fxObjects.push({
-      mesh: dyingMesh,
-      type: "dyingBanish",
-      life: 0.92 + delaySec,
-      maxLife: 0.92,
-      delay: delaySec,
-      basePos: new THREE.Vector3(pos.x, 0.22, pos.z),
-      side,
-    });
-
-    const dstZone = this.zoneMap.get(`${side}-ban-BAN`);
-    if (dstZone) {
-      const orbGeo = new THREE.SphereGeometry(0.18, 14, 14);
-      const orbMat = new THREE.MeshBasicMaterial({ color: 0xc084fc, transparent: true, opacity: 0.95 });
-      const orb = new THREE.Mesh(orbGeo, orbMat);
-      orb.position.set(pos.x, 0.55, pos.z);
-      this.scene.add(orb);
-      this.fxObjects.push({
-        mesh: orb,
-        type: "soulArc",
-        life: 0.52 + delaySec + 0.42,
-        maxLife: 0.52,
-        delay: delaySec + 0.42,
-        startPos: new THREE.Vector3(pos.x, 0.55, pos.z),
-        endPos: new THREE.Vector3(dstZone.info.x, 0.22, dstZone.info.z),
-        arcHeight: 2.3,
-      });
+    if (banished) {
+      this.duelEffects.moveCard("Banish",mesh,mesh.position.clone(),rotY,side,760*speed,{delay:delaySec*1000});
+      return;
     }
+    this.duelEffects.shatter(mesh, pos, rotY, artId ? card : null, delaySec, speed, onBreak);
   }
 
   triggerFlipReveal3D(side, row, zone, card, wasFaceDown = true, opts = {}) {
@@ -1612,11 +1514,6 @@ export class ThreeArena {
         const s = 1 - p * 0.5;
         fx.mesh.scale.set(s, 1, s);
         fx.mesh.material.opacity = (1 - p) * 0.45;
-      } else if (fx.type === "drawSlide") {
-        fx.mesh.position.lerpVectors(fx.startPos, fx.endPos, p);
-        fx.mesh.position.y += Math.sin(p * Math.PI) * 1.25;
-        fx.mesh.rotation.x = -0.35 * p;
-        fx.mesh.rotation.z = fx.side === 0 ? Math.PI * (1 - p) : Math.PI;
       } else if (fx.type === "soulArc") {
         fx.mesh.position.lerpVectors(fx.startPos, fx.endPos, p);
         fx.mesh.position.y += Math.sin(p * Math.PI) * (fx.arcHeight || 1.8);

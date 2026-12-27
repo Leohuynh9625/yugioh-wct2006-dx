@@ -1512,6 +1512,15 @@ export function startDuelScreen(root, ctx, config) {
     if (wPos) arena.setPendingSpawnOrigin(wPos);
   }
 
+  function drawTiming(count) {
+    const speed = getSpeedMode();
+    const perCardMs = speed === "fast" ? 150 : speed === "slow" ? 260 : 195;
+    const flightMs = Math.round(perCardMs * 1.1);
+    const landMs = Math.round(flightMs * .72);
+    const totalMs = (Math.min(count, 7) - 1) * perCardMs + landMs + 250;
+    return { perCardMs, flightMs, landMs, totalMs };
+  }
+
   function animateDrawToHand(side, drawnCards = [], count = 1, onLand = null) {
     if (destroyed) return;
     const n = Math.min(7, drawnCards.length || count || 1);
@@ -1519,8 +1528,7 @@ export function startDuelScreen(root, ctx, config) {
       if (onLand) onLand();
       return;
     }
-    const spd = getSpeedMode();
-    const perCardMs = spd === "fast" ? 150 : spd === "slow" ? 260 : 195;
+    const { perCardMs, flightMs, landMs } = drawTiming(n);
     const stripSelector = side === 0 ? "#player-hand-strip" : "#opp-hand-strip";
     const itemSelector = side === 0 ? ".ygo-scan-card" : ".opp-hand-back";
     const stripEl = root.querySelector(stripSelector);
@@ -1531,6 +1539,11 @@ export function startDuelScreen(root, ctx, config) {
     const baseCount = Math.max(0, Math.min(domBefore, targetTotal - n));
 
     for (let i = 0; i < n; i++) {
+      const launch = setTimeout(() => {
+        calloutTimers.delete(launch);
+        if (!destroyed) arena?.triggerDrawSlide(side, flightMs);
+      }, i * perCardMs);
+      calloutTimers.add(launch);
       const dealTid = setTimeout(() => {
         calloutTimers.delete(dealTid);
         if (destroyed) return;
@@ -1599,7 +1612,7 @@ export function startDuelScreen(root, ctx, config) {
           }, 220);
           calloutTimers.add(doneTid);
         }
-      }, i * perCardMs);
+      }, i * perCardMs + landMs);
       calloutTimers.add(dealTid);
     }
   }
@@ -2399,9 +2412,7 @@ export function startDuelScreen(root, ctx, config) {
     switch (ev.type) {
       case "draw": {
         const n = Math.min(7, ev.cards?.length || ev.count || 1);
-        const spd = getSpeedMode();
-        const perCardMs = spd === "fast" ? 150 : spd === "slow" ? 260 : 195;
-        const totalMs = Math.max(260, (n - 1) * perCardMs + 250);
+        const { totalMs } = drawTiming(n);
         scheduleVisualBeat(totalMs, () => {
           sfx.draw();
           animateDrawToHand(ev.side, ev.cards || [], ev.count || 1, () => syncHandAndCountsAfterDraw(ev.side));
@@ -2486,16 +2497,14 @@ export function startDuelScreen(root, ctx, config) {
             sfx.tributeSoul();
             for (const tz of ev.tributeZones) {
               hiddenVisualSlots.add(`${ev.owner}-monsters-${tz}`);
-              arena.removeCardMeshImmediate(ev.owner, "monsters", tz);
+              arena.tributeCard(ev.owner, tz, Math.round(300 * mul));
             }
-            arena.triggerTributeStream(ev.owner, ev.tributeZones, ev.zone, 0xf5c451);
           }
           if (ev.materialZones?.length && arena) {
             for (const mz of ev.materialZones) {
               hiddenVisualSlots.add(`${ev.owner}-monsters-${mz}`);
-              arena.removeCardMeshImmediate(ev.owner, "monsters", mz);
+              arena.tributeCard(ev.owner, mz, Math.round(300 * mul), true);
             }
-            arena.triggerTributeStream(ev.owner, ev.materialZones, ev.zone, 0xd946ef);
           }
 
           if (arena) {
@@ -2507,7 +2516,7 @@ export function startDuelScreen(root, ctx, config) {
               PENDULUM: 0x10b981,
             };
             const sumColor = typeColors[sType] || (isSpecial ? 0x00e5ff : (isBoss ? 0xf5c451 : 0x38bdf8));
-            const skip3dFx = dxSummon || hasFxSummonCutIn || isQuickFx;
+            const skip3dFx = ev.isSet || dxSummon || hasFxSummonCutIn || isQuickFx;
             const cutInOffsetSec = timing?.drop ?? (hasFallbackBossCutIn ? fallbackMs / 1000 : 0);
             arena.triggerSummonEffect(ev.owner, "monsters", ev.zone, sumColor, isBoss, sType, Boolean(ev.fromDeck), cutInOffsetSec, skip3dFx);
             const liveSlot = engine.players[ev.owner]?.monsters[ev.zone] || (card ? {
@@ -2521,7 +2530,9 @@ export function startDuelScreen(root, ctx, config) {
             hiddenVisualSlots.delete(`${ev.owner}-monsters-${ev.zone}`);
             if (liveSlot) {
               arena.syncSingleSlot(ev.owner, "monsters", ev.zone, liveSlot, true);
-              if (dxSummon) {
+              if (ev.isSet) {
+                arena.duelEffects.placeCard("Set",ev.owner,"monsters",ev.zone,beatMs);
+              } else if (dxSummon) {
                 arena.duelEffects.summon(`${ev.owner}-monsters-${ev.zone}`, card, beatMs);
               } else if (cutInOffsetSec) {
                 arena.scheduleSummonDrop(ev.owner, ev.zone, summonStartedAt + cutInOffsetSec * 1000,
@@ -2610,7 +2621,10 @@ export function startDuelScreen(root, ctx, config) {
           if (arena && ev.zone !== undefined) {
             const row = ev.zone === "FIELD" ? "field" : "backrow";
             const slot = row === "field" ? engine.players[ev.owner]?.fieldSpell : engine.players[ev.owner]?.backrow[ev.zone];
-            if (slot) arena.syncSingleSlot(ev.owner, row, ev.zone, slot, false);
+            if (slot) {
+              arena.syncSingleSlot(ev.owner, row, ev.zone, slot, false);
+              if (slot.faceDown) arena.duelEffects.placeCard("Set",ev.owner,row,ev.zone,Math.round(520 * mul));
+            }
           }
           pushActionCallout({
             tag: "SET S/T",
@@ -2637,13 +2651,10 @@ export function startDuelScreen(root, ctx, config) {
               pos: ev.reason === "FLIP_SUMMON" ? "ATK" : "DEF",
               faceDown: false,
             } : null);
-            arena.triggerFlipReveal3D(ev.owner, "monsters", ev.zone, card, true, {
-              isDef: liveSlot?.pos === "DEF",
-              ringOnly: true,
-            });
             hiddenVisualSlots.delete(`${ev.owner}-monsters-${ev.zone}`);
             if (liveSlot) {
               arena.syncSingleSlot(ev.owner, "monsters", ev.zone, liveSlot, true);
+              arena.duelEffects.placeCard("Flip",ev.owner,"monsters",ev.zone,Math.round(520 * mul));
               if (displayedBoard?.players?.[ev.owner]?.monsters) {
                 displayedBoard.players[ev.owner].monsters[ev.zone] = buildMonsterSnapEntry(ev.owner, ev.zone, liveSlot);
               }
@@ -2985,17 +2996,12 @@ export function startDuelScreen(root, ctx, config) {
         break;
       }
       case "tribute": {
-        // Immediately dissolve tributed / material monsters together BEFORE the Tribute / Extra Deck monster lands.
-        scheduleVisualBeat(Math.round(300 * mul), () => {
-          const key = `${ev.owner}-monsters-${ev.zone}`;
-          hiddenVisualSlots.add(key);
-          arena?.removeCardMeshImmediate(ev.owner, "monsters", ev.zone);
+        const releaseMs = Math.round(410 * mul);
+        scheduleVisualBeat(releaseMs, () => {
+          hiddenVisualSlots.add(ev.owner + "-monsters-" + ev.zone);
+          arena?.tributeCard(ev.owner, ev.zone, releaseMs, ev.reason === "MATERIAL");
           if (displayedBoard?.players?.[ev.owner]?.monsters) {
             displayedBoard.players[ev.owner].monsters[ev.zone] = null;
-          }
-          if (arena) {
-            const colorHex = ev.reason === "MATERIAL" ? 0xd946ef : 0xf5c451;
-            arena.triggerTributeStream(ev.owner, [ev.zone], ev.zone, colorHex);
           }
           sfx.tributeSoul();
         }, { coalesceKind: "tribute", coalesceStaggerMs: 0 });
@@ -3026,7 +3032,7 @@ export function startDuelScreen(root, ctx, config) {
         const rName = ev.row === "field" ? "field" : ev.row === "monsters" ? "monsters" : "backrow";
         scheduleVisualBeat(Math.round(920 * mul), () => {
           hiddenVisualSlots.add(`${ev.owner}-${rName}-${ev.zone}`);
-          arena?.triggerCardDestruction3D(ev.owner, rName, ev.zone, visualCard, true, 0, ev.pos === "DEF");
+          arena?.triggerCardDestruction3D(ev.owner, rName, ev.zone, visualCard, true, 0, ev.pos === "DEF", mul);
           sfx.banish();
           pushActionCallout({
             tag: "BANISHED",
@@ -5353,10 +5359,8 @@ export function startDuelScreen(root, ctx, config) {
     updateHudCounts(1, 0);
     updateHudCounts(0, 0, engine.players[0].deck.length + engine.players[0].hand.length);
 
-    const spd = getSpeedMode();
-    const perCardMs = spd === "fast" ? 150 : spd === "slow" ? 260 : 195;
     const nOpen = Math.max(engine.players[0].hand.length, engine.players[1].hand.length, 1);
-    const openingMs = Math.max(260, (nOpen - 1) * perCardMs + 250);
+    const openingMs = drawTiming(nOpen).totalMs;
     scheduleVisualBeat(openingMs, () => {
       animateDrawToHand(0, engine.players[0].hand, engine.players[0].hand.length, () => syncHandAndCountsAfterDraw(0));
       animateDrawToHand(1, [], engine.players[1].hand.length, () => syncHandAndCountsAfterDraw(1));

@@ -1,3 +1,4 @@
+import { cardMotion } from "./ui/card_motion.js";
 import { activationShaders, strand, scatter } from "./ui/activation_shaders.js";
 import * as T from './vendor/three.module.min.js';
 
@@ -7,7 +8,12 @@ export const previews = [
   ['Monster','Monster effect',71413901,'#ffcc51',1.75],
   ['Target','Target lock',14087893,'#4edbff',2.1],
   ['Negate','Negate',55144522,'#ff485e',1.85],
-  ['Equip','Equip',40619825,'#62ffda',2.45]
+  ['Equip','Equip',40619825,'#62ffda',2.45],
+  ['Draw','Draw',89631139,'#5ceaff',1.18],
+  ['Set','Set',89631139,'#648aff',1.22],
+  ['Flip','Flip',89631139,'#ffef98',1.42],
+  ['Tribute','Tribute',89631139,'#ffb442',1.38],
+  ['Banish','Banish',89631139,'#b25bff',1.6]
 ];
 const ease = x => {x=Math.min(1,Math.max(0,x));return x*x*(3-2*x)};
 const pi=Math.PI;
@@ -37,7 +43,17 @@ export function createPreviews({scene,plane,card,loader,hero,seal,wave,flare,pil
   stop.material.depthTest=false;
   const fragment=new T.Object3D();
   const path=links[0].geometry.parameters.path;
+  const moving=cards.get(89631139);
+  moving.add(reverse.clone());
+  moving.scale.set(.87,1,.83);
+  const motions=previews.slice(6).map(([kind])=>{
+    const start=kind==="Draw" ? new T.Vector3(2.4,.24,-1.5) : new T.Vector3(0,.1,0);
+    moving.position.copy(start);
+    const end=kind==="Draw" ? new T.Vector3(-1.6,.8,2.25) : start;
+    return cardMotion(scene,kind,moving,end,kind==="Set"?pi/2:0,0);
+  });
   function reset(){
+    for(const fx of motions) for(const obj of fx.objects) obj.visible=false;
     for(const obj of cards.values())obj.visible=false;
     for(const obj of [mark,stop,edge,bead,...links])obj.visible=false;
     sparks.position.set(0,0,0);sparks.quaternion.identity();
@@ -45,6 +61,18 @@ export function createPreviews({scene,plane,card,loader,hero,seal,wave,flare,pil
   function draw(i,t){
     reset();
     const [,,id,,duration]=previews[i],src=cards.get(id);
+    if(i>=6){
+      const fx=motions[i-6];
+      for(const obj of [hero.obj,seal,wave,flare,pillar,trail]) obj.visible=false;
+      sparks.count=0;
+      const u=Math.max(0,Math.min(1,(t-.12)/(duration-.36)));
+      clock.value=t;center.value=0;pulse.value=.1*Math.sin(pi*u);
+      camera.position.set(0,5.1,5.5);
+      camera.lookAt(0,previews[i][0]==="Tribute" ? .96 : .36,0);
+      for(const obj of fx.objects) obj.visible=true;
+      fx.update(u);
+      return;
+    }
     const trap=i===1, monster=i===2, target=i===3, negate=i===4, equip=i===5;
     const linked=target||equip;
     const hit=[.48,.35,.53,.86,.94,.98][i];
@@ -121,5 +149,5 @@ export function createPreviews({scene,plane,card,loader,hero,seal,wave,flare,pil
       stop.scale.setScalar((1.45-.45*ease((t-.32)/.17))*(1-ease(age/.07)));
     }
   }
-  return {draw,reset};
+  return {draw,reset,particleCount:i=>motions[i-6]?.count ?? sparks.count};
 }

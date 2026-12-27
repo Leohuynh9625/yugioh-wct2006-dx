@@ -1,3 +1,4 @@
+import { cardMotion } from "./card_motion.js";
 import * as T from "../vendor/three.module.min.js";
 import { activationShaders, strand, scatter } from "./activation_shaders.js";
 import { fragments } from "./dx_shaders.js";
@@ -146,6 +147,25 @@ export class DuelEffects {
       });
       sparks.instanceMatrix.needsUpdate = true;
     },[wave,flare,sparks]);
+  }
+
+  moveCard(kind, mesh, pos, yaw, side, duration, {entry, key, delay=0, material=false}={}) {
+    const motion = cardMotion(this.arena.scene, kind, mesh, pos, yaw, side, material);
+    // Set and Flip borrow the slot. Departing cards and deck copies belong to the job.
+    if (entry) entry.spawnDelay = 0;
+    else motion.objects.push(mesh);
+    this.play(duration, elapsed => {
+      if (entry && this.arena.cardMeshes.get(key) !== entry) return false;
+      motion.update(elapsed / duration);
+    }, motion.objects, delay);
+  }
+
+  placeCard(kind, side, row, zone, duration) {
+    const key = [side,row,zone].join("-");
+    const entry = this.arena.cardMeshes.get(key);
+    if (!entry) return;
+    if (kind === "Flip") this.arena.recentFlipUntil.set(key, performance.now()+duration);
+    this.moveCard(kind,entry.mesh,entry.targetPos,entry.targetRotY,side,duration,{entry,key});
   }
 
   point(ref) {

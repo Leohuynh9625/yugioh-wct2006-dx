@@ -95,14 +95,14 @@ function particles(age,z,strength){
   }
   sparks.count=n;sparks.instanceMatrix.needsUpdate=true;
 }
-const phase2=createPreviews({scene,plane,card,loader,hero,seal,wave,flare,pillar,trail,particles,sparks,camera,clock,center,pulse,uniforms});
+const sequences=createPreviews({scene,plane,card,loader,hero,seal,wave,flare,pillar,trail,particles,sparks,camera,clock,center,pulse,uniforms});
 function draw(){
   if(action>=3){
     enemy.obj.visible=false;
     for(const b of bits)b.obj.visible=false;
-    phase2.draw(action-3,t);
+    sequences.draw(action-3,t);
   }else{
-    phase2.reset();flare.material.depthTest=true;
+    sequences.reset();flare.material.depthTest=true;
     seal.visible=true;flare.visible=true;flare.scale.setScalar(1);
     drawCombat();
   }
@@ -215,7 +215,7 @@ choose('actions',3,(i,name)=>{
   document.body.style.setProperty('--accent',color);
   name=preview?.[1]??name;
   action=i;$('name').textContent=name;
-  document.querySelector('small').textContent='0'+(i+1)+'  /  FIELD TEST';
+  document.querySelector('small').textContent=String(i+1).padStart(2,"0")+'  /  FIELD TEST';
 });
 $('power').oninput=e=>{power=+e.target.value;$('atk').textContent=power};
 $('power').onchange=()=>$('actions').children[1].click();
@@ -227,7 +227,7 @@ renderer.setAnimationLoop(now=>{
   t=Math.min(duration[action],t+Math.min(.08,Math.max(0,now-last)/1000)*(slow ? .25:1));
   last=now;draw();frames++;
   if(now-start>500){
-    $('stats').textContent=Math.round(1000*frames/(now-start))+' FPS  /  '+sparks.count+' PARTICLES';
+    $('stats').textContent=Math.round(1000*frames/(now-start))+' FPS  /  '+sequences.particleCount(action-3)+' PARTICLES';
     frames=0;start=now;
   }
 });
