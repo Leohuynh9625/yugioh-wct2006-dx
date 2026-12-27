@@ -1,3 +1,4 @@
+import { attributeEffect } from "./ui/attribute_effects.js";
 import {previews,createPreviews} from "./dx_previews.js";
 import { fragments } from "./ui/dx_shaders.js";
 import * as T from "./vendor/three.module.min.js";
@@ -13,7 +14,7 @@ const smooth = x => {x=clamp(x);return x*x*(3-2*x)};
 const palette={Dark:"#b893ff",Light:"#fff2ad",Fire:"#ff7045",Water:"#45caff",Wind:"#55f5bb",Earth:"#f2ae68",Divine:"#ffd245"};
 const tint=new T.Color(), clock={value:0}, pulse={value:0}, center={value:0};
 let action=0, quality=1, slow=false, t=0, power=3000, last=performance.now();
-const duration=[2.35,1.85,2.1,...previews.map(p=>p[4])];
+const duration=[1.85,1.85,2.1,...previews.map(p=>p[4])];
 const uniforms={ink:{value:tint},time:clock,flash:pulse,focus:center};
 const vertex=`varying vec2 v;
 void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
@@ -80,23 +81,25 @@ const dummy=new T.Object3D();
 const samples=Array.from({length:420},()=>[rand()*tau,rand(),rand(),rand()]);
 function particles(age,z,strength){
   let n=0;
-  const summon=action===0;
   for(let i=0;i<[96,220,420][quality];i++){
-    const [a,b,c,d]=samples[i], u=(age-b*(summon?1.1:.16))/(.6+d*.64);
+    const [a,b,c,d]=samples[i], u=(age-b*.16)/(.6+d*.64);
     if(u<0||u>1)continue;
-    const r=summon?1.1+c*1.2:(.15+u*(5-2*u)*strength)*(.4+c);
-    const angle=a+(summon?u*1.3:0);
-    const y=.06+(summon?u*(1+c*4):Math.max(0,u*(6*d+2)-5*u*u));
+    const r=(.15+u*(5-2*u)*strength)*(.4+c);
+    const angle=a;
+    const y=.06+Math.max(0,u*(6*d+2)-5*u*u);
     dummy.position.set(Math.cos(angle)*r,y,z+Math.sin(angle)*r);
     const size=(.012+.024*d)*(1-u);
-    dummy.scale.set(size,size*(summon?5:2),size);
-    dummy.rotation.z=summon?0:a;
+    dummy.scale.set(size,size*2,size);
+    dummy.rotation.z=a;
     dummy.updateMatrix();sparks.setMatrixAt(n++,dummy.matrix);
   }
   sparks.count=n;sparks.instanceMatrix.needsUpdate=true;
 }
 const sequences=createPreviews({scene,plane,card,loader,hero,seal,wave,flare,pillar,trail,particles,sparks,camera,clock,center,pulse,uniforms});
+const auras=new Map();
+let selectedAura;
 function draw(){
+  for(const aura of auras.values()) for(const obj of aura.objects) obj.visible=false;
   if(action>=3){
     enemy.obj.visible=false;
     for(const b of bits)b.obj.visible=false;
@@ -111,7 +114,8 @@ function draw(){
 function drawCombat(){
   const summon=action===0, attack=action===1;
   const launch=.37, flight=.16;
-  const age=t-[.76,launch+flight,.58][action], strength=.7+power/6000;
+  const summonTime=clamp(t/1.6);
+  const age=t-[.768,launch+flight,.58][action], strength=.7+power/6000;
   const z=attack?-1.33:0;
   const impact=age<0?0:Math.exp(-age*5)*(attack?strength:1);
   uniforms.focusTime.value=t-age;
@@ -122,8 +126,8 @@ function drawCombat(){
   camera.lookAt(0,.3,0);
   hero.obj.visible=action!==2||age<0;
   enemy.obj.visible=attack;
-  hero.obj.position.set(0,.13+(summon?4*(1-smooth(t/.76)):0),0);
-  hero.obj.rotation.set(0,summon?-.55*(1-smooth(t/.76)):0,0);
+  hero.obj.position.set(0,.13+(summon?3.3*(1-smooth(summonTime/.48)):0),0);
+  hero.obj.rotation.set(0,summon?-.55*(1-smooth(summonTime/.48)):0,0);
   enemy.obj.position.set(0,.13,-2.5);
   enemy.obj.rotation.set(0,Math.PI,0);
   trail.visible=false;
@@ -155,7 +159,7 @@ function drawCombat(){
   const ring=clamp(age/.27);
   wave.scale.setScalar(.39+1.11*(1-(1-ring)**2));
   wave.visible=age>=0&&age<.27;
-  pillar.position.set(0,3,z-1.2);pillar.visible=summon&&t<1.56;
+  pillar.visible=false;
   flare.position.set(0,.62,z-(summon?1.05:0));flare.quaternion.copy(camera.quaternion);
   for(const {obj,x,z:dz,s,h} of bits){
     obj.visible=action===2&&age>=0&&age<1.35;
@@ -165,7 +169,13 @@ function drawCombat(){
     obj.rotation.set(age*s,age*h,age*x*7);
   }
   pieceMat.opacity=1-smooth((age-.58)/.77);
-  particles(summon?t:age,z,attack?strength:1);
+  if(summon){
+    wave.visible=false;
+    seal.scale.setScalar((.15+.85*smooth(summonTime/.34))*(1-smooth((summonTime-.76)/.24)));
+    sparks.count=0;
+    for(const obj of selectedAura.objects) obj.visible=true;
+    selectedAura.update(summonTime);
+  }else particles(age,z,attack?strength:1);
 }
 function renderStage(){
   renderer.render(scene,camera);
@@ -195,6 +205,8 @@ for(const [name,color] of Object.entries(palette)){
 }
 let combatColor=palette.Dark;
 choose('attrs',0,(_,name)=>{
+  if(!auras.has(name))auras.set(name,attributeEffect(scene,name,new T.Vector3(0,.07,0)));
+  selectedAura=auras.get(name);
   combatColor=palette[name];
   tint.set(palette[name]).convertLinearToSRGB();
   sparks.material.color.set(palette[name]).multiplyScalar(2);
@@ -227,7 +239,7 @@ renderer.setAnimationLoop(now=>{
   t=Math.min(duration[action],t+Math.min(.08,Math.max(0,now-last)/1000)*(slow ? .25:1));
   last=now;draw();frames++;
   if(now-start>500){
-    $('stats').textContent=Math.round(1000*frames/(now-start))+' FPS  /  '+sequences.particleCount(action-3)+' PARTICLES';
+    $('stats').textContent=Math.round(1000*frames/(now-start))+' FPS  /  '+(action===0?selectedAura.count:sequences.particleCount(action-3))+' PARTICLES';
     frames=0;start=now;
   }
 });

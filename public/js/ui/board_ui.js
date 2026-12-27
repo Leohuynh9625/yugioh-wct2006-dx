@@ -2537,6 +2537,7 @@ export function startDuelScreen(root, ctx, config) {
               } else if (cutInOffsetSec) {
                 arena.scheduleSummonDrop(ev.owner, ev.zone, summonStartedAt + cutInOffsetSec * 1000,
                   timing ? (timing.impact - timing.drop) * 1000 : 280);
+                if (!isSpecial) arena.duelEffects.summonAttribute(ev.owner + "-monsters-" + ev.zone, card);
               }
               if (displayedBoard?.players?.[ev.owner]?.monsters && engine.players[ev.owner]?.monsters[ev.zone]) {
                 displayedBoard.players[ev.owner].monsters[ev.zone] = buildMonsterSnapEntry(ev.owner, ev.zone, liveSlot);

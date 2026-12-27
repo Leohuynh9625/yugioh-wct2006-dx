@@ -1,3 +1,4 @@
+import { attributeEffect } from "./attribute_effects.js";
 import { cardMotion } from "./card_motion.js";
 import * as T from "../vendor/three.module.min.js";
 import { activationShaders, strand, scatter } from "./activation_shaders.js";
@@ -361,6 +362,23 @@ export class DuelEffects {
     },objects);
   }
 
+  // High-level normal summons already have their own entrance and drop.
+  // Borrow only the elemental layer and align it to the existing landing.
+  summonAttribute(key, card) {
+    const {scene,cardMeshes} = this.arena;
+    const entry = cardMeshes.get(key);
+    if (!entry?.drop) return;
+    const aura = attributeEffect(scene,card?.attribute,entry.targetPos);
+    if (!aura) return;
+    const {start,duration} = entry.drop;
+    const length = Math.min(620,duration/.48);
+    const delay = start+duration-.48*length-performance.now();
+    this.play(length, ms => {
+      if (cardMeshes.get(key)!==entry) return false;
+      aura.update(ms/length);
+    },aura.objects,delay);
+  }
+
   summon(key, card, beatMs) {
     const {cardMeshes,scene} = this.arena;
     const entry = cardMeshes.get(key);
@@ -368,10 +386,15 @@ export class DuelEffects {
     const {mesh,targetPos:pos,targetRotY:yaw} = entry;
     const color = tint(card,0x72dfff);
     const seal = sprite(scene,"seal",color,4.65);
-    const pillar = sprite(scene,"pillar",color,4);
+    const aura = attributeEffect(scene,card?.attribute,pos);
+    const pillar = aura ? null : sprite(scene,"pillar",color,4);
+    const flash = aura ? sprite(scene,"flare",color,4) : null;
+    if (flash) flash.position.set(pos.x,.62,pos.z-1.05);
     seal.position.set(pos.x,.055,pos.z);
-    pillar.position.set(pos.x,2,pos.z-.86);
-    pillar.rotation.x = 0;
+    if (pillar) {
+      pillar.position.set(pos.x,2,pos.z-.86);
+      pillar.rotation.x = 0;
+    }
     const delay = Math.min(beatMs*.22,(entry.spawnDelay ?? 0)*1000);
     entry.spawnDelay = 0;
     let landed = false;
@@ -386,13 +409,18 @@ export class DuelEffects {
       mesh.visible = ms>=delay;
       seal.scale.setScalar((.15+.85*smooth(u/.34))*(1-smooth((u-.76)/.24)));
       seal.material.uniforms.time.value = u*1.6;
+      if (aura) {
+        flash.quaternion.copy(this.arena.camera.quaternion);
+        flash.material.uniforms.flash.value = u<.48 ? 0 : Math.exp(-12*(u-.48))*(1-u)*1.9;
+        return aura.update(u);
+      }
       pillar.material.uniforms.flash.value = Math.sin(Math.PI*u)*.85;
       pillar.material.uniforms.time.value = u*1.6;
       if(drop===1 && !landed) {
         landed = true;
         this.burst(pos,color,beatMs/520,true);
       }
-    },[seal,pillar]);
+    },aura ? [seal,flash,...aura.objects] : [seal,pillar]);
   }
 
   shatter(mesh, pos, yaw, colorCard, delay, speed, sound) {
