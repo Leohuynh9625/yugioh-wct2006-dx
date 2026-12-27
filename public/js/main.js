@@ -273,7 +273,7 @@ async function navigate(screenName, extra = null) {
   };
 
   if (screenName === "hub") renderTitleMenu(root, ctx);
-  else if (screenName === "campaign") renderCampaign(root, ctx);
+  else if (screenName === "campaign") renderCampaign(root, ctx, extra?.bossId);
   else if (screenName === "arena") renderAiArena(root, ctx);
   else if (screenName === "shop") renderPackShop(root, ctx);
   else if (screenName === "deck") state.cleanupScreen = renderDeckBuilder(root, ctx);
@@ -281,18 +281,19 @@ async function navigate(screenName, extra = null) {
   else if (screenName === "settings") state.cleanupScreen = renderSettings(root, ctx);
   else if (screenName === "duel") {
     root.innerHTML = `<div class="loading-screen"><p>Preparing OCGCore duel engine &amp; card scripts...</p></div>`;
+    const returnFromDuel = () => navigate(extra?.returnTo || "campaign", { bossId: extra?.cpuOpponent?.id });
     try {
       await prepareDuelBundle(extra);
     } catch (err) {
       console.error(err);
       notify(err.message, "error");
-      navigate(extra?.returnTo || "campaign");
+      returnFromDuel();
       return;
     }
     if (state.screen !== "duel") return;
     state.cleanupDuel = startDuelScreen(
       root,
-      { ...ctx, onExit: () => navigate(extra?.returnTo || "campaign") },
+      { ...ctx, onExit: returnFromDuel },
       extra
     );
   }
@@ -437,9 +438,10 @@ function renderTitleMenu(root, ctx) {
   });
 }
 
-function renderCampaign(root, ctx) {
-  let selectedTier = 1;
-  let selectedId;
+function renderCampaign(root, ctx, bossId) {
+  const boss = CPU_OPPONENTS.find(cpu => cpu.id === bossId);
+  let selectedTier = boss?.tier ?? 1;
+  let selectedId = boss?.id;
   const tiers = ["Novice", "Challenger", "Championship", "WCT Legends", "Modern Era", "Apex Legends"];
   const numbers = ["I", "II", "III", "IV", "V", "VI"];
   const isOpen = t => t >= 5 || ctx.profile.sandboxUnlockAll || (ctx.profile.unlockedTier || 2) >= t;
@@ -643,7 +645,8 @@ function renderCampaign(root, ctx) {
   });
 
   const pageSize = 8;
-  let page = 0;
+  const bossIndex = CPU_OPPONENTS.filter(cpu => cpu.tier === selectedTier).indexOf(boss);
+  let page = Math.floor(Math.max(0, bossIndex) / pageSize);
   let pageCount = 1;
   const grid = root.querySelector("#cpu-grid");
   const pager = root.querySelector(".camp-pages");
