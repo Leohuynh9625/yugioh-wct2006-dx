@@ -320,6 +320,7 @@ function renderTitleMenu(root, ctx) {
       <img class="title-duelist" src="/assets/title_duelist.png" alt="" draggable="false" />
       <!-- Top-Right Duelist License & System Buttons -->
       <div class="title-top-hud">
+        <a href="/vfx.html" class="dx-entry" style="display:flex;align-items:center;padding:0 20px;color:#ffda87;font:bold 13px Segoe UI;text-decoration:none;pointer-events:auto">DX · VFX TEST ROOM</a>
         <div class="license-plate">
           <span>${escapeHtml(ctx.profile.duelistName || "WCT Challenger")}</span>
           <strong>${ctx.profile.wins}W - ${ctx.profile.losses}L</strong>

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DX • VFX Test Room</title>
+<link rel="stylesheet" href="/css/dx.css">
+</head>
+<body>
+<header><a href="/">‹ &nbsp; MAIN MENU</a><strong><i>DX</i> &nbsp; VFX TEST ROOM</strong><output id="stats">INITIALIZING</output></header>
+<main>
+<section><canvas id="stage"></canvas>
+<div id="slate"><small>01 &nbsp; / &nbsp; FIELD TEST</small><h1 id="name">Summon</h1></div>
+<div id="foot"><span id="status">LOADING</span><progress max="1" value="0"></progress><span id="time"></span></div>
+</section>
+<aside>
+<h2>Sequence</h2>
+<div id="actions"><button>Summon</button><button>Attack</button><button>Destroy</button></div>
+<h2>Attribute</h2><div id="attrs"></div>
+<h2><label for="power">Attack power</label><output id="atk">3000</output></h2>
+<input id="power" type="range" min="500" max="5000" step="100" value="3000">
+<h2>Quality</h2><div id="quality"><button>Low</button><button>Medium</button><button>High</button></div>
+<div class="play"><button id="slow" aria-pressed="false">Slow motion ×¼</button><button id="replay">↻ &nbsp; Replay</button></div>
+</aside>
+</main>
+<script type="module" src="/js/dx.js"></script>
+</body></html>

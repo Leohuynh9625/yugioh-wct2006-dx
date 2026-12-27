@@ -7,12 +7,12 @@ if exist "%~dp0YuGiOh_WCT2006_HD.exe" (
     exit /b 0
 )
 
-set "PORT=8765"
+set "PORT=8766"
 set "URL=http://127.0.0.1:%PORT%/"
 
-powershell -NoProfile -Command "try { $r = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:8765/api/health' -TimeoutSec 1; exit 0 } catch { exit 1 }"
+powershell -NoProfile -Command "try { $r = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:8766/api/health' -TimeoutSec 1; exit 0 } catch { exit 1 }"
 if %errorlevel% neq 0 (
-    start "WCT 2006 HD Server" /min cmd /c "python server.py"
+    start "WCT 2006 DX Server" /min cmd /c "python server.py"
     timeout /t 2 /nobreak >nul
 )
 

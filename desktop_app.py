@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Standalone Native Windows Desktop Entrypoint for Yu-Gi-Oh! Ultimate Masters: WCT 2006 HD.
+Standalone Native Windows Desktop Entrypoint for Yu-Gi-Oh! Ultimate Masters: WCT 2006 DX.
 Embeds the local HTTP/art-cache server in-process and renders the game inside a native
 Windows Edge WebView2 application window (zero browser tabs or external terminal).
 
@@ -67,7 +67,7 @@ def main() -> None:
     http_server, port = start_bg_server("127.0.0.1", 0)
     api = DesktopApi()
     window = webview.create_window(
-        title="Yu-Gi-Oh! Ultimate Masters: WCT 2006 HD",
+        title="Yu-Gi-Oh! Ultimate Masters: WCT 2006 DX",
         url=f"http://127.0.0.1:{port}/",
         width=1600,
         height=940,

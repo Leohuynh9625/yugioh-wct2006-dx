@@ -24,7 +24,7 @@ from urllib.parse import urlparse
 from updater import UpdateManager, artwork_id
 
 HOST = "127.0.0.1"
-PORT = int(os.environ.get("WCT2006_PORT", "8765"))
+PORT = int(os.environ.get("WCT2006_PORT", "8766"))
 
 IS_FROZEN = getattr(sys, "frozen", False)
 BUNDLE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
