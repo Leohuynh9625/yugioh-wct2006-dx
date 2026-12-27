@@ -1,4 +1,5 @@
 import * as T from "../vendor/three.module.min.js";
+import { activationShaders, strand, scatter } from "./activation_shaders.js";
 import { fragments } from "./dx_shaders.js";
 
 const clamp = x => Math.max(0, Math.min(1, x));
@@ -20,12 +21,12 @@ function dispose(obj) {
 
 function sprite(scene, kind, color, size) {
   const material = new T.ShaderMaterial({
-    uniforms: { ink:{value:new T.Color(color).convertLinearToSRGB()}, time:{value:0}, flash:{value:1} },
+    uniforms: { ink:{value:new T.Color(color).convertLinearToSRGB()}, time:{value:0}, flash:{value:1}, intensity:{value:0}, shine:{value:0} },
     vertexShader: `varying vec2 v;
       void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader: `varying vec2 v; uniform vec3 ink; uniform float time,flash;
       const float focusTime=0.;
-      ${fragments[kind]}`,
+      ${fragments[kind] ?? activationShaders[kind]}`,
     transparent:true, depthWrite:false, side:T.DoubleSide, blending:T.AdditiveBlending
   });
   const sprite = new T.Mesh(new T.PlaneGeometry(size,size),material);
@@ -145,6 +146,199 @@ export class DuelEffects {
       });
       sparks.instanceMatrix.needsUpdate = true;
     },[wave,flare,sparks]);
+  }
+
+  point(ref) {
+    if (!ref) return null;
+    const key = `${ref.owner}-${ref.row}-${ref.zone}`;
+    const zone = this.arena.zoneMap.get(key);
+    if (!zone) return null;
+    const pos = zone.group.position.clone();
+    pos.y = .12;
+    return {key,pos,entry:this.arena.cardMeshes.get(key)};
+  }
+
+  activate(ev,kind,ms) {
+    const {scene,cardMeshes} = this.arena;
+    const trap = kind === "trap", monster = kind === "monster";
+    const color = trap ? 0xdf65ff : monster ? 0xffcc51 : 0x32f4ac;
+    const field = this.point(ev.source);
+    const art = ev.card?.artId ?? ev.card?.id;
+    let entry = field?.entry;
+    const flip = ev.fromSet || entry?.wasFaceDown;
+    if (field && art && ["backrow","field"].includes(ev.source.row) &&
+        (!entry || entry.wasFaceDown)) {
+      const {owner,row,zone} = ev.source;
+      this.arena.syncSingleSlot(owner,row,zone,{
+        uid:entry?.uid ?? "tmp_activate_"+field.key, card:ev.card, faceDown:false, pos:"ATK"
+      },false);
+      entry = cardMeshes.get(field.key);
+      if (entry) entry.spawnDelay = 0;
+    }
+    const onBoard = entry && !entry.wasFaceDown && (!art || art===entry.artId);
+    const pos = field?.pos ?? new T.Vector3(0,.22,ev.owner===1 ? -.9 : .9);
+    // A public effect can resolve from the hand or graveyard, or after paying a cost.
+    // Use a short-lived display instead of altering the card occupying that slot.
+    const objects = [];
+    let mesh;
+    if (onBoard) mesh = entry.mesh;
+    else if (art) {
+      mesh = this.arena._makeCardMesh(art);
+      scene.add(mesh);
+      objects.push(mesh);
+    } else return;
+    const edge = sprite(scene,"edge",color,1);
+    const seal = sprite(scene,"seal",color,4);
+    const pillar = sprite(scene,"pillar",color,3.4);
+    objects.push(edge,seal,pillar);
+    const yaw = onBoard ? entry.targetRotY : ev.owner===1 ? Math.PI : 0;
+    const base = onBoard ? entry.targetPos : pos;
+    const impact = trap ? .22 : monster ? .30 : .267;
+    const shader = edge.material.uniforms;
+    let fired = false;
+    this.play(ms, elapsed => {
+      const u = elapsed/ms, age = u-impact;
+      const fade = 1-smooth((u-.72)/.28);
+      const lift = smooth(u/impact)*fade;
+      const turn = flip ? smooth((u-.035)/(impact-.035)) : 1;
+      if (onBoard && cardMeshes.get(field.key)!==entry) return false;
+      mesh.position.copy(base);
+      mesh.position.y += (monster ? .3 : .81)*lift + .8*Math.sin(Math.PI*turn);
+      mesh.rotation.set((monster ? .18 : .39)*lift,yaw,Math.PI*(1-turn));
+      if (!onBoard) mesh.scale.setScalar(field ? 1 : Math.min(1,lift*2));
+      edge.position.copy(mesh.position);
+      edge.quaternion.copy(mesh.quaternion);
+      edge.translateY(.033);
+      edge.rotateX(-Math.PI/2);
+      edge.scale.set(2.16,2.64,1).multiplyScalar(mesh.scale.x);
+      shader.time.value = u*1.75;
+      shader.intensity.value = smooth(u/.16)*fade;
+      shader.shine.value = monster && age>=0 ? 1.4*Math.exp(-age*11) : 0;
+      seal.visible = !monster;
+      seal.position.set(pos.x,.055,pos.z);
+      seal.scale.setScalar(lift);
+      seal.material.uniforms.time.value = u*1.8;
+      pillar.visible = trap && age>=0 && age<.32;
+      pillar.rotation.x = 0;
+      pillar.position.set(pos.x,1.7,pos.z-.88);
+      pillar.material.uniforms.time.value = u*1.6;
+      pillar.material.uniforms.flash.value = Math.max(0,1-age/.32);
+      if (!fired && age>=0) {
+        fired = true;
+        this.burst(mesh.position,color,Math.min(1,ms/780),false,trap ? 1 : .7);
+      }
+    },objects);
+  }
+
+  connect(source,target,ms,equip=false) {
+    const from = this.point(source), to = this.point(target);
+    if (!to) return;
+    const {scene} = this.arena;
+    const color = equip ? 0x62ffda : 0x4edbff;
+    const mark = sprite(scene,equip ? "edge" : "mark",color,3.8);
+    mark.position.copy(to.pos);
+    const objects = [mark], lines = [];
+    let path, bead;
+    if (from && from.pos.distanceTo(to.pos)>.1) {
+      const mid = from.pos.clone().lerp(to.pos,.5);
+      mid.y = Math.min(2.2,.55+from.pos.distanceTo(to.pos)*.27);
+      path = new T.QuadraticBezierCurve3(from.pos,mid,to.pos);
+      for (let i=0; i<(equip ? 2 : 1); i++) {
+        const line = strand(path,i,mark.material.uniforms);
+        line.material.uniforms.equip.value = Number(equip);
+        lines.push(line);
+        objects.push(line);
+        scene.add(line);
+      }
+      bead = new T.Mesh(new T.OctahedronGeometry(.092),new T.MeshBasicMaterial({color:0xffffff}));
+      scene.add(bead);
+      objects.push(bead);
+    }
+    let locked = false;
+    this.play(ms,elapsed => {
+      const u = elapsed/ms, progress = smooth((u-.06)/.36);
+      const shader = mark.material.uniforms;
+      shader.time.value = u*2.1;
+      shader.intensity.value = smooth(u/.12)*(1-smooth((u-.76)/.24));
+      if (path) {
+        for (const line of lines) line.material.uniforms.limit.value = progress;
+        bead.visible = progress>0 && progress<1;
+        path.getPointAt(progress,bead.position);
+      }
+      mark.visible = equip ? u>=.42 : u>.14;
+      if (equip) {
+        mark.rotation.order = "YXZ";
+        mark.rotation.y = to.entry?.targetRotY || 0;
+        mark.scale.set(2.16/3.8,2.64/3.8,1);
+        if (u>=.42 && to.entry && this.arena.cardMeshes.get(to.key)===to.entry && !to.entry.lift) {
+          const y = .18*Math.sin(Math.PI*smooth((u-.42)/.28));
+          to.entry.mesh.position.y = to.entry.targetPos.y+y;
+          mark.position.y = to.entry.mesh.position.y+.035;
+        }
+      } else mark.scale.setScalar(1.45-.55*smooth((u-.14)/.28));
+      if (!locked && u>=.42) {
+        locked = true;
+        this.burst(to.pos,color,ms/1000,false,.53);
+      }
+    },objects);
+  }
+
+  negate(ev,ms) {
+    const {scene,camera} = this.arena;
+    const source = this.point(ev.source);
+    const art = ev.card?.artId ?? ev.card?.id;
+    // Never mark a replacement occupying the original slot.
+    const field = source?.entry && art && (source.entry.wasFaceDown || source.entry.artId!==art)
+      ? null : source;
+    if (!field && ev.owner==null) return;
+    const color = 0xff485e;
+    const pos = field?.pos ?? new T.Vector3(0,.2,ev.owner===1 ? -.9 : .9);
+    const stop = sprite(scene,"stop",color,2.65);
+    const sparks = new T.InstancedMesh(new T.OctahedronGeometry(1),
+      new T.MeshBasicMaterial({color,transparent:true,depthWrite:false,blending:T.AdditiveBlending}),96);
+    sparks.frustumCulled = false;
+    scene.add(sparks);
+    const fragment = new T.Object3D();
+    const objects = [stop,sparks];
+    let proxy;
+    if (!field?.entry && art) {
+      proxy = this.arena._makeCardMesh(art);
+      proxy.position.copy(pos);
+      proxy.rotation.y = ev.owner===1 ? Math.PI : 0;
+      scene.add(proxy);
+      objects.push(proxy);
+    }
+    const shade = new T.Mesh(new T.PlaneGeometry(1.4,1.92),
+      new T.MeshBasicMaterial({color:0x040814,transparent:true,depthWrite:false}));
+    shade.position.copy(pos);
+    shade.position.y+=.045;
+    shade.rotation.set(-Math.PI/2,field?.entry?.targetRotY || 0,0,"YXZ");
+    scene.add(shade);
+    objects.push(shade);
+    let fired=false;
+    this.play(ms,elapsed=>{
+      const u = elapsed/ms, age = u-.51;
+      if (proxy) proxy.scale.setScalar(1-smooth((u-.8)/.2));
+      shade.material.opacity = .63*smooth(u/.19)*(1-smooth((u-.68)/.32));
+      stop.position.copy(pos);
+      stop.position.y+=.32;
+      stop.quaternion.copy(camera.quaternion);
+      stop.material.depthTest = false;
+      stop.material.uniforms.intensity.value = smooth(u/.12);
+      stop.visible = age<.04;
+      stop.scale.setScalar((1.45-.45*smooth(u/.2))*(1-smooth(age/.04)));
+      sparks.visible = age>=0 && age<.4;
+      if (age>=0 && !fired) {
+        fired=true;
+        this.burst(pos,color,ms/1000,false,.55);
+      }
+      if (sparks.visible) {
+        sparks.position.copy(stop.position);
+        sparks.quaternion.copy(camera.quaternion);
+        sparks.scale.setScalar(.76);
+        scatter(sparks,fragment,age/.4);
+      }
+    },objects);
   }
 
   summon(key, card, beatMs) {

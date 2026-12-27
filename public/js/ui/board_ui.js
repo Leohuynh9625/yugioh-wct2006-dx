@@ -2589,9 +2589,7 @@ export function startDuelScreen(root, ctx, config) {
           if (ev.owner === 0 || ev.owner === 1) syncHandAfterPlay(ev.owner);
           if (isTrap) sfx.activateTrap();
           else sfx.activateSpell();
-          if (ev.zone !== undefined && arena) {
-            arena.triggerSpellTrapStandup(ev.owner, ev.zone, ev.card, Boolean(ev.fromSet), beatMs);
-          }
+          arena?.duelEffects.activate(ev, isTrap ? "trap" : isSpell ? "spell" : "monster", beatMs);
           if (hasCutIn) {
             triggerCardCutIn(ev.card, actTag, themeCls, ev.owner);
           }
@@ -2764,7 +2762,7 @@ export function startDuelScreen(root, ctx, config) {
       case "becomeTarget": {
         scheduleVisualBeat(Math.round(620 * mul), () => {
           sfx.click();
-          for (const t of ev.targets || []) arena?.triggerTargetLock3D(t.owner, t.row, t.zone);
+          for (const t of ev.targets || []) arena?.duelEffects.connect(ev.source, t, Math.round(620 * mul));
           const first = ev.targets?.[0];
           const tSlot = first
             ? (first.row === "monsters"
@@ -2891,9 +2889,12 @@ export function startDuelScreen(root, ctx, config) {
       }
       case "battleGuard": {
         const impact = lastBeatKind === "attackImpact" && ev.kind !== "negated";
-        scheduleVisualBeat(impact ? 0 : Math.round(260 * mul), () => {
+        scheduleVisualBeat(impact ? 0 : Math.round((ev.kind === "negated" ? 580 : 260) * mul), () => {
           if (displayedBoard) displayedBoard.activeAttack = null;
-          if (ev.kind === "negated") lastAttackTargetScr = null;
+          if (ev.kind === "negated") {
+            lastAttackTargetScr = null;
+            arena?.duelEffects.negate(ev, Math.round(580 * mul));
+          }
           showBattleGuard(ev);
         }, impact ? { coalesceKind: "attackImpact", coalesceStaggerMs: Math.round(260 * mul) } : {});
         break;
@@ -2923,12 +2924,16 @@ export function startDuelScreen(root, ctx, config) {
       case "chainNegated": {
         const negEl = root.querySelector(`#md-chain-stage [data-chain-size="${ev.chainSize}"]`);
         if (negEl) negEl.dataset.negated = "1";
+        const ms = Math.round(740 * mul);
+        scheduleVisualBeat(ms, () => arena?.duelEffects.negate(ev, ms));
         break;
       }
       case "equip": {
         scheduleVisualBeat(Math.round(680 * mul), () => {
           sfx.equipAttach();
-          if (arena) arena.triggerEquipAttach3D(ev.equipOwner, ev.equipZone, ev.targetOwner, ev.targetZone);
+          arena?.duelEffects.connect(
+            {owner:ev.equipOwner,row:"backrow",zone:ev.equipZone},
+            {owner:ev.targetOwner,row:"monsters",zone:ev.targetZone}, Math.round(680 * mul), true);
           pushActionCallout({
             tag: "EQUIPPED",
             tagClass: "ac-spell",

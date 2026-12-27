@@ -636,6 +636,15 @@ function shuffleDeck(cards, seed = null) {
   return arr;
 }
 
+// Keep only public field coordinates. A hand or graveyard effect has no field slot.
+function fieldSource({controller:owner, location, sequence:zone}) {
+  if (location === OcgLocation.MZONE) return {owner,row:"monsters",zone};
+  if (location === OcgLocation.FZONE || (location === OcgLocation.SZONE && zone === 5))
+    return {owner,row:"field",zone:"FIELD"};
+  if (location === OcgLocation.SZONE) return {owner,row:"backrow",zone};
+  return null;
+}
+
 export class OcgDuelEngine {
   constructor(runtime, options = {}) {
     if (!runtime?.lib) {
@@ -684,6 +693,7 @@ export class OcgDuelEngine {
     this.lastActivatedCard = null;
     this.activeAttack = null;
     this._activeChains = [];
+    this._resolvingSize = null;
     this._chainResolveStarted = false;
     this._emittedChainLinks = null;
     this._pendingAttackState = null;
@@ -827,6 +837,7 @@ export class OcgDuelEngine {
     this.lastActivatedCard = null;
     this.activeAttack = null;
     this._activeChains = [];
+    this._resolvingSize = null;
     this._chainResolveStarted = false;
     this._emittedChainLinks = null;
     this._pendingAttackState = null;
@@ -1606,7 +1617,9 @@ export class OcgDuelEngine {
     const label = { protected: "Protected", damageBlocked: "Battle damage prevented", negated: "Attack negated" }[kind];
     const subject = kind === "protected" ? `${this.playerName(side)} Z${zone + 1}` : this.playerName(side);
     this.log(`${subject} — ${label}${sourceName ? " by " + sourceName : ""}${noDamage ? " (no battle damage)" : ""}.`);
-    this.emit("battleGuard", { kind, side, zone, sourceName, noDamage });
+    const attack = kind === "negated" && this._pendingAttackState;
+    this.emit("battleGuard", { kind, side, zone, sourceName, noDamage,
+      source:attack ? {owner:attack.attackerOwner,row:"monsters",zone:attack.attackerZone} : null });
   }
 
   _recordBattleResult(m) {
@@ -1792,11 +1805,13 @@ export class OcgDuelEngine {
           phase: this.phase,
         });
         this.log(`CL${m.chain_size}: ${this.playerName(m.controller)} activated ${card.name}!`);
-        this.emit("activate", { owner: m.controller, card, zone: m.location === OcgLocation.SZONE || m.location === OcgLocation.FZONE ? zone : undefined, fromSet });
-        this._activeChains.push({ chainSize: m.chain_size, card, owner: m.controller, negated: false });
+        const source = fieldSource(m);
+        this.emit("activate", { owner: m.controller, card, source, zone: m.location === OcgLocation.SZONE || m.location === OcgLocation.FZONE ? zone : undefined, fromSet });
+        this._activeChains.push({ chainSize: m.chain_size, source, card, owner: m.controller, negated: false });
         return null;
       }
       case OcgMessageType.CHAIN_SOLVING: {
+        this._resolvingSize = m.chain_size;
         if (!this._chainResolveStarted && this._activeChains.length >= 2) {
           this._chainResolveStarted = true;
           const links = this._activeChains.map((entry) => ({ ...entry }));
@@ -1826,7 +1841,12 @@ export class OcgDuelEngine {
           }
         }
         this.log(`Chain Link ${m.chain_size} ${m.type === OcgMessageType.CHAIN_DISABLED ? "effect" : "activation"} was negated!`);
-        this.emit("chainNegated", { chainSize: m.chain_size });
+        const link = this._activeChains.find(l => l.chainSize === m.chain_size);
+        if (!link?.negateShown) {
+          if (link) link.negateShown = true;
+          this.emit("chainNegated", { chainSize:m.chain_size, source:link?.source,
+            card:link?.card, owner:link?.owner });
+        }
         return null;
       }
       case OcgMessageType.CHAIN_SOLVED: {
@@ -1849,6 +1869,7 @@ export class OcgDuelEngine {
         return null;
       }
       case OcgMessageType.CHAIN_END: {
+        this._resolvingSize = null;
         this._activeChains = [];
         this._chainResolveStarted = false;
         this._emittedChainLinks = null;
@@ -2173,15 +2194,11 @@ export class OcgDuelEngine {
         return null;
       }
       case OcgMessageType.BECOME_TARGET: {
-        const targets = (m.cards || [])
-          .map((c) => {
-            if (c.location === OcgLocation.MZONE) return { owner: c.controller, row: "monsters", zone: c.sequence };
-            if (c.location === OcgLocation.FZONE || (c.location === OcgLocation.SZONE && c.sequence === 5)) return { owner: c.controller, row: "field", zone: "FIELD" };
-            if (c.location === OcgLocation.SZONE) return { owner: c.controller, row: "backrow", zone: c.sequence };
-            return null;
-          })
-          .filter(Boolean);
-        if (targets.length) this.emit("becomeTarget", { targets, sourceName: this.lastActivatedCard?.name || "" });
+        const targets = (m.cards || []).map(fieldSource).filter(Boolean);
+        const link = this._activeChains.find(l => l.chainSize === this._resolvingSize)
+          ?? this._activeChains.at(-1);
+        if (targets.length) this.emit("becomeTarget", { targets, source:link?.source,
+          sourceName:link?.card?.name || "" });
         return null;
       }
       case OcgMessageType.RANDOM_SELECTED: {

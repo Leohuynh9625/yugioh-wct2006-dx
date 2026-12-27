@@ -584,25 +584,6 @@ export class ThreeArena {
     }
   }
 
-  triggerSpellTrapStandup(side, zone, card, fromSet = false, durationMs = 820) {
-    const row = zone === "FIELD" ? "field" : "backrow";
-    const zObj = this.zoneMap.get(`${side}-${row}-${zone}`);
-    if (!zObj || !card) return;
-    const pos = zObj.group.position;
-    const isTrap = (card.frameType || "").toLowerCase() === "trap";
-    const accent = isTrap ? 0xdb2777 : 0x10b981;
-
-    const ringGeo = new THREE.RingGeometry(0.32, 0.54, 32);
-    const ringMat = new THREE.MeshBasicMaterial({ color: accent, side: THREE.DoubleSide, transparent: true, opacity: 0.95 });
-    const ring = new THREE.Mesh(ringGeo, ringMat);
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.set(pos.x, 0.05, pos.z);
-    this.scene.add(ring);
-    this.fxObjects.push({ mesh: ring, type: "ring", life: 0.65, maxLife: 0.65, maxScale: 3.2 });
-
-    this._startCardLift(side, row, zone, card, { reveal: false, fromSet, durationMs });
-  }
-
   triggerCardDestruction3D(side, row, zone, cardOrBanish = null, toBanished = false, extraDelay = 0, isDef = false, speed = 1, onBreak = null) {
     let card = cardOrBanish;
     let banished = toBanished;
@@ -950,56 +931,6 @@ export class ThreeArena {
     animation.stack.visible = true;
     this.scene.remove(animation.group);
     this.deckShuffles.delete(key);
-  }
-
-  triggerEquipAttach3D(eqSide, eqZone, monSide, monZone) {
-    const eqObj = this.zoneMap.get(`${eqSide}-backrow-${eqZone}`);
-    const monObj = this.zoneMap.get(`${monSide}-monsters-${monZone}`);
-    if (!eqObj || !monObj) return;
-    const src = eqObj.group.position;
-    const dst = monObj.group.position;
-
-    const eqRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.28, 0.52, 32),
-      new THREE.MeshBasicMaterial({ color: 0x10b981, side: THREE.DoubleSide, transparent: true, opacity: 0.95 })
-    );
-    eqRing.rotation.x = -Math.PI / 2;
-    eqRing.position.set(src.x, 0.055, src.z);
-    this.scene.add(eqRing);
-    this.fxObjects.push({ mesh: eqRing, type: "ring", life: 0.55, maxLife: 0.55, maxScale: 2.8 });
-
-    const orb = new THREE.Mesh(
-      new THREE.SphereGeometry(0.22, 16, 16),
-      new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.95 })
-    );
-    orb.position.set(src.x, 0.32, src.z);
-    this.scene.add(orb);
-    this.fxObjects.push({
-      mesh: orb,
-      type: "soulArc",
-      life: 0.48,
-      maxLife: 0.48,
-      startPos: new THREE.Vector3(src.x, 0.32, src.z),
-      endPos: new THREE.Vector3(dst.x, 0.42, dst.z),
-      arcHeight: 1.9,
-    });
-
-    const monRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.32, 0.62, 36),
-      new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide, transparent: true, opacity: 0.95 })
-    );
-    monRing.rotation.x = -Math.PI / 2;
-    monRing.position.set(dst.x, 0.06, dst.z);
-    this.scene.add(monRing);
-    this.fxObjects.push({ mesh: monRing, type: "ring", life: 0.72, maxLife: 0.72, delay: 0.32, maxScale: 3.3 });
-
-    const halo = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.66, 0.84, 3.6, 24, 1, true),
-      new THREE.MeshBasicMaterial({ color: 0x10b981, transparent: true, opacity: 0.38, side: THREE.DoubleSide })
-    );
-    halo.position.set(dst.x, 1.8, dst.z);
-    this.scene.add(halo);
-    this.fxObjects.push({ mesh: halo, type: "pillar", life: 0.65, maxLife: 0.65, delay: 0.32 });
   }
 
   _collectEquipLinks(engine) {
