@@ -1,3 +1,4 @@
+import { gates, summonGate } from "./ui/summon_gates.js";
 import { cardMotion } from "./ui/card_motion.js";
 import { activationShaders, strand, scatter } from "./ui/activation_shaders.js";
 import * as T from './vendor/three.module.min.js';
@@ -13,13 +14,14 @@ export const previews = [
   ['Set','Set',89631139,'#648aff',1.22],
   ['Flip','Flip',89631139,'#ffef98',1.42],
   ['Tribute','Tribute',89631139,'#ffb442',1.38],
-  ['Banish','Banish',89631139,'#b25bff',1.6]
+  ['Banish','Banish',89631139,'#b25bff',1.6],
+  ...Object.entries(gates).map(([kind,[name,id,color]])=>[name,name+" Summon",id,"#"+color.toString(16).padStart(6,"0"),1.85,kind])
 ];
 const ease = x => {x=Math.min(1,Math.max(0,x));return x*x*(3-2*x)};
 const pi=Math.PI;
 export function createPreviews({scene,plane,card,loader,hero,seal,wave,flare,pillar,trail,particles,sparks,camera,clock,center,pulse,uniforms}){
   const cards=new Map();
-  for(const [,,id] of previews)if(!cards.has(id))cards.set(id,card(id).obj);
+  for(const [,,id] of previews.filter(p=>!p[5]))if(!cards.has(id))cards.set(id,card(id).obj);
   const back=loader.load('/assets/card_back.png');
   back.colorSpace=T.SRGBColorSpace;
   const reverse=new T.Mesh(new T.PlaneGeometry(1.6,2.33),new T.MeshBasicMaterial({map:back}));
@@ -46,13 +48,15 @@ export function createPreviews({scene,plane,card,loader,hero,seal,wave,flare,pil
   const moving=cards.get(89631139);
   moving.add(reverse.clone());
   moving.scale.set(.87,1,.83);
-  const motions=previews.slice(6).map(([kind])=>{
+  const portals=new Map();
+  const motions=previews.slice(6).filter(p=>!p[5]).map(([kind])=>{
     const start=kind==="Draw" ? new T.Vector3(2.4,.24,-1.5) : new T.Vector3(0,.1,0);
     moving.position.copy(start);
     const end=kind==="Draw" ? new T.Vector3(-1.6,.8,2.25) : start;
     return cardMotion(scene,kind,moving,end,kind==="Set"?pi/2:0,0);
   });
   function reset(){
+    for(const fx of portals.values()) for(const obj of fx.objects) obj.visible=false;
     for(const fx of motions) for(const obj of fx.objects) obj.visible=false;
     for(const obj of cards.values())obj.visible=false;
     for(const obj of [mark,stop,edge,bead,...links])obj.visible=false;
@@ -60,7 +64,26 @@ export function createPreviews({scene,plane,card,loader,hero,seal,wave,flare,pil
   }
   function draw(i,t){
     reset();
-    const [,,id,,duration]=previews[i],src=cards.get(id);
+    const [,,id,,duration,kind]=previews[i];
+    if(kind){
+      if(!cards.has(id))cards.set(id,card(id).obj);
+      if(!portals.has(kind))portals.set(kind,summonGate(scene,kind,new T.Vector3(0,.06,0)));
+      for(const obj of [hero.obj,seal,wave,flare,pillar,trail]) obj.visible=false;
+      sparks.count=0;
+      const u=Math.min(1,t/1.66), f=ease((u-.16)/.46);
+      clock.value=t;center.value=0;pulse.value=.45*Math.exp(-Math.abs(u-.62)*15);
+      camera.position.set(0,5.6,6.4);
+      camera.lookAt(0,kind==="PENDULUM" ? .86 : .48,0);
+      const src=cards.get(id);
+      src.visible=u>=.16;
+      src.position.set(0,.09+2.45*(1-f),0);
+      src.rotation.set(0,.52*(1-f),0);
+      src.scale.set(.87,1,.83).multiplyScalar(.46+.54*f);
+      portals.get(kind).update(u);
+      return;
+    }
+    const src=cards.get(id);
+    moving.scale.set(.87,1,.83);
     if(i>=6){
       const fx=motions[i-6];
       for(const obj of [hero.obj,seal,wave,flare,pillar,trail]) obj.visible=false;
@@ -149,5 +172,5 @@ export function createPreviews({scene,plane,card,loader,hero,seal,wave,flare,pil
       stop.scale.setScalar((1.45-.45*ease((t-.32)/.17))*(1-ease(age/.07)));
     }
   }
-  return {draw,reset,particleCount:i=>motions[i-6]?.count ?? sparks.count};
+  return {draw,reset,particleCount:i=>portals.get(previews[i]?.[5])?.objects[2].count ?? motions[i-6]?.count ?? sparks.count};
 }

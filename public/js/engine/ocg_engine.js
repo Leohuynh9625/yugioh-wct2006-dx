@@ -1726,6 +1726,7 @@ export class OcgDuelEngine {
           else if (isXyz) summonType = "XYZ";
           else if (isSynchro) summonType = "SYNCHRO";
           else if (isFusion) summonType = "FUSION";
+          else if (ft === "ritual") summonType = "RITUAL";
           else if (isPendulum) summonType = "PENDULUM";
         }
         const isSetSummon = posIsFaceDown(m.position);

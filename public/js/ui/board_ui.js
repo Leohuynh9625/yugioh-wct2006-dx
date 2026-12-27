@@ -2435,7 +2435,7 @@ export function startDuelScreen(root, ctx, config) {
       case "summon": {
         const sType = ev.summonType || (ev.isSet ? "SET" : ev.isSpecial ? "SPECIAL" : "NORMAL");
         const isExtraType = ["FUSION", "SYNCHRO", "XYZ", "LINK"].includes(sType) || ev.slot?.card?.isExtra;
-        const isSpecial = ["SPECIAL", "FUSION", "SYNCHRO", "XYZ", "LINK", "PENDULUM"].includes(sType) || Boolean(ev.isSpecial);
+        const isSpecial = ["SPECIAL", "FUSION", "SYNCHRO", "XYZ", "LINK", "PENDULUM", "RITUAL"].includes(sType) || Boolean(ev.isSpecial);
         const isTribute = sType === "TRIBUTE" || Boolean(ev.tributeZones?.length);
         const card = ev.card || ev.slot?.card || null;
         const isBoss = !ev.isSet && Boolean(card && ((card.level || 1) >= 7 || isExtraType || (card.atk || 0) >= 2400));
@@ -2456,21 +2456,7 @@ export function startDuelScreen(root, ctx, config) {
 
         const badgeLabel = ev.isSet
           ? "MONSTER SET"
-          : (sType === "FUSION"
-            ? "FUSION SUMMON"
-            : sType === "SYNCHRO"
-              ? "SYNCHRO SUMMON"
-              : sType === "XYZ"
-                ? "XYZ SUMMON"
-                : sType === "LINK"
-                  ? "LINK SUMMON"
-                  : sType === "PENDULUM"
-                    ? "PENDULUM SUMMON"
-                    : isSpecial
-                      ? "SPECIAL SUMMON"
-                      : isTribute
-                        ? "TRIBUTE SUMMON"
-                        : "NORMAL SUMMON");
+          : isSpecial ? sType + " SUMMON" : isTribute ? "TRIBUTE SUMMON" : "NORMAL SUMMON";
         const badgeCls = ev.isSet
           ? "ac-set"
           : ({
@@ -2507,6 +2493,7 @@ export function startDuelScreen(root, ctx, config) {
             }
           }
 
+          let hasGate = false;
           if (arena) {
             const typeColors = {
               FUSION: 0xa855f7,
@@ -2516,7 +2503,7 @@ export function startDuelScreen(root, ctx, config) {
               PENDULUM: 0x10b981,
             };
             const sumColor = typeColors[sType] || (isSpecial ? 0x00e5ff : (isBoss ? 0xf5c451 : 0x38bdf8));
-            const skip3dFx = ev.isSet || dxSummon || hasFxSummonCutIn || isQuickFx;
+            const skip3dFx = isSpecial || ev.isSet || dxSummon || hasFxSummonCutIn || isQuickFx;
             const cutInOffsetSec = timing?.drop ?? (hasFallbackBossCutIn ? fallbackMs / 1000 : 0);
             arena.triggerSummonEffect(ev.owner, "monsters", ev.zone, sumColor, isBoss, sType, Boolean(ev.fromDeck), cutInOffsetSec, skip3dFx);
             const liveSlot = engine.players[ev.owner]?.monsters[ev.zone] || (card ? {
@@ -2539,24 +2526,26 @@ export function startDuelScreen(root, ctx, config) {
                   timing ? (timing.impact - timing.drop) * 1000 : 280);
                 if (!isSpecial) arena.duelEffects.summonAttribute(ev.owner + "-monsters-" + ev.zone, card);
               }
+              if (!ev.isSet && isSpecial) {
+                hasGate = arena.duelEffects.specialSummon(ev.owner + "-monsters-" + ev.zone, sType, beatMs, summonStartedAt);
+              }
               if (displayedBoard?.players?.[ev.owner]?.monsters && engine.players[ev.owner]?.monsters[ev.zone]) {
                 displayedBoard.players[ev.owner].monsters[ev.zone] = buildMonsterSnapEntry(ev.owner, ev.zone, liveSlot);
               }
             }
           }
 
-          if (!dxSummon && !ev.isSet && card && duelFX) {
+          if (!dxSummon && !ev.isSet && card && duelFX && (!hasGate || hasFxSummonCutIn)) {
             const scr = arena?.getZoneScreenCenter(ev.owner, "monsters", ev.zone);
             const vw = window.innerWidth || 1280;
             const vh = window.innerHeight || 800;
             const zoneX = scr ? Math.max(0.15, Math.min(0.85, scr.x / vw)) : 0.5;
             const zoneY = scr ? Math.max(0.2, Math.min(0.85, scr.y / vh)) : 0.58;
-            const fxType = ["FUSION", "SYNCHRO", "XYZ", "RITUAL"].includes(sType)
-              ? sType
-              : (card.frameType === "ritual" ? "RITUAL" : (sType === "LINK" ? "SYNCHRO" : "RITUAL"));
+            const fxType = isSpecial ? sType : "RITUAL";
             if (fxLv >= 5) {
               duelFX.playSummon({
                 type: fxType,
+                fieldGate: hasGate,
                 summonStartedAt,
                 level: fxLv,
                 artworkUrl: artFullUrl(card),

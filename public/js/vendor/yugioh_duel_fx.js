@@ -266,6 +266,9 @@
       slashColor2: '#4ade80',
       accentHex: '#fde047',
     },
+    LINK: { summonKind: 'LINK', slashColor: '#2194ff', slashColor2: '#54faff', accentHex: '#afedff' },
+    PENDULUM: { summonKind: 'PENDULUM', slashColor: '#24ffc1', slashColor2: '#ff4765', accentHex: '#b4ffe7' },
+    SPECIAL_SUMMON: { summonKind: 'SPECIAL', slashColor: '#50d3ff', slashColor2: '#ffeb9a', accentHex: '#c6f6ff' },
     BOSS_SUMMON: {
       summonKind: 'RITUAL',
       slashColor: '#38bdf8',
@@ -660,7 +663,8 @@
           img.src = artSrc;
         }
         const rawType = (opts.type || 'RITUAL').toUpperCase();
-        const kind = ['RITUAL', 'FUSION', 'SYNCHRO', 'XYZ'].includes(rawType) ? rawType : 'RITUAL';
+        const mode = rawType === 'SPECIAL' ? 'SPECIAL_SUMMON' : rawType;
+        const kind = SCENARIOS[mode]?.summonKind ? mode : 'RITUAL';
         return this._play(kind, opts);
       }
       return this._play('QUICK_SUMMON', opts);
@@ -700,7 +704,7 @@
       this._rebuildTypoBuffers(spec, this.runSeed);
 
       const rng = mulberry32(this.runSeed + 51);
-      const noEmbers = mode === 'DUEL_START' || mode === 'QUICK_SUMMON' || mode === 'RITUAL' || mode === 'FUSION' || mode === 'SYNCHRO' || mode === 'XYZ';
+      const noEmbers = mode === 'DUEL_START' || mode === 'QUICK_SUMMON' || Boolean(spec.summonKind);
       this.embers = Array.from({ length: noEmbers ? 0 : 180 }, () => ({
         x: (rng() - 0.5) * 6.8,
         y: (rng() - 0.5) * 3.8,
@@ -806,7 +810,7 @@
     _render(dt) {
       const spec = SCENARIOS[this.mode];
       const isStart = this.mode === 'DUEL_START';
-      const isBoss = this.mode === 'RITUAL' || this.mode === 'FUSION' || this.mode === 'SYNCHRO' || this.mode === 'XYZ' || this.mode === 'BOSS_SUMMON';
+      const isBoss = Boolean(spec.summonKind);
       const isQuick = this.mode === 'QUICK_SUMMON';
       const tTension = isStart ? 0.06 : 0.08;
       const tDrop = isStart ? 0.44 : 0.48;
@@ -988,12 +992,15 @@
           RITUAL: { rgb: '56, 189, 248', hot: '#38bdf8', rim: '#bae6fd' },
           FUSION: { rgb: '251, 146, 60', hot: '#fb923c', rim: '#fed7aa' },
           SYNCHRO: { rgb: '45, 212, 191', hot: '#2dd4bf', rim: '#ccfbf1' },
+          LINK: { rgb: '33, 148, 255', hot: '#2194ff', rim: '#54faff' },
+          PENDULUM: { rgb: '36, 255, 193', hot: '#24ffc1', rim: '#ff4765' },
+          SPECIAL: { rgb: '80, 211, 255', hot: '#50d3ff', rim: '#ffeb9a' },
           XYZ: { rgb: '250, 204, 21', hot: '#fde047', rim: '#fef08a' },
         };
         const aura = auraMap[kind] || auraMap.RITUAL;
 
         // BEAT 1: Board Summon Lead-In (0.00 -> 0.62s)
-        if (this.elapsed <= 0.62) {
+        if (!this.opts.fieldGate && this.elapsed <= 0.62) {
           const p = clamp01(this.elapsed / 0.52);
           const fadeOut = this.elapsed > 0.48 ? clamp01(1 - (this.elapsed - 0.48) / 0.14) : 1;
 

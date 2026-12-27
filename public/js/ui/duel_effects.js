@@ -1,3 +1,4 @@
+import { summonGate } from "./summon_gates.js";
 import { attributeEffect } from "./attribute_effects.js";
 import { cardMotion } from "./card_motion.js";
 import * as T from "../vendor/three.module.min.js";
@@ -377,6 +378,37 @@ export class DuelEffects {
       if (cardMeshes.get(key)!==entry) return false;
       aura.update(ms/length);
     },aura.objects,delay);
+  }
+
+  specialSummon(key,kind,beatMs,startedAt) {
+    const {scene,cardMeshes}=this.arena;
+    const entry=cardMeshes.get(key);
+    if(!entry) return false;
+    const gate=summonGate(scene,kind,entry.targetPos);
+    if(!gate) return false;
+    const drop=entry.drop;
+    const impact=drop ? drop.start-startedAt+drop.duration : beatMs*.62;
+    const lead=Math.min(520,impact*.6);
+    const delay=startedAt-performance.now();
+    if(!drop) entry.spawnDelay=0;
+    this.play(beatMs,ms=>{
+      if(cardMeshes.get(key)!==entry) return false;
+      // Keep the portal active under the cut-in, then flare on the physical landing.
+      const t=!drop ? ms/beatMs : ms<lead ? .31*ms/lead :
+        ms<impact ? .31+.31*(ms-lead)/(impact-lead) :
+        .62+.38*(ms-impact)/Math.max(1,beatMs-impact);
+      gate.update(t);
+      if(!drop){
+        const f=smooth((t-.16)/.46);
+        const m=entry.mesh;
+        m.visible=t>=.16;
+        m.position.copy(entry.targetPos);
+        m.position.y+=2.45*(1-f);
+        m.rotation.set(0,entry.targetRotY+.52*(1-f),entry.targetRotZ);
+        m.scale.setScalar(entry.baseScale*(.46+.54*f));
+      }
+    },gate.objects,delay);
+    return true;
   }
 
   summon(key, card, beatMs) {
