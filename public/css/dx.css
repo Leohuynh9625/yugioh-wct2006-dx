@@ -24,3 +24,5 @@ input{width:100%;accent-color:#ffd47c}
 .play{margin-top:4vh;gap:8px}.play button{flex:1;min-height:48px}
 #replay{background:#ffda87;color:#181623;border:0;font-weight:bold}
 @media(max-height:740px){h2{margin:16px 0 8px}button{min-height:35px}.play{margin-top:18px}}
+
+@media(max-height:850px){aside h2{margin:13px 0 7px}aside button{min-height:34px}.play{margin-top:16px}}

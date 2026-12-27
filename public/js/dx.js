@@ -1,3 +1,4 @@
+import {previews,createPreviews} from "./dx_previews.js";
 import { fragments } from "./ui/dx_shaders.js";
 import * as T from "./vendor/three.module.min.js";
 
@@ -12,7 +13,7 @@ const smooth = x => {x=clamp(x);return x*x*(3-2*x)};
 const palette={Dark:"#b893ff",Light:"#fff2ad",Fire:"#ff7045",Water:"#45caff",Wind:"#55f5bb",Earth:"#f2ae68",Divine:"#ffd245"};
 const tint=new T.Color(), clock={value:0}, pulse={value:0}, center={value:0};
 let action=0, quality=1, slow=false, t=0, power=3000, last=performance.now();
-const duration=[2.35,1.85,2.1];
+const duration=[2.35,1.85,2.1,...previews.map(p=>p[4])];
 const uniforms={ink:{value:tint},time:clock,flash:pulse,focus:center};
 const vertex=`varying vec2 v;
 void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
@@ -94,7 +95,20 @@ function particles(age,z,strength){
   }
   sparks.count=n;sparks.instanceMatrix.needsUpdate=true;
 }
+const phase2=createPreviews({scene,plane,card,loader,hero,seal,wave,flare,pillar,trail,particles,sparks,camera,clock,center,pulse,uniforms});
 function draw(){
+  if(action>=3){
+    enemy.obj.visible=false;
+    for(const b of bits)b.obj.visible=false;
+    phase2.draw(action-3,t);
+  }else{
+    phase2.reset();flare.material.depthTest=true;
+    seal.visible=true;flare.visible=true;flare.scale.setScalar(1);
+    drawCombat();
+  }
+  renderStage();
+}
+function drawCombat(){
   const summon=action===0, attack=action===1;
   const launch=.37, flight=.16;
   const age=t-[.76,launch+flight,.58][action], strength=.7+power/6000;
@@ -152,6 +166,8 @@ function draw(){
   }
   pieceMat.opacity=1-smooth((age-.58)/.77);
   particles(summon?t:age,z,attack?strength:1);
+}
+function renderStage(){
   renderer.render(scene,camera);
   $('time').textContent=t.toFixed(2)+' s';
   document.querySelector('progress').value=t/duration[action];
@@ -164,7 +180,7 @@ function resize(){
   camera.fov=Math.max(44,2*Math.atan(.37/camera.aspect)*180/Math.PI);
   camera.updateProjectionMatrix();
 }
-function replay(){last=performance.now();t=0}
+function replay(){last=performance.now();t=0;$('time').textContent='0.00 s';$('status').textContent='PLAYING'}
 function choose(id,index,callback){
   const buttons=Array.from($(id).children);
   buttons.forEach((button,i)=>button.onclick=()=>{
@@ -177,13 +193,27 @@ for(const [name,color] of Object.entries(palette)){
   const b=document.createElement('button');b.textContent=name;
   b.style.setProperty('--accent',color);$('attrs').append(b);
 }
+let combatColor=palette.Dark;
 choose('attrs',0,(_,name)=>{
+  combatColor=palette[name];
   tint.set(palette[name]).convertLinearToSRGB();
   sparks.material.color.set(palette[name]).multiplyScalar(2);
   document.body.style.setProperty('--accent',palette[name]);
 });
 choose('quality',1,i=>{quality=i;resize()});
-choose('actions',0,(i,name)=>{
+for(const [label] of previews){
+  const button=document.createElement('button');
+  button.textContent=label;
+  $('actions').append(button);
+}
+choose('actions',3,(i,name)=>{
+  const preview=previews[i-3];
+  $('combat').hidden=!!preview;
+  const color=preview?.[3]??combatColor;
+  tint.set(color).convertLinearToSRGB();
+  sparks.material.color.set(color).multiplyScalar(2);
+  document.body.style.setProperty('--accent',color);
+  name=preview?.[1]??name;
   action=i;$('name').textContent=name;
   document.querySelector('small').textContent='0'+(i+1)+'  /  FIELD TEST';
 });
