@@ -4,7 +4,6 @@
 
 import { gameHeader } from "./game_header.js";
 import { sfx } from "../audio.js";
-import { vfx } from "../vfx.js";
 import { createHdCard, artFullUrl, openZoomCardModal, artCropUrl, escapeHtml, getRarityClass } from "./card_render.js";
 
 function rollPackCards(pack, byId) {
@@ -68,6 +67,23 @@ function attachPackTilt(stage) {
   stage.onpointerleave = () => { if (!drag) reset(); };
 }
 
+const packName = pack => escapeHtml(pack.name.replace(/\s*\([^()]+\)$/, ""));
+const cover = pack => artCropUrl({ artId: pack.coverArtId });
+
+function wrapperHtml(pack) {
+  return `<div class="vault-wrapper">
+    <div class="seal"></div>
+    <div class="wrapper-face">
+      <img class="wrapper-image" src="${cover(pack)}" alt="">
+      <div class="wrapper-title">
+        <img class="wrapper-logo" src="/assets/ultimate_masters.svg" alt="Ultimate Masters">
+        <strong>${packName(pack)}</strong>
+      </div>
+    </div>
+    <div class="seal"></div>
+  </div>`;
+}
+
 export function renderPackShop(root, ctx) {
   const { packs, byId, profile, saveProfile, notify, onBack } = ctx;
   const find = selector => root.querySelector(selector);
@@ -96,8 +112,6 @@ export function renderPackShop(root, ctx) {
   const grid = find("#packs-grid");
   const display = find(".vault-display");
   const prices = find(".vault-prices");
-  const packName = pack => escapeHtml(pack.name.replace(/\s*\([^()]+\)$/, ""));
-  const cover = pack => artCropUrl({ artId: pack.coverArtId });
 
   function selectPack(pack) {
     selected = pack;
@@ -118,17 +132,7 @@ export function renderPackShop(root, ctx) {
     display.innerHTML = `
       <div class="vault-showcase">
         <div class="vault-grip" title="${escapeHtml(pack.subtitle)} • Drag to tilt">
-          <div class="vault-wrapper">
-            <div class="seal"></div>
-            <div class="wrapper-face">
-              <img class="wrapper-image" src="${cover(pack)}" alt="">
-              <div class="wrapper-title">
-                <img class="wrapper-logo" src="/assets/ultimate_masters.svg" alt="Ultimate Masters">
-                <strong>${packName(pack)}</strong>
-              </div>
-            </div>
-            <div class="seal"></div>
-          </div>
+          ${wrapperHtml(pack)}
         </div>
       </div>
       <button class="vault-feature" title="Inspect ${escapeHtml(featured.name)}">
@@ -215,45 +219,43 @@ export function renderPackShop(root, ctx) {
         else profile.ownedCards[card.id]--;
       }
       notify("Could not save purchase. Please try again.", "error");
-      return;
-    } finally {
       vault.inert = false;
+      return;
     }
     const dpEl = root.querySelector("#shop-dp");
     if (dpEl) dpEl.textContent = profile.dp.toLocaleString();
-    openPackCeremony(pack, allPulled);
+    openPackCeremony(pack, allPulled, () => {
+      vault.inert = false;
+      find(".btn-buy-" + count)?.focus({preventScroll: true});
+    });
   }
 }
 
-function openPackCeremony(pack, pulledItems) {
-  const modalRoot = document.getElementById("modal-root");
-  sfx.packRip(true);
-
-  const displayItems = pulledItems.slice(0, 10);
-  const extraCount = pulledItems.length - displayItems.length;
-  const hasSuperOrUltra = displayItems.some(
-    (it) => (it.card.rarity || "").includes("Ultra") || (it.card.rarity || "").includes("Super")
-  );
-  const hasUltra = displayItems.some((it) => (it.card.rarity || "").includes("Ultra"));
-
-  modalRoot.innerHTML = `
-    <div class="modal-backdrop pack-ceremony-bg">
+function openPackCeremony(pack, pulledItems, onClose) {
+  const root = document.getElementById("modal-root");
+  const pageSize = 10;
+  const pages = Math.ceil(pulledItems.length / pageSize);
+  const rare = pulledItems.some(({ card }) => /Ultra|Super/.test(card.rarity));
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const revealed = new Set();
+  let page = 0;
+  let opening = false;
+  let timer;
+  root.innerHTML = `
+    <div class="modal-backdrop pack-ceremony-bg" role="dialog" aria-label="Open booster">
       <div class="pack-ceremony-modal">
-        <div class="md-pack-intro-stage ${hasUltra ? "is-ur-burst" : hasSuperOrUltra ? "is-sr-burst" : ""}" id="md-pack-intro">
-          <div class="md-pack-spotlight"></div>
-          ${hasSuperOrUltra ? `<div class="md-pack-pillars"><span></span><span></span><span></span><span></span><span></span></div>` : ""}
-          <div class="md-pack-hero">
-            <img src="${artCropUrl({ artId: pack.coverArtId })}" alt="${escapeHtml(pack.name)}" />
-            <div class="md-pack-title">${escapeHtml(pack.name)}</div>
-          </div>
-          <div class="md-pack-slash-line"></div>
-          <div class="md-pack-skip-hint">CLICK TO UNSEAL</div>
-        </div>
-
-        <div class="ceremony-stage-wrap hidden" id="md-pack-results">
+        <button type="button" class="pack-intro" aria-label="Unseal pack">
+          <span class="pack-fan" aria-hidden="true">
+            ${Array.from({length: 5}, (_, i) => `<img src="/assets/card_back.png" alt="" style="--i:${i-2}">`).join("")}
+          </span>
+          ${wrapperHtml(pack)}
+          <span class="pack-flare"></span>
+          <span class="pack-hint">CLICK TO UNSEAL</span>
+        </button>
+        <div class="ceremony-stage-wrap hidden">
           <div class="ceremony-header">
             <div>
-              <div class="ceremony-tag">${escapeHtml(pack.code)} • BOOSTER UNSEALED</div>
+              <div class="ceremony-tag">${escapeHtml(pack.code)} &middot; ${pulledItems.length} CARDS</div>
               <h2>${escapeHtml(pack.name)}</h2>
             </div>
             <div class="ceremony-controls">
@@ -261,71 +263,103 @@ function openPackCeremony(pack, pulledItems) {
               <button id="btn-close-ceremony" class="blade-btn blade-dark">FINISH</button>
             </div>
           </div>
-
-          <div class="pack-cards-stage" id="pack-cards-stage"></div>
-          <div class="md-pack-floor-reflect"></div>
-          ${extraCount > 0 ? `<div class="ceremony-extra-note">+ ${extraCount} additional cards stored in your Trunk</div>` : ""}
+          <div class="pack-cards-stage"></div>
+          <div class="pack-pages${pages === 1 ? " hidden" : ""}">
+            <button class="blade-btn blade-dark">PREV</button>
+            <span aria-live="polite"></span>
+            <button class="blade-btn blade-dark">NEXT</button>
+          </div>
         </div>
       </div>
-    </div>
-  `;
+    </div>`;
+  const find = selector => root.querySelector(selector);
+  const intro = find(".pack-intro");
+  const results = find(".ceremony-stage-wrap");
+  const stage = find(".pack-cards-stage");
+  const all = find("#btn-reveal-all");
+  const close = find("#btn-close-ceremony");
+  const [prev, label, next] = find(".pack-pages").children;
+  intro.style.setProperty("--foil", pack.color || "#72eaff");
+  intro.style.setProperty("--glow", rare ? "#ffcc65" : "#70e7ff");
 
-  const introEl = modalRoot.querySelector("#md-pack-intro");
-  const resultsEl = modalRoot.querySelector("#md-pack-results");
-  let introDone = false;
-  const finishIntro = () => {
-    if (introDone || !introEl || !resultsEl) return;
-    introDone = true;
-    introEl.classList.add("hidden");
-    resultsEl.classList.remove("hidden");
-  };
-  introEl.addEventListener("click", finishIntro);
-  setTimeout(finishIntro, 1300);
+  function updateControls() {
+    all.disabled = revealed.size === pulledItems.length;
+    label.textContent = `PACKS ${page * 2 + 1} - ${page * 2 + 2} / ${pulledItems.length / 5}`;
+    prev.disabled = page === 0;
+    next.disabled = page === pages - 1;
+  }
 
-  const stage = modalRoot.querySelector("#pack-cards-stage");
-  const cardsToReveal = [];
-
-  displayItems.forEach((item) => {
-    const slot = document.createElement("div");
-    const rCls = getRarityClass(item.card.rarity);
-    slot.className = `reveal-slot ${rCls}`;
-    slot.innerHTML = `
-      <div class="reveal-card-inner">
-        <div class="reveal-card-back">
-          <img src="/assets/card_back.png" alt="Sealed Card" />
-          <span class="click-flip-hint">CLICK TO UNSEAL</span>
-        </div>
-        <div class="reveal-card-front"></div>
-      </div>
-    `;
-    const front = slot.querySelector(".reveal-card-front");
-    const hdCard = createHdCard(item.card, {
-      size: "grid",
-      tilt: true,
-      badge: item.isNew ? "NEW" : "",
+  function showPage(index) {
+    page = index;
+    stage.replaceChildren();
+    const start = page * pageSize;
+    pulledItems.slice(start, start + pageSize).forEach(({card, isNew}, i) => {
+      const id = start + i;
+      const slot = document.createElement("button");
+      slot.className = "reveal-slot " + getRarityClass(card.rarity);
+      slot.style.setProperty("--deal", i * 34 + "ms");
+      slot.innerHTML = `
+        <div class="reveal-card-inner">
+          <div class="reveal-card-back"><img src="/assets/card_back.png" alt=""></div>
+          <div class="reveal-card-front"></div>
+        </div>`;
+      slot.querySelector(".reveal-card-front").append(createHdCard(card, {
+        size: "grid", tilt: true, badge: isNew ? "NEW" : "",
+      }));
+      slot.setAttribute("aria-label", "Reveal card " + (id + 1));
+      slot.onclick = () => {
+        if (revealed.has(id)) return;
+        revealed.add(id);
+        flip(slot, card);
+        sfx.packRip(/Ultra|Super/.test(card.rarity));
+        updateControls();
+      };
+      if (revealed.has(id)) flip(slot, card);
+      stage.append(slot);
     });
-    front.appendChild(hdCard);
+    updateControls();
+  }
 
-    const reveal = () => {
+  function flip(slot, card) {
+    slot.classList.add("revealed");
+    slot.setAttribute("aria-label", card.name);
+  }
+
+  function finishIntro() {
+    clearTimeout(timer);
+    intro.remove();
+    results.classList.remove("hidden");
+    all.focus({preventScroll: true});
+  }
+
+  showPage(0);
+  intro.focus({preventScroll: true});
+  intro.onclick = () => {
+    if (opening) return finishIntro();
+    opening = true;
+    sfx.packRip(rare);
+    if (reduced) return finishIntro();
+    intro.classList.add("opening");
+    intro.querySelector(".pack-hint").textContent = "CLICK TO SKIP";
+    timer = setTimeout(finishIntro, 1040);
+  };
+  prev.onclick = () => showPage(page - 1);
+  next.onclick = () => showPage(page + 1);
+  all.onclick = () => {
+    sfx.packRip(rare);
+    for (let i = 0; i < pulledItems.length; i++) revealed.add(i);
+    let delay = 0;
+    Array.from(stage.children).forEach((slot, i) => {
       if (slot.classList.contains("revealed")) return;
-      slot.classList.add("revealed");
-      const isUltra = (item.card.rarity || "").includes("Ultra") || (item.card.rarity || "").includes("Super");
-      sfx.packRip(isUltra);
-      vfx.summonBurst(slot, item.card.attribute || "LIGHT", isUltra);
-    };
-
-    slot.addEventListener("click", reveal);
-    cardsToReveal.push(reveal);
-    stage.appendChild(slot);
-  });
-
-  modalRoot.querySelector("#btn-reveal-all").addEventListener("click", () => {
-    finishIntro();
-    cardsToReveal.forEach((fn, idx) => setTimeout(fn, idx * 90));
-  });
-
-  modalRoot.querySelector("#btn-close-ceremony").addEventListener("click", () => {
+      slot.style.setProperty("--flip", delay + "ms");
+      flip(slot, pulledItems[page * pageSize + i].card);
+      delay += 76;
+    });
+    updateControls();
+  };
+  close.onclick = () => {
     sfx.click();
-    modalRoot.innerHTML = "";
-  });
+    root.replaceChildren();
+    onClose();
+  };
 }
