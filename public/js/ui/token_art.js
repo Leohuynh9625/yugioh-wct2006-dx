@@ -38,6 +38,45 @@ function portrait(image, pendulum = false) {
   return ctx.canvas;
 }
 
+// Keep the stable deck matching keys, but never display the invented stand-ins.
+// Unity's full scan contains four of the original duelists (813 x 1185).
+export const unityFaces = {
+  "duelist-fairy-ace": [466,453,158],
+  "duelist-gear-pilot": [343,441,130],
+  "duelist-dice-count": [251,449,100],
+  "duelist-dusk-swordsman": [129,353,182],
+};
+let unityImage;
+const faces = new Map();
+export const usesCardPortrait = id => id?.startsWith("duelist-") === true;
+
+export async function showCardPortrait(img, boss, resolve) {
+  if (!img || !usesCardPortrait(boss?.avatarId)) return;
+  const key = boss.avatarId;
+  const rect = unityFaces[key];
+  if (rect) {
+    if (!faces.has(key)) {
+      const image = await (unityImage ??= scan(14731897));
+      if (image) {
+        const [x,y,size] = rect;
+        const ctx = canvas(320,320);
+        const k = image.naturalWidth/813;
+        ctx.drawImage(image,x*k,y*k,size*k,size*k,0,0,320,320);
+        faces.set(key,ctx.canvas.toDataURL());
+      }
+    }
+    if (faces.has(key)) {
+      img.src = faces.get(key);
+      return;
+    }
+  }
+  const card = resolve(boss.avatarCardName);
+  if (!card) return;
+  const alternate = boss.alternateArtName && resolve(boss.alternateArtName);
+  recoverBossPortrait(img,card,alternate);
+  img.src = cardArtUrl(card.artId ?? card.id,"crop");
+}
+
 // The portable edition may have a full card scan but no separate portrait.
 export function recoverBossPortrait(img, card, alternate) {
   if (!img || !card) return;

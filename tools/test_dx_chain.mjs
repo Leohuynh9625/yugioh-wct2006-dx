@@ -4,7 +4,7 @@ import {chainStage,chainStep} from "../public/js/ui/chain_stage.js";
 
 const labels=[];
 globalThis.document={createElement:()=>({getContext:()=>({
-  clearRect(){},beginPath(){},arc(){},fill(){},stroke(){},fillText(s){labels.push(s)}
+  save(){},restore(){},translate(){},transform(){},clearRect(){},beginPath(){},arc(){},fill(){},stroke(){},fillText(s){assert.match(this.font,/italic 700 .*Chakra Petch/);labels.push(s)}
 })})};
 const tex=new T.Texture();
 let freed=false;

@@ -1,3 +1,10 @@
+@font-face {
+  font-family:"WCT Chakra Petch";
+  src:url("../assets/fonts/chakra-petch/files/chakra-petch-latin-700-normal.woff2") format("woff2");
+  font-weight:700;
+  font-display:swap;
+}
+:root { --font-phase:"Chakra Petch","WCT Chakra Petch","Segoe UI",sans-serif }
 *{box-sizing:border-box}
 body{margin:0;background:#060b15;color:#e9f2ff;font:600 14px 'Segoe UI',sans-serif;--accent:#81e5ff}
 header,main,h2,#foot,.play{display:flex;align-items:center;justify-content:space-between}

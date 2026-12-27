@@ -21,6 +21,17 @@ export function chainStage(links,texture,onStep){
   camera.position.z=12;
   const n=links.length, visible=Math.min(4,n),spacing=visible===2?4.5:visible===3?3.65:2.94;
   const generated=[];
+  const font=document.documentElement && getComputedStyle(document.documentElement).getPropertyValue("--font-phase").trim()
+    || '"Chakra Petch", "WCT Chakra Petch", "Segoe UI", sans-serif';
+  function lettering(ctx,text,size,x,y,width){
+    ctx.save();
+    ctx.translate(x,y);
+    ctx.transform(1,0,Math.tan(-8*Math.PI/180),1,0,0);
+    ctx.font="italic 700 "+size+"px "+font;
+    ctx.letterSpacing=(-.02*size)+"px";
+    ctx.fillText(text,0,0,width);
+    ctx.restore();
+  }
   const plane=(parent,w,h,opts)=>{
     const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({transparent:true,...opts}));
     parent.add(m);
@@ -58,7 +69,7 @@ export function chainStage(links,texture,onStep){
     const c=number.ctx;
     c.fillStyle="#09111e";c.strokeStyle=link.owner===1?"#ffba57":"#49daff";
     c.lineWidth=7;c.beginPath();c.arc(80,80,69,0,Math.PI*2);c.fill();c.stroke();
-    c.fillStyle="white";c.font="bold italic 86px Arial";c.fillText(String(link.chainSize??i+1),78,87,110);
+    c.fillStyle="white";lettering(c,String(link.chainSize??i+1),86,78,84,110);
     const slash=plane(group,2.66,.085,{color:red});
     slash.rotation.z=.94;
     slash.position.z=.06;
@@ -78,10 +89,9 @@ export function chainStage(links,texture,onStep){
       const c=caption.ctx;
       c.clearRect(0,0,1536,144);
       c.fillStyle=negated?"#ff6573":building?"#72e1ff":"#ffcd7b";
-      c.font="bold 40px Segoe UI";
-      c.fillText((building?"CHAIN":negated?"NEGATED":"RESOLVING")+"   "+(links[index].chainSize??index+1)+" / "+n,768,30);
-      c.fillStyle="#ffffff";c.font="bold 62px Segoe UI";
-      c.fillText(links[index].card?.name||"Chain Link",768,101,1480);
+      lettering(c,(building?"CHAIN":negated?"NEGATED":"RESOLVING")+"   "+(links[index].chainSize??index+1)+" / "+n,42,768,30,1450);
+      c.fillStyle="#ffffff";
+      lettering(c,links[index].card?.name||"Chain Link",64,768,101,1470);
       caption.map.needsUpdate=true;
       if(last.split("/").slice(0,2).join("/")!==state.split("/").slice(0,2).join("/"))onStep?.(index,building);
       last=state;
