@@ -32,6 +32,7 @@ for(const kind of Object.keys(gates)) for(const side of [0,1]){
     assert.ok(Math.abs(plane.material.uniforms.t.value-.62)<1e-6);
     if(!cut) assert.ok(mesh.position.distanceTo(entry.targetPos)<1e-6);
     else assert.equal(mesh.position.y,0);
+    if(kind==="SPECIAL") assert.deepEqual(batches.map(m=>m.geometry.type),["OctahedronGeometry"]);
     for(const batch of batches){
       assert.ok(batch.count>0 && batch.count<=batch.instanceMatrix.count);
       assert.ok(batch.instanceMatrix.array.every(Number.isFinite));

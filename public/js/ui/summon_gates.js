@@ -45,7 +45,15 @@ export function summonGate(scene,kind,origin) {
           RITUAL:`light=line(r-1.86)+line(r-1.96)+.68*line(r-1.7)*step(.61,fract(36.*q/6.283-t));`,
           PENDULUM:`mixAB=smoothstep(-.3,.3,p.x);
             light=line(length(p*vec2(.8,1.25))-1.48)+.35*line(abs(p.x)-1.7)*(1.-smoothstep(.7,1.45,abs(p.y)));`,
-          SPECIAL:`light=line(r-1.23-.65*t)*(.45+.55*abs(cos(q*4.)))+.6*line(r-1.21);`
+          SPECIAL:`// Three successive ripples, with the last crest at contact.
+            mixAB=.16+.22*cos(5.*r-7.*t);
+            for(int i=0;i<3;i++){
+              float age=t-.06-.225*float(i);
+              float f=clamp(age/.78,0.,1.);
+              float radius=1.03+1.64*f*(2.-f);
+              float envelope=smoothstep(0.,.08,age)*(1.-smoothstep(.33,1.,f));
+              light+=envelope*(.94*line(r-radius)+.16*exp(-abs(r-radius)*5.));
+            }`
         })[kind]}
         float flash=exp(-abs(t-.62)*16.);
         light+=flash*(exp(-r*1.4)+.56*exp(-abs(p.y)*19.));
@@ -62,9 +70,10 @@ export function summonGate(scene,kind,origin) {
     m.instanceMatrix.setUsage(T.DynamicDrawUsage);
     return m;
   };
-  const strokes=batch(new T.CylinderGeometry(1,1,1,5,1,true),192);
+  const strokes=kind==="SPECIAL" ? null : batch(new T.CylinderGeometry(1,1,1,5,1,true),192);
   const gems=batch(new T.OctahedronGeometry(1),72);
-  const objects=[floor,strokes,gems];
+  const batches=strokes ? [strokes,gems] : [gems];
+  const objects=[floor,...batches];
   scene.add(...objects);
   const obj=new T.Object3D(),dir=new T.Vector3(),prev=new T.Vector3(),next=new T.Vector3();
   function put(m,c){
@@ -94,9 +103,10 @@ export function summonGate(scene,kind,origin) {
     floor.material.uniforms.power.value=alpha*(1+hit);
     floor.material.uniforms.t.value=t;
     floor.scale.setScalar(.58+.42*open+.23*exit);
-    strokes.material.opacity=alpha*.87;
-    gems.material.opacity=alpha;
-    strokes.count=gems.count=0;
+    for(const m of batches){
+      m.material.opacity=m===gems ? alpha : alpha*.87;
+      m.count=0;
+    }
     const spin=t*tau;
     if(kind==="FUSION"||kind==="SYNCHRO"||kind==="XYZ"){
       for(let i=0;i<3;i++){
@@ -161,20 +171,13 @@ export function summonGate(scene,kind,origin) {
         stroke(1.78*Math.cos(a),.07,1.78*Math.sin(a),1.78*Math.cos(b),.07,1.78*Math.sin(b),.03,1);
         gem(1.78*Math.cos(a),.19,1.78*Math.sin(a),.12,0,2.3);
       }
-    }else{
-      for(let i=0;i<16;i++){
-        const a=i*pi/8,r=1.24+.46*exit;
-        const x=r*Math.cos(a),z=r*Math.sin(a);
-        const height=(1.38+.72*Math.cos(a*4))*open*(1-exit);
-        stroke(x,.06,z,x*1.18,.18+height*(1-.83*smooth(z)),z*1.18,.024+.021*hit,i%2);
-      }
     }
     for(let i=0;i<54;i++){
       const f=(i*.373+t*.85)%1,a=i*2.4-spin;
       const r=1.06+f*(.44+exit*.8);
       gem(Math.cos(a)*r,.09+f*(kind==="RITUAL"?2.7:1.5),Math.sin(a)*r,.036*Math.sin(pi*f),i%3,kind==="RITUAL"?6:2);
     }
-    for(const m of [strokes,gems]){
+    for(const m of batches){
       m.instanceMatrix.needsUpdate=true;
       m.instanceColor.needsUpdate=true;
     }

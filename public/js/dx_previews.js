@@ -172,5 +172,5 @@ export function createPreviews({scene,plane,card,loader,hero,seal,wave,flare,pil
       stop.scale.setScalar((1.45-.45*ease((t-.32)/.17))*(1-ease(age/.07)));
     }
   }
-  return {draw,reset,particleCount:i=>portals.get(previews[i]?.[5])?.objects[2].count ?? motions[i-6]?.count ?? sparks.count};
+  return {draw,reset,particleCount:i=>portals.get(previews[i]?.[5])?.objects.at(-1).count ?? motions[i-6]?.count ?? sparks.count};
 }
