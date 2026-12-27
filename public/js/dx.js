@@ -18,7 +18,7 @@ void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
 function plane(w,h,fragment,add=true){
   const obj=new T.Mesh(new T.PlaneGeometry(w,h),new T.ShaderMaterial({
     uniforms,vertexShader:vertex,fragmentShader:`
-    varying vec2 v;uniform vec3 ink;uniform float time,flash,focus;
+    varying vec2 v;uniform vec3 ink;uniform float time,flash,focus,focusTime;
     ${fragment}`,transparent:add,depthWrite:!add,side:T.DoubleSide,
     blending:add?T.AdditiveBlending:T.NormalBlending
   }));
@@ -49,9 +49,10 @@ const seal=plane(7,7,`void main(){
   m+=smoothstep(.986,1.,spokes)*exp(-abs(r-2.35)*10.);
   gl_FragColor=vec4(ink+.13,m*(.58+flash*.58));
 }`);
+uniforms.focusTime={value:0};
 const wave=plane(9,9,`void main(){
   float r=length(v-.5)*2.;
-  gl_FragColor=vec4(ink+.23,flash*(exp(-abs(r-.82)*70.)+.24*exp(-abs(r-.78)*14.)));
+  gl_FragColor=vec4(ink+.23,(1.-smoothstep(.13,.27,time-focusTime))*flash*(exp(-abs(r-.82)*70.)+.24*exp(-abs(r-.78)*14.)));
 }`);
 const pillar=plane(6,6,`void main(){
   float x=abs(v.x-.5)*2.;
@@ -62,13 +63,13 @@ pillar.rotation.x=0;
 const flare=plane(6,6,`void main(){
   vec2 p=abs(v-.5)*2.;
   float a=exp(-length(p)*4.)+exp(-p.y*90.-p.x*4.)+exp(-p.x*120.-p.y*9.);
-  gl_FragColor=vec4(ink+.24,flash*a*.78);
+  gl_FragColor=vec4(ink+.24,flash*a*.78*(1.-smoothstep(.54,1.,length(p))));
 }`);
-const beam=plane(2,1,`void main(){
+const trail=plane(2,1,`void main(){
   float x=abs(v.x-.5)*2.;
-  float s=sin(v.y*34.+time*22.);
-  float a=exp(-x*9.)+.38*exp(-x*3.)+.52*exp(-abs(x-.33-.18*s)*43.);
-  gl_FragColor=vec4(mix(ink,vec3(1.),exp(-x*15.)),a*smoothstep(0.,.19,v.y)*smoothstep(0.,.12,1.-v.y));
+  float edge=exp(-abs(x-.77)*55.);
+  float streak=pow(.5+.5*cos(x*91.),8.);
+  gl_FragColor=vec4(ink+.24,(edge+.12+.36*streak)*v.y*v.y*(1.-smoothstep(.79,1.,x)));
 }`);
 const loader=new T.TextureLoader();
 function card(id){
@@ -123,9 +124,10 @@ function particles(age,z,strength){
 }
 function draw(){
   const summon=action===0, attack=action===1;
-  const age=t-[.76,.85,.58][action], strength=.7+power/6000;
-  const z=attack?-2.5:0;
+  const age=t-[.76,.61,.58][action], strength=.7+power/6000;
+  const z=attack?-1.33:0;
   const impact=age<0?0:Math.exp(-age*5)*(attack?strength:1);
+  uniforms.focusTime.value=t-age;
   clock.value=t;center.value=z;
   pulse.value=impact+(summon ? .55*Math.sin(Math.PI*clamp(t/1.55)):0);
   const shake=impact*.095;
@@ -133,20 +135,41 @@ function draw(){
   camera.lookAt(0,.3,0);
   hero.obj.visible=action!==2||age<0;
   enemy.obj.visible=attack;
-  hero.obj.position.set(0,.13+(summon?4*(1-smooth(t/.76)):0),attack?2.5-.65*Math.sin(Math.PI*clamp((t-.34)/.62)):0);
-  hero.obj.rotation.y=summon?-.55*(1-smooth(t/.76)):0;
-  enemy.obj.position.set(0,.13+impact*.26,z-impact*.3);
-  enemy.obj.rotation.y=Math.PI;
+  hero.obj.position.set(0,.13+(summon?4*(1-smooth(t/.76)):0),0);
+  hero.obj.rotation.set(0,summon?-.55*(1-smooth(t/.76)):0,0);
+  enemy.obj.position.set(0,.13,-2.5);
+  enemy.obj.rotation.set(0,Math.PI,0);
+  trail.visible=false;
+  if(attack){
+    // At contact the two 2.34-unit cards meet edge to edge. Hold briefly before recoil.
+    const wind=smooth((t-.05)/.32);
+    const dash=clamp((t-.37)/.24);
+    const drive=dash*dash;
+    const back=clamp((age-.055)/.48);
+    const recoil=1-(1-back)**3;
+    const settle=Math.sin(Math.PI*clamp((age-.3)/.4))**2;
+    const pull=.65*strength*wind*(1-drive);
+    const lift=wind*(1-drive)+Math.sin(Math.PI*back);
+    const pos=2.5+pull-2.66*drive*(1-recoil)+.18*settle;
+    hero.obj.position.set(0,.13+.63*lift,pos);
+    hero.obj.rotation.set(.28*lift,-.14*lift,.12*lift);
+    const knock=strength*(1-(1-clamp((age-.032)/.105))**2)*(1-smooth((age-.15)/.36));
+    enemy.obj.position.set(0,.13+.31*knock,-2.5-.58*knock);
+    enemy.obj.rotation.x=-.19*knock;
+    const length=2.55*drive*(1-smooth(age/.105));
+    trail.visible=length>.01;
+    trail.position.set(0,hero.obj.position.y-.045,pos+1.16+length/2);
+    trail.scale.set(1,length,1);
+  }
   seal.position.set(0,.018,attack?2.5:0);
   seal.scale.setScalar((summon ? .15+.85*smooth(t/.61):1)*(attack ? .77:1));
-  wave.position.set(0,.026,z);wave.scale.setScalar(.03+1.5*smooth(age/.62));
-  wave.visible=age>=0&&age<.7;
+  wave.position.set(0,.026,z);
+  // Start outside the card silhouette and expand fastest on the impact frame.
+  const ring=clamp(age/.27);
+  wave.scale.setScalar(.39+1.11*(1-(1-ring)**2));
+  wave.visible=age>=0&&age<.27;
   pillar.position.set(0,3,z-1.2);pillar.visible=summon&&t<1.56;
   flare.position.set(0,.62,z-(summon?1.05:0));flare.quaternion.copy(camera.quaternion);
-  const head=smooth((t-.38)/.47),tail=smooth((t-.85)/.32);
-  beam.visible=attack&&head>tail;
-  beam.position.set(0,.54,2.5-2.5*(head+tail));
-  beam.scale.set(strength,Math.max(.001,5*(head-tail)),1);
   for(const {obj,x,z:dz,s,h} of bits){
     obj.visible=action===2&&age>=0&&age<1.35;
     if(!obj.visible)continue;
