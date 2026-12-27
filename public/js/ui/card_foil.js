@@ -153,6 +153,9 @@ export function createCardFoilViewer(canvas, { onLoadState, mode = "showcase" } 
     uniform float uIsPendulum;
     uniform float uIsLink;
     uniform float uLightTitleText;
+    uniform vec3 uKey;
+    uniform vec3 uFill;
+    uniform vec2 uLighting; // strength, diffraction
     uniform vec2 uCardPx;
     varying vec2 vUv;
 
@@ -368,6 +371,31 @@ export function createCardFoilViewer(canvas, { onLoadState, mode = "showcase" } 
         col += vec3(0.9, 0.96, 1.0) * artBezel * 0.35 * specBand;
       }
 
+      // Two broad softboxes and a grazing reflection, locked to the card's tilt.
+      if (uLighting.x > 0.0) {
+        vec2 p = (vUv - 0.5) * vec2(0.686, 1.0);
+        vec2 normalShift = viewVec * vec2(0.52, 0.40);
+        vec2 a = p + vec2(0.32, 0.39) - normalShift;
+        vec2 b = p - vec2(0.33, 0.27) - normalShift;
+        float key = exp(-6.0 * dot(a,a));
+        float fill = exp(-8.0 * dot(b,b));
+        vec2 edge = min(vUv, 1.0 - vUv) * uCardPx;
+        float lip = 1.0 - smoothstep(0.0, 2.4, min(edge.x, edge.y));
+        vec3 reflection = (key * uKey + fill * uFill) * (0.16 + lip * 0.78);
+        if (uRarity >= 2) {
+          float d = dot(p - normalShift, vec2(0.91, 0.42)) + 0.07;
+          float soft = exp(-38.0 * d*d);
+          float line = exp(-580.0 * d*d);
+          vec3 spectrum = rainbow(2.3*d + 0.35*viewVec.y + 0.24);
+          vec3 sheen = mix(uKey, spectrum, uLighting.y);
+          float film = (0.08 + 0.15*uLighting.y)*soft + 0.11*line;
+          reflection += sheen * (film + glitter*soft*0.36) * artMask * (0.35 + 0.65*luma);
+          reflection += sheen * (0.42*line + 0.21*soft) * artBezel;
+        }
+        float surface = (1.0 - textBoxMask) * (1.0 - titleMask);
+        col += (1.0 - clamp(col, 0.0, 1.0)) * reflection * surface * uLighting.x;
+      }
+
       float outerRim = 1.0 - roundedCardAlpha(vUv, 0.025);
       float tiltMag = clamp(length(uRot) * 2.0, 0.0, 1.0);
       col += vec3(0.75, 0.72, 0.64) * outerRim * (0.14 + 0.28 * tiltMag);
@@ -429,6 +457,9 @@ export function createCardFoilViewer(canvas, { onLoadState, mode = "showcase" } 
   const uEdgeLayer = gl.getUniformLocation(prog, "uEdgeLayer");
   const uIsPendulum = gl.getUniformLocation(prog, "uIsPendulum");
   const uIsLink = gl.getUniformLocation(prog, "uIsLink");
+  const uKey = gl.getUniformLocation(prog, "uKey");
+  const uFill = gl.getUniformLocation(prog, "uFill");
+  const uLighting = gl.getUniformLocation(prog, "uLighting");
   const uLightTitleText = gl.getUniformLocation(prog, "uLightTitleText");
   const uCardPx = gl.getUniformLocation(prog, "uCardPx");
 
@@ -560,7 +591,7 @@ export function createCardFoilViewer(canvas, { onLoadState, mode = "showcase" } 
 
     if (texReady) {
       const aspectView = canvas.width / Math.max(1, canvas.height);
-      const cardScaleY = isInspector ? 0.94 : 0.84;
+      const cardScaleY = isInspector ? 0.94 : Math.min(0.84, aspectView * 1.15);
       const cardScaleX = cardScaleY / aspectView;
 
       gl.useProgram(prog);
@@ -616,6 +647,13 @@ export function createCardFoilViewer(canvas, { onLoadState, mode = "showcase" } 
     },
     setRarity(idx) {
       rarity = Math.max(0, Math.min(RARITIES.length - 1, idx | 0));
+    },
+    setLighting({ key, fill, diffraction }, strength) {
+      if (isInspector) return;
+      gl.useProgram(prog);
+      gl.uniform3fv(uKey, key);
+      gl.uniform3fv(uFill, fill);
+      gl.uniform2f(uLighting, strength, diffraction);
     },
     setAutoTilt(val) {
       autoTilt = Boolean(val);

@@ -10,6 +10,13 @@ import { sfx } from "../audio.js";
 import { createHdCard, escapeHtml, formatCardDescHtml } from "./card_render.js";
 import { RARITIES, defaultRarityIndex, createCardFoilViewer } from "./card_foil.js";
 
+const LIGHTS = {
+  Studio: { key: [1, .81, .54], fill: [.38, .69, 1], diffraction: .38 },
+  Lunar: { key: [.26, .89, 1], fill: [.52, .36, 1], diffraction: .12 },
+  Prism: { key: [1, .32, .72], fill: [.14, 1, .84], diffraction: 1 },
+  Classic: { key: [0, 0, 0], fill: [0, 0, 0], diffraction: 0 },
+};
+
 const BAN_FORBIDDEN_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="#16070a" stroke="#ef4444" stroke-width="2.6"/><line x1="5.6" y1="5.6" x2="18.4" y2="18.4" stroke="#ef4444" stroke-width="2.8" stroke-linecap="round"/></svg>`;
 
 export function renderCardGallery(root, ctx) {
@@ -144,9 +151,13 @@ export function renderCardGallery(root, ctx) {
             <canvas id="gal-gl-canvas" class="gallery-gl-canvas"></canvas>
             <div id="gal-sc-loading" class="gallery-loading-pill hidden">Loading HD Scan...</div>
             <button type="button" id="gal-sc-next" class="gallery-nav-arrow right" title="Next card (→)">›</button>
-            <div class="gallery-stage-hint">Drag or hover to tilt 3D • ← / → switch card • Esc close</div>
           </div>
           <aside id="gal-info-drawer" class="gallery-info-drawer hidden"></aside>
+        </div>
+        <div class="gallery-lights" role="group" aria-label="Gallery lighting">
+          <strong>LIGHTING</strong>
+          ${Object.keys(LIGHTS).map(name => `<button type="button" data-light="${name}">${name}</button>`).join("")}
+          <label>Intensity <input id="gal-power" type="range" min="0" max="100" value="75"><output for="gal-power"></output></label>
         </div>
       </div>
     </div>
@@ -286,6 +297,34 @@ export function renderCardGallery(root, ctx) {
     `;
   }
 
+  const power = root.querySelector("#gal-power");
+  const lights = root.querySelector(".gallery-lights");
+  let light = "Studio";
+  function syncLighting() {
+    const classic = light === "Classic";
+    const amount = classic ? 0 : power.valueAsNumber / 100;
+    power.disabled = classic;
+    lights.querySelector("output").value = classic ? "--" : power.value + "%";
+    lights.querySelectorAll("[data-light]").forEach(btn => {
+      btn.setAttribute("aria-pressed", String(btn.dataset.light === light));
+    });
+    showcaseEl.dataset.scene = light;
+    showcaseEl.style.setProperty("--light-level", amount);
+    viewer?.setLighting(LIGHTS[light], amount * 1.4);
+  }
+  lights.querySelectorAll("[data-light]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      sfx.click();
+      light = btn.dataset.light;
+      syncLighting();
+    });
+  });
+  power.addEventListener("input", syncLighting);
+  power.addEventListener("keydown", e => {
+    if (e.key === "Escape") closeShowcase();
+  });
+  canvasEl.setAttribute("aria-label", "Drag or hover to tilt / Left and right arrows switch card / Esc closes");
+
   function syncRarityButtons() {
     root.querySelectorAll("#gal-sc-rarities .gtab").forEach((b) => {
       b.classList.toggle("active", Number(b.dataset.rarity) === activeRarity);
@@ -342,6 +381,7 @@ export function renderCardGallery(root, ctx) {
       return;
     }
     root.querySelector("#gal-sc-close").focus({ preventScroll: true });
+    syncLighting();
     viewer.start();
     loadShowcaseCard(idx);
   }

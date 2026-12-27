@@ -84,3 +84,65 @@
     flex-wrap: wrap;
   }
 }
+
+/* Showcase lighting is independent of the equipped duel skin. */
+#gal-showcase[data-scene="Studio"] { --key: 229 167 91; --fill: 75 149 255; }
+#gal-showcase[data-scene="Lunar"] { --key: 42 198 254; --fill: 106 73 255; }
+#gal-showcase[data-scene="Prism"] { --key: 255 73 164; --fill: 28 231 193; }
+.gallery-showcase-stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: var(--light-level, 0);
+  background:
+    radial-gradient(ellipse 35% 72% at 34% 22%, rgb(var(--key) / .35), transparent),
+    radial-gradient(ellipse 34% 70% at 67% 78%, rgb(var(--fill) / .38), transparent);
+}
+.gallery-gl-canvas { position: relative; min-width: 0; }
+.gallery-lights {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px;
+  border-top: 1px solid #ebcf862e;
+  background: #060a14;
+  font: 600 13px "Chakra Petch", sans-serif;
+  color: #b4c1db;
+}
+.gallery-lights strong { color: var(--gold); letter-spacing: 2px; margin-right: 12px; font-size: 11px; }
+.gallery-lights button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  padding: 6px 10px;
+  border-radius: 4px;
+}
+.gallery-lights button::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #fff, #8890a3);
+}
+.gallery-lights button[data-light="Studio"]::before { background: linear-gradient(135deg,#ffcd7b,#fff,#60acff); }
+.gallery-lights button[data-light="Lunar"]::before { background: linear-gradient(135deg,#73ffff,#6543f3); }
+.gallery-lights button[data-light="Prism"]::before { background: linear-gradient(135deg,#ff57ae,#ffd885,#24ffd8,#7361ff); }
+.gallery-lights button:hover { color: white; background: #ffffff0f; }
+.gallery-lights button[aria-pressed="true"] { color: #ffe09a; border-color: #95743c; background: #302514; }
+.gallery-lights label { display: flex; align-items: center; gap: 10px; margin-left: 16px; }
+.gallery-lights input { width: 112px; cursor: pointer; accent-color: var(--gold); }
+.gallery-lights output { width: 4ch; font-variant-numeric: tabular-nums; }
+.gallery-lights label:has(:disabled) { opacity: .42; }
+@media (max-width: 760px) {
+  .gallery-lights strong { display: none; }
+  .gallery-lights button { padding: 5px; gap: 4px; }
+  .gallery-lights label { margin: 0; }
+}
