@@ -3,19 +3,31 @@ import * as T from "../vendor/three.module.min.js";
 const pi = Math.PI;
 const unit = x => Math.max(0, Math.min(1, x));
 const ease = x => { x = unit(x); return x*x*(3-2*x); };
-const inks = {Draw:0x5ceaff, Set:0x648aff, Flip:0xffef98, Tribute:0xffb442, Banish:0xb25bff};
+const inks = {Set:0x648aff, Flip:0xffef98, Tribute:0xffb442, Banish:0xb25bff};
 
 // The test room samples the same normalized timeline as a live visual beat.
 // The caller retains ownership of the card and its textures.
 export function cardMotion(scene, kind, mesh, pos, yaw, side, material = false) {
-  const draw = kind === "Draw", set = kind === "Set", flip = kind === "Flip";
+  const set = kind === "Set", flip = kind === "Flip";
   const tribute = kind === "Tribute", banish = kind === "Banish";
   const sign = side ? -1 : 1;
-  const color = new T.Color(material ? 0xf68aff : inks[kind]).convertLinearToSRGB();
   const base = mesh.scale.clone();
   const roll = mesh.rotation.z;
-  const origin = mesh.position.clone();
-  const hit = draw ? .19 : set ? .49 : flip ? .46 : tribute ? .43 : .57;
+  if(kind==="Draw"){
+    const origin=mesh.position.clone();
+    function update(u){
+      u=unit(u);
+      const lift=Math.sin(pi*u);
+      mesh.position.lerpVectors(origin,pos,1-(1-u)**2);
+      mesh.position.y+=lift*1.15;
+      mesh.rotation.set(-.32*lift,yaw-.48*lift,pi+.19*lift,"YXZ");
+      mesh.scale.copy(base).multiplyScalar(1-.64*ease((u-.62)/.38));
+      mesh.visible=u<1;
+    }
+    return {update,objects:[],count:0};
+  }
+  const color = new T.Color(material ? 0xf68aff : inks[kind]).convertLinearToSRGB();
+  const hit = set ? .49 : flip ? .46 : tribute ? .43 : .57;
   const plane = new T.Mesh(new T.PlaneGeometry(4.6,4.6),new T.ShaderMaterial({
     uniforms:{ink:{value:color},t:{value:0},power:{value:0}},
     transparent:true, depthWrite:false, blending:banish ? T.NormalBlending : T.AdditiveBlending,
@@ -50,7 +62,7 @@ export function cardMotion(scene, kind, mesh, pos, yaw, side, material = false) 
   plane.rotation.set(-pi/2,yaw,0);
   plane.position.copy(pos);
   plane.position.y+=.038;
-  const count=draw ? 22 : set ? 28 : 52;
+  const count=set ? 28 : 52;
   const dust=new T.InstancedMesh(new T.OctahedronGeometry(1),
     new T.MeshBasicMaterial({color:color.clone().multiplyScalar(1.6),transparent:true,
       depthWrite:false,blending:T.AdditiveBlending}),count);
@@ -59,30 +71,6 @@ export function cardMotion(scene, kind, mesh, pos, yaw, side, material = false) 
   scene.add(plane,dust);
 
   const objects=[plane,dust];
-  // Twin tapered streaks follow the same acceleration and lift as the deck copy.
-  const rails=[];
-  if(draw) for(const edge of [-1,1]){
-    const points=[];
-    for(let i=0;i<=24;i++){
-      const u=i/24;
-      const point=origin.clone().lerp(pos,1-(1-u)**2);
-      point.y+=1.15*Math.sin(pi*u);
-      point.x+=edge*.57;
-      points.push(point);
-    }
-    const rail=new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(points),32,.035,6,false),
-      new T.ShaderMaterial({
-        uniforms:{head:{value:0},ink:{value:color}},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-        vertexShader:`varying float x;
-          void main(){x=uv.x;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-        fragmentShader:`uniform float head;uniform vec3 ink;varying float x;
-          void main(){float tail=head-x;
-            gl_FragColor=vec4(ink+.15,step(0.,tail)*exp(-6.*tail)*(1.-smoothstep(.74,1.,head)));}`
-      }));
-    scene.add(rail);
-    rails.push(rail);
-    objects.push(rail);
-  }
 
   function update(u) {
     u=unit(u);
@@ -93,19 +81,7 @@ export function cardMotion(scene, kind, mesh, pos, yaw, side, material = false) 
     mesh.scale.copy(base);
     mesh.visible=true;
     if(tribute || banish) mesh.rotation.z=roll;
-    if(draw){
-      const f=1-Math.pow(1-u,2);
-      mesh.position.lerpVectors(origin,pos,f);
-      for(const rail of rails) rail.material.uniforms.head.value=f;
-      mesh.position.y+=lift*1.15;
-      mesh.rotation.set(-.32*lift,yaw-.48*lift,pi+.19*lift,"YXZ");
-      mesh.scale.multiplyScalar(1-.64*ease((u-.62)/.38));
-      plane.position.copy(mesh.position);
-      plane.position.y+=.027;
-      plane.quaternion.copy(mesh.quaternion);
-      plane.rotateX(pi/2);
-      plane.scale.setScalar(mesh.scale.x);
-    }else if(set){
+    if(set){
       const approach=1-ease(u/hit);
       mesh.position.y+=1.48*approach+.09*Math.sin(pi*unit(age/.22));
       mesh.position.z+=sign*1.64*approach;
@@ -126,13 +102,13 @@ export function cardMotion(scene, kind, mesh, pos, yaw, side, material = false) 
       mesh.scale.multiplyScalar(1-pull);
       plane.scale.setScalar(.01+ease(u/.23)*(1-ease((u-.62)/.36)));
     }
-    if(((tribute||banish) && u>=.72) || (draw && u===1)) mesh.visible=false;
+    if((tribute||banish) && u>=.72) mesh.visible=false;
     plane.material.uniforms.t.value=u;
     plane.material.uniforms.power.value=banish ? fade : fade*(pulse*1.5+lift*.48);
     dust.material.opacity=fade;
     for(let i=0;i<count;i++){
       const seed=(i*.618034)%1, h=(i*.373)%1, a=i*2.39996;
-      const v=unit((u-(draw ? 0 : set ? .4 : .04)-h*.22)/(set ? .38 : .72));
+      const v=unit((u-(set ? .4 : .04)-h*.22)/(set ? .38 : .72));
       const size=(.012+.024*seed)*Math.sin(pi*v);
       const angle=a+(tribute?4:banish?-5:0)*v;
       const r=banish ? 2.1*(1-v) : tribute ? (1.15+.32*h)*(1-v*v) : .8+v*(.52+seed);
@@ -140,14 +116,8 @@ export function cardMotion(scene, kind, mesh, pos, yaw, side, material = false) 
       spark.position.x+=Math.cos(angle)*r;
       spark.position.z+=Math.sin(angle)*r;
       spark.position.y+=.09+(tribute?3.9*v*v:banish?(1-v)*(.4+h):(.34+h)*Math.sin(pi*v));
-      if(draw){
-        const f=unit(u-.32*seed);
-        spark.position.lerpVectors(origin,pos,1-(1-f)**2);
-        spark.position.x+=(i%2?1:-1)*(.44+.34*h);
-        spark.position.y+=1.15*Math.sin(pi*f);
-      }
-      spark.rotation.set(0,-angle,tribute ? .18 : draw ? .97 : pi/2);
-      spark.scale.set(size,size*(tribute ? 8 : draw ? 6 : 3),size);
+      spark.rotation.set(0,-angle,tribute ? .18 : pi/2);
+      spark.scale.set(size,size*(tribute ? 8 : 3),size);
       spark.updateMatrix();
       dust.setMatrixAt(i,spark.matrix);
     }

@@ -36,7 +36,8 @@ for (const side of [0,1]) for (const speed of [.65,1,1.35]) {
   assert.equal(fx.jobs.size,7);
   for(const job of fx.jobs) {
     job.update(job.duration*.44);
-    const card=job.objects.at(-1);
+    assert.equal(job.objects.length,1,"Draw should only animate the card");
+    const card=job.objects[0];
     assert.equal(card.userData.frontMat.map,arena.cardBackTex);
     assert.ok(card.position.y>1);
     assert.ok(card.position.z*sign>4);
