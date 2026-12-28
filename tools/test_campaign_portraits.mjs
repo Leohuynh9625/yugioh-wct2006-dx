@@ -1,35 +1,26 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { CPU_OPPONENTS } from "../public/js/data/presets.js";
-import { showCardPortrait, usesCardPortrait, unityFaces } from "../public/js/ui/token_art.js";
 
-const bosses = CPU_OPPONENTS.filter(cpu=>usesCardPortrait(cpu.avatarId));
-assert.equal(bosses.length,45);
-const crops = [];
-let scans=0;
-globalThis.Image=class {
-  set src(url){
-    assert.equal(url,"/api/art/full/14731897");
-    scans++;
-    this.naturalWidth=813;
-    this.naturalHeight=1185;
-    this.onload();
-  }
-};
-globalThis.document={createElement:()=>({
-  getContext:()=>({drawImage(img,x,y,size){crops.push([x,y,size])},canvas:{toDataURL:()=>"data:image/png;base64,portrait"}})
-})};
-for(const cpu of bosses){
-  const img={};
-  await showCardPortrait(img,cpu,name=>({id: name===cpu.avatarCardName ? 1:2}));
-  if(unityFaces[cpu.avatarId]){
-    assert.ok(img.src.startsWith("data:image/png"));
-    assert.deepEqual(crops.at(-1),unityFaces[cpu.avatarId]);
-  }else{
-    assert.equal(img.src,"/api/art/crop/1");
-    assert.equal(typeof img.onerror,"function");
+const portraits = CPU_OPPONENTS.filter(cpu => cpu.avatarId);
+const names = new Set();
+for (const cpu of portraits) {
+  assert.ok(!names.has(cpu.name), cpu.name);
+  names.add(cpu.name);
+  for (const size of [104, 400]) {
+    const path = new URL(`../public/assets/avatars/${size}/${cpu.avatarId}.png`, import.meta.url);
+    const image = readFileSync(path);
+    assert.equal(image.toString("ascii", 1, 4), "PNG", cpu.id);
   }
 }
-assert.equal(scans,1);
-assert.equal(crops.length,4);
-assert.equal(usesCardPortrait("yami-yugi"),false);
-console.log("PASS 45 campaign replacements, four Unity portraits and shared scan");
+assert.equal(portraits.filter(cpu => cpu.avatarId.startsWith("duelist-")).length, 45);
+for (const [id, name] of Object.entries({
+  cpu_t1_tea_gardner: "Anzu Mazaki",
+  cpu_t1_serenity_wheeler: "Shizuka Kawai",
+  cpu_t2_odion: "Rishid Ishtar",
+  cpu_t2_arkana: "Pandora",
+  cpu_t2_joey: "Joey Wheeler",
+})) {
+  assert.equal(CPU_OPPONENTS.find(cpu => cpu.id === id)?.name, name);
+}
+console.log(`PASS ${portraits.length} campaign portraits in both sizes, unique names and stable boss IDs`);

@@ -9,7 +9,7 @@ function deck(name, title, triples, pairs, singles, fusionNames = []) {
 }
 
 export const early = [
-  deck("Téa Gardner", "Light of Friendship",
+  deck("Anzu Mazaki", "Light of Friendship",
     [
       "Shining Friendship", "Mystical Shine Ball", "Shining Angel",
       "The Agent of Creation - Venus", "Cestus of Dagla", "Luminous Spark",
@@ -24,7 +24,7 @@ export const early = [
       "Draining Shield",
     ],
   ),
-  deck("Tristan Taylor", "Steel Vanguard",
+  deck("Hiroto Honda", "Steel Vanguard",
     [
       "Cyber Commander", "Robotic Knight", "Mechanicalchaser",
       "Gradius", "7 Completed", "Machine Assembly Line",
@@ -54,7 +54,7 @@ export const early = [
       "Call of the Haunted",
     ],
   ),
-  deck("Serenity Wheeler", "Saint of the Arena",
+  deck("Shizuka Kawai", "Saint of the Arena",
     [
       "The Forgiving Maiden", "Darklord Marie", "Shining Angel",
       "Hysteric Fairy", "Polymerization", "King of the Swamp",
@@ -72,7 +72,7 @@ export const early = [
       "St. Joan", "St. Joan", "St. Joan",
     ],
   ),
-  deck("Bonz", "Graveyard Ringleader",
+  deck("Ghost Kotsuzuka", "Graveyard Ringleader",
     [
       "Pumpking the King of Ghosts", "Pyramid Turtle", "Armored Zombie",
       "Dragon Zombie", "Book of Life", "Call of the Mummy",
@@ -87,7 +87,7 @@ export const early = [
       "Trap Hole",
     ],
   ),
-  deck("Duke Devlin", "Dungeon Dice Master",
+  deck("Ryuji Otogi", "Dungeon Dice Master",
     [
       "Orgoth the Relentless", "Dice Dungeon", "Dimension Dice",
       "Dice Jar", "Roulette Barrel", "Graceful Dice",
@@ -102,7 +102,7 @@ export const early = [
       "Threatening Roar",
     ],
   ),
-  deck("Rebecca Hawkins", "Graveyard Prodigy",
+  deck("Rebecca Hopkins", "Graveyard Prodigy",
     [
       "Shadow Ghoul", "Witch of the Black Forest", "Sangan",
       "Mystic Tomato", "Giant Rat", "Card Trooper",
@@ -117,7 +117,7 @@ export const early = [
       "Mystical Space Typhoon",
     ],
   ),
-  deck("PaniK", "Fortress of Darkness",
+  deck("Yami no Player Killer", "Fortress of Darkness",
     [
       "Castle of Dark Illusions", "Reaper of the Cards", "Man-Eater Bug",
       "Hane-Hane", "Wall of Illusion", "Swords of Concealing Light",
@@ -132,7 +132,7 @@ export const early = [
       "Swords of Revealing Light",
     ],
   ),
-  deck("Syrus Truesdale", "Vehicroid Pilot",
+  deck("Sho Marufuji", "Vehicroid Pilot",
     [
       "Gyroid", "Steamroid", "Drillroid",
       "Submarineroid", "Polymerization", "King of the Swamp",
@@ -151,7 +151,7 @@ export const early = [
       "Super Vehicroid Jumbo Drill",
     ],
   ),
-  deck("Chumley Huffington", "Outback Heavyweight",
+  deck("Hayato Maeda", "Outback Heavyweight",
     [
       "Big Koala", "Des Kangaroo", "Des Koala",
       "Giant Rat", "Polymerization", "Wild Nature's Release",
@@ -169,7 +169,7 @@ export const early = [
       "Master of Oz", "Master of Oz", "Koalo-Koala",
     ],
   ),
-  deck("Paradox Brothers", "Keepers of the Labyrinth",
+  deck("Meikyu Kyodai", "Keepers of the Labyrinth",
     [
       "Labyrinth Heavy Tank", "Labyrinth Wall Shadow", "Shadow Ghoul of the Labyrinth",
       "Labyrinth Wall", "The Tricky", "Double Summon",
@@ -188,7 +188,7 @@ export const early = [
       "Gate Guardian of Wind and Water",
     ],
   ),
-  deck("Odion", "Guardian of the Tomb",
+  deck("Rishid Ishtar", "Guardian of the Tomb",
     [
       "Embodiment of Apophis", "Apophis the Swamp Deity", "A Cat of Ill Omen",
       "Mystical Beast of Serket", "Temple of the Kings", "Metal Reflect Slime",
@@ -206,7 +206,7 @@ export const early = [
       "Blue-Eyes Ultimate Dragon",
     ],
   ),
-  deck("Espa Roba", "Psychic Interference",
+  deck("Esper Roba", "Psychic Interference",
     [
       "Jinzo", "Jinzo - Returner", "Jinzo - Jector",
       "Psychic Bounder", "The Fiend Megacyber", "Amplifier",
@@ -221,7 +221,7 @@ export const early = [
       "Raigeki",
     ],
   ),
-  deck("Arkana", "Master of the Curtain",
+  deck("Pandora", "Master of the Curtain",
     [
       "Dark Magician", "Dark Magic Curtain", "Skilled Dark Magician",
       "Magician's Rod", "Apprentice Magician", "Legion the Fiend Jester",
@@ -236,7 +236,7 @@ export const early = [
       "Mirror Force",
     ],
   ),
-  deck("Lumis & Umbra", "Twin Masks of Terror",
+  deck("Hikari & Yami no Kamen", "Twin Masks of Terror",
     [
       "The Masked Beast", "Curse of the Masked Beast", "Manju of the Ten Thousand Hands",
       "Melchid the Four-Face Beast", "Grand Tiki Elder", "Mask of the Accursed",
@@ -251,7 +251,7 @@ export const early = [
       "Contract with the Abyss",
     ],
   ),
-  deck("Strings", "The Silent Puppeteer",
+  deck("Pantomimer", "The Silent Puppeteer",
     [
       "Revival Jam", "Mother Grizzly", "Reactor Slime",
       "Guardian Slime", "Metal Reflect Slime", "Jam Defender",
@@ -269,7 +269,7 @@ export const early = [
       "Humanoid Worm Drake", "Humanoid Worm Drake", "Egyptian God Slime",
     ],
   ),
-  deck("Alister", "Machine Army Commander",
+  deck("Amelda", "Machine Army Commander",
     [
       "Machine King", "Machine King Prototype", "Machina Gearframe",
       "Machina Soldier", "Machina Sniper", "Machine Assembly Line",
@@ -284,7 +284,7 @@ export const early = [
       "Call of the Haunted",
     ],
   ),
-  deck("Leon von Schroeder", "Keeper of Stromberg",
+  deck("Leonhart von Schroeder", "Keeper of Stromberg",
     [
       "Golden Castle of Stromberg", "Glife the Phantom Bird", "Hexe Trude",
       "Prinzessin", "Iron Hans", "Iron Knight",
@@ -299,7 +299,7 @@ export const early = [
       "Gold Sarcophagus",
     ],
   ),
-  deck("Johnny Steps", "Battle of the Bands",
+  deck("Step Johnny", "Battle of the Bands",
     [
       "Witch of the Black Forest", "Lady of Faith", "King of the Swamp",
       "Polymerization", "Fusion Sage", "Axe of Despair",
@@ -317,7 +317,7 @@ export const early = [
       "Musician King", "Musician King", "Musician King",
     ],
   ),
-  deck("Bastion Misawa", "The Formula for Victory",
+  deck("Daichi Misawa", "The Formula for Victory",
     [
       "Hydrogeddon", "Oxygeddon", "Duoterion",
       "Water Dragon", "Bonding - H2O", "Bonding - D2O",

@@ -6,7 +6,7 @@
 import { gameHeader } from "./ui/game_header.js";
 import { arenaReports, mountArenaReports } from "./ui/arena_report.js";
 import { sfx, bgm } from "./audio.js";
-import { prepareTokenArt, recoverBossPortrait, usesCardPortrait, showCardPortrait } from "./ui/token_art.js";
+import { prepareTokenArt, recoverBossPortrait } from "./ui/token_art.js";
 import { vfx } from "./vfx.js";
 import {
   STARTER_DECKS,
@@ -733,8 +733,6 @@ function renderCampaign(root, ctx, bossId) {
       const bossEra = inferBossNativeEra(cpu, bossCards);
       const portraitHtml = cpu.isGlitchBoss
         ? createGlitchAvatarHtml()
-        : usesCardPortrait(cpu.avatarId)
-          ? `<img alt="${escapeHtml(cpu.name)}" />`
         : cpu.avatarId
           ? `<img src="/assets/avatars/400/${escapeHtml(cpu.avatarId)}.png" alt="${escapeHtml(cpu.name)}" />`
           : `<img src="${artCropUrl(avCard)}" alt="${escapeHtml(cpu.name)}" />`;
@@ -756,10 +754,7 @@ function renderCampaign(root, ctx, bossId) {
           ${title}
           ${nameLabel}
         </button>`;
-      const resolvePortrait = name => resolveCardByName(state.byName, name);
-      if (usesCardPortrait(cpu.avatarId)) {
-        showCardPortrait(cardEl.querySelector(".camp-art img"),cpu,resolvePortrait);
-      } else if (!cpu.avatarId && !cpu.isGlitchBoss) {
+      if (!cpu.avatarId && !cpu.isGlitchBoss) {
         recoverBossPortrait(cardEl.querySelector(".camp-art img"), avCard, alternate);
       }
       function duel() {
@@ -789,7 +784,7 @@ function renderCampaign(root, ctx, bossId) {
         grid.querySelector('[aria-pressed="true"]')?.setAttribute("aria-pressed", "false");
         cardEl.classList.add("selected");
         pick.setAttribute("aria-pressed", "true");
-        const figure = cpu.avatarId && !usesCardPortrait(cpu.avatarId) && !cpu.portraitOnly
+        const figure = cpu.avatarId && !cpu.portraitOnly
           ? `<img class="camp-standee" src="/assets/avatars/standee/${escapeHtml(cpu.avatarId)}.png" alt="">`
           : portraitHtml;
         preview.innerHTML = `
@@ -807,9 +802,7 @@ function renderCampaign(root, ctx, bossId) {
               ${unlocked ? action : "LOCKED · WIN 2 IN PREV TIER"}
             </button>
           </div>`;
-        if (usesCardPortrait(cpu.avatarId)) {
-          showCardPortrait(preview.querySelector(".camp-figure img"),cpu,resolvePortrait);
-        } else if (!cpu.avatarId && !cpu.isGlitchBoss) {
+        if (!cpu.avatarId && !cpu.isGlitchBoss) {
           recoverBossPortrait(preview.querySelector(".camp-figure img"), avCard, alternate);
         }
         const standee = preview.querySelector(".camp-standee");
@@ -913,7 +906,7 @@ function renderAiArena(root, ctx) {
         desc: `${cpu.title || "Boss"} • ${mainIds.length}/${fusionIds.length}`,
         bossId: cpu.id,
         isGlitchBoss: Boolean(cpu.isGlitchBoss),
-        thumbUrl: cpu.isGlitchBoss || usesCardPortrait(cpu.avatarId)
+        thumbUrl: cpu.isGlitchBoss
           ? ""
           : cpu.avatarId
             ? `/assets/avatars/104/${escapeHtml(cpu.avatarId)}.png`
@@ -983,7 +976,7 @@ function renderAiArena(root, ctx) {
         .map(
           ({ d, idx }) => `
             <button type="button" class="arena-picker-card ${idx === selectedPresetIdx ? "active" : ""}" data-idx="${idx}">
-              ${d.isGlitchBoss ? `<div class="arena-picker-thumb">${createGlitchAvatarHtml()}</div>` : d.bossId && !d.thumbUrl ? `<img class="arena-picker-thumb" alt="${escapeHtml(d.name)}" />` : d.thumbUrl ? `<img class="arena-picker-thumb" src="${d.thumbUrl}" alt="${escapeHtml(d.name)}" />` : `<div class="arena-picker-thumb"></div>`}
+              ${d.isGlitchBoss ? `<div class="arena-picker-thumb">${createGlitchAvatarHtml()}</div>` : d.thumbUrl ? `<img class="arena-picker-thumb" src="${d.thumbUrl}" alt="${escapeHtml(d.name)}" />` : `<div class="arena-picker-thumb"></div>`}
               <div class="arena-picker-meta">
                 <div class="arena-picker-title-row">
                   <span class="arena-picker-name">${escapeHtml(d.name)}</span>
@@ -996,11 +989,6 @@ function renderAiArena(root, ctx) {
         .join("");
 
       gridEl.querySelectorAll(".arena-picker-card").forEach((cardBtn) => {
-        const preset = presets[Number(cardBtn.dataset.idx)];
-        if (preset.bossId && !preset.thumbUrl && !preset.isGlitchBoss) {
-          const boss = CPU_OPPONENTS.find(cpu => cpu.id === preset.bossId);
-          showCardPortrait(cardBtn.querySelector("img"),boss,name=>resolveCardByName(state.byName,name));
-        }
         cardBtn.addEventListener("click", () => {
           sfx.click();
           const idx = Number(cardBtn.dataset.idx);
@@ -1152,8 +1140,6 @@ function renderAiArena(root, ctx) {
         mainIds: ai1.mainIds,
         fusionIds: ai1.fusionIds || [],
         avatarId: ai1Boss.avatarId || null,
-        avatarCardName: ai1Boss.avatarCardName,
-        alternateArtName: ai1Boss.alternateArtName,
         isGlitchBoss: Boolean(ai1Boss.isGlitchBoss),
       },
       cpuOpponent: {
@@ -1164,7 +1150,6 @@ function renderAiArena(root, ctx) {
         avatarId: ai2Boss.isGlitchBoss ? null : (ai2Boss.avatarId || null),
         isGlitchBoss: Boolean(ai2Boss.isGlitchBoss),
         avatarCardName: ai2Boss.avatarCardName,
-        alternateArtName: ai2Boss.alternateArtName,
         mainIds: ai2.mainIds,
         fusionIds: ai2.fusionIds || [],
       },

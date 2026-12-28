@@ -418,7 +418,6 @@ export function matchBossToDeck(deck, { byId, cpuOpponents = [], glitchBossDeck 
     name: cpu.name,
     avatarId: cpu.avatarId || null,
     avatarCardName: cpu.avatarCardName,
-    alternateArtName: cpu.alternateArtName,
     isGlitchBoss: Boolean(cpu.isGlitchBoss),
     bossProfile: cpu.bossProfile || "Apex",
     tier: cpu.tier || 6,

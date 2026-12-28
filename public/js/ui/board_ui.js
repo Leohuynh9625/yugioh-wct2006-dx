@@ -1,4 +1,3 @@
-import { usesCardPortrait, showCardPortrait } from "./token_art.js";
 /**
  * Full-Viewport 3D WebGL Duel Screen powered by ThreeArena + Master Duel HUD:
  * - True 3D stone arena, flickering braziers, physical 3D cards with 813x1185 scans
@@ -269,8 +268,7 @@ export function startDuelScreen(root, ctx, config) {
       ? resolveCard(puzzle.oppMonsters?.[0]?.name || "Kuriboh")?.artId || 40640057
       : resolveCard(cpuOpponent.avatarCardName)?.artId || 40640057;
 
-  const cardPortrait = mode !== "puzzle" && usesCardPortrait(cpuOpponent?.avatarId);
-  const oppStandeeIsFallback = cardPortrait || mode === "puzzle" || cpuOpponent?.portraitOnly || (!cpuOpponent?.avatarId && !cpuOpponent?.isGlitchBoss);
+  const oppStandeeIsFallback = mode === "puzzle" || cpuOpponent?.portraitOnly || (!cpuOpponent?.avatarId && !cpuOpponent?.isGlitchBoss);
 
   function duelHud(side, portrait) {
     const who = side ? "opp" : "player";
@@ -329,7 +327,6 @@ export function startDuelScreen(root, ctx, config) {
           ${
             mode !== "puzzle" && cpuOpponent?.isGlitchBoss
               ? createGlitchAvatarHtml("opp-boss-glitch")
-              : cardPortrait ? `<img class="opp-boss-img" id="opp-boss-img" alt="${escapeHtml(cpuOpponent.name)}" />`
               : mode !== "puzzle" && cpuOpponent?.avatarId
                 ? `<img class="opp-boss-img" id="opp-boss-img" src="/assets/avatars/${cpuOpponent.portraitOnly ? "400" : "standee"}/${escapeHtml(cpuOpponent.avatarId)}.png" data-fallback-src="/assets/avatars/400/${escapeHtml(cpuOpponent.avatarId)}.png" alt="${escapeHtml(cpuOpponent.name)}" />`
                 : `<img class="opp-boss-img" id="opp-boss-img" src="${artCropUrl({ artId: oppPortraitId })}" alt="CPU" />`
@@ -369,7 +366,6 @@ export function startDuelScreen(root, ctx, config) {
       ${duelHud(1,
           mode !== "puzzle" && cpuOpponent?.isGlitchBoss
             ? createGlitchAvatarHtml("hud-glitch-portrait")
-            : cardPortrait ? `<img class="hud-portrait" alt="${escapeHtml(cpuOpponent.name)}" />`
             : mode !== "puzzle" && cpuOpponent?.avatarId
               ? `<img class="hud-portrait" src="/assets/avatars/104/${escapeHtml(cpuOpponent.avatarId)}.png" alt="${escapeHtml(cpuOpponent.name)}" />`
               : `<img class="hud-portrait" src="${artCropUrl({ artId: oppPortraitId })}" alt="CPU" />`)}
@@ -430,7 +426,7 @@ export function startDuelScreen(root, ctx, config) {
 
       <!-- Bottom-Right Player Duel Disk LP Meter -->
       ${duelHud(0, isSpectate
-          ? usesCardPortrait(playerDeck?.avatarId) ? `<img class="hud-portrait" alt="${escapeHtml(playerDeck.name)}" />` : playerDeck?.avatarId
+          ? playerDeck?.avatarId
             ? `<img class="hud-portrait" src="/assets/avatars/104/${escapeHtml(playerDeck.avatarId)}.png" alt="${escapeHtml(playerDeck.name)}" />`
             : createGlitchAvatarHtml("hud-glitch-portrait")
           : `<div class="hud-crest-avatar"><img class="hud-pepe" src="/assets/avatars/pepe-player.png" alt="Pepe"></div>`)}
@@ -701,11 +697,6 @@ export function startDuelScreen(root, ctx, config) {
   });
 
   const oppBossImg = root.querySelector("#opp-boss-img");
-  if (cardPortrait) {
-    showCardPortrait(oppBossImg,cpuOpponent,resolveCard);
-    showCardPortrait(root.querySelector(".opp-hud .hud-portrait"),cpuOpponent,resolveCard);
-  }
-  if (isSpectate) showCardPortrait(root.querySelector(".player-hud .hud-portrait"),playerDeck,resolveCard);
   if (oppBossImg?.dataset?.fallbackSrc) {
     oppBossImg.addEventListener("error", () => {
       const fb = oppBossImg.dataset.fallbackSrc;
