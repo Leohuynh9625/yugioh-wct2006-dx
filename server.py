@@ -139,7 +139,7 @@ def default_profile() -> dict:
             "aiSpeed": "normal",
             "ruleset": "AUTO",
             "banlist": "TCG",
-            "includeUnreleased": False,
+            "includeUnreleased": True,
         },
     }
 
@@ -568,7 +568,7 @@ class WCTHandler(BaseHTTPRequestHandler):
             raw = self.rfile.read(length) if length > 0 else b"{}"
             try:
                 body = json.loads(raw.decode("utf-8"))
-                include_unreleased = bool(body.get("includeUnreleased", False))
+                include_unreleased = bool(body.get("includeUnreleased", True))
                 res = UPDATER.check_updates(DATA_DIR, CARDS_DATA, include_unreleased=include_unreleased)
                 self._send_json(200, res)
             except Exception as exc:
@@ -580,7 +580,7 @@ class WCTHandler(BaseHTTPRequestHandler):
             raw = self.rfile.read(length) if length > 0 else b"{}"
             try:
                 body = json.loads(raw.decode("utf-8"))
-                include_unreleased = bool(body.get("includeUnreleased", False))
+                include_unreleased = bool(body.get("includeUnreleased", True))
                 res = UPDATER.start_apply_update(
                     DATA_DIR, include_unreleased, _reload_after_update, before_swap_cb=_prepare_publish,
                     automatic=parsed.path == "/api/update/auto", publish_lock=OCG_LOCK,

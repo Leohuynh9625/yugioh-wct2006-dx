@@ -1,0 +1,18 @@
+name: Feature / Feedback
+description: Share feedback, suggest a feature (BO3, Side Deck, AI, animations), or polish ideas
+title: "[Feedback]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your feedback or suggestion
+      description: What did you enjoy, or what would you like to see improved or added?
+      placeholder: Example: It would be awesome to have...
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Extra details (optional)
+      description: Any screenshots, card examples, or animation ideas.

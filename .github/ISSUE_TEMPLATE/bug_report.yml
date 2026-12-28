@@ -1,0 +1,31 @@
+name: Bug Report
+description: Report a bug, crash, UI glitch, or weird card interaction in WCT 2006 DX
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Describe the issue briefly.
+      placeholder: Example: Game froze when activating Card X during Chain Link 2...
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce (if known)
+      placeholder: |
+        1. Open Campaign / Deck Studio / Duel...
+        2. Play card or click button...
+  - type: input
+    id: version
+    attributes:
+      label: Version / Mode
+      description: Which build and ruleset were you using?
+      placeholder: "v1.0.0-dx (Full Offline) / AUTO Era-Sync"
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots or card names (optional)
+      description: Drag & drop screenshots here if helpful.

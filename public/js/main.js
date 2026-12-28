@@ -1163,7 +1163,6 @@ function renderSettings(root, ctx) {
   const icon = (path) => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
   const activeRulesetPref = ctx.profile.settings?.ruleset || "AUTO";
   const activeBanlist = ctx.profile.settings?.banlist || "TCG";
-  const includeUnreleased = Boolean(ctx.profile.settings?.includeUnreleased);
   const tcgName = ctx.banlist?.lists?.TCG?.name || "Not loaded";
   const ocgName = ctx.banlist?.lists?.OCG?.name || "Not loaded";
   const updatedLabel = ctx.updateMeta?.updatedAt || "2026-11-12 (Base Build)";
@@ -1177,7 +1176,7 @@ function renderSettings(root, ctx) {
           <div class="setting-row">
             <div>
               <h4>${icon("M7 10V7a5 5 0 0 1 10 0M4 10h16v11H4zM12 14v3")}SANDBOX MODE</h4>
-              <p>Unlock all tiers and all ${ctx.cards.length.toLocaleString()} cards (×3) in Deck Studio.</p>
+              <p>Enabling Sandbox unlocks all tiers and all cards.</p>
             </div>
             <button id="set-sandbox" class="blade-btn ${ctx.profile.sandboxUnlockAll ? "blade-gold" : "blade-dark"}">
               ${ctx.profile.sandboxUnlockAll ? "ENABLED" : "DISABLED"}
@@ -1212,7 +1211,7 @@ function renderSettings(root, ctx) {
           <div class="setting-row">
             <div>
               <h4>${icon("M3 18a10 10 0 1 1 18 0H3zM12 14l5-6M6 12h1M12 6v1")}CPU TURN PACING</h4>
-              <p>Set the delay between CPU summons, attacks and flips.</p>
+              <p>Set the delay between summons, attacks and flips.</p>
             </div>
             <div class="game-tab-strip">
               <button class="gtab ${ctx.profile.settings.aiSpeed === "slow" ? "active" : ""}" data-speed="slow">SLOW (1.5s)</button>
@@ -1224,7 +1223,7 @@ function renderSettings(root, ctx) {
           <div class="setting-row">
             <div>
               <h4>${icon("M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0M21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0")}BACKGROUND MUSIC</h4>
-              <p id="bgm-status-line">Checking <code>public/assets/bgm/</code> for tracks...</p>
+              <p id="bgm-status-line">Keep it at 45% or 70% for the best experience.</p>
             </div>
             <div class="game-tab-strip">
               ${(() => {
@@ -1261,9 +1260,6 @@ function renderSettings(root, ctx) {
                 <p id="upd-meta-line">Daily sync on launch · <strong>${ctx.cards.length.toLocaleString()}</strong> cards · <span>Updated <strong>${escapeHtml(updatedLabel)}</strong></span></p>
               </div>
               <div class="setting-actions-inline">
-                <button id="btn-toggle-unreleased" class="gtab ${includeUnreleased ? "active" : ""}">
-                  UNRELEASED: ${includeUnreleased ? "SHOWN" : "HIDDEN"}
-                </button>
                 <button id="btn-check-updates" class="blade-btn blade-gold">CHECK FOR UPDATES</button>
               </div>
             </div>
@@ -1377,7 +1373,7 @@ function renderSettings(root, ctx) {
                 const retryResp = await fetch("/api/update/apply", {
                   method: "POST",
                   headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ includeUnreleased: Boolean(ctx.profile.settings?.includeUnreleased) }),
+                  body: JSON.stringify({ includeUnreleased: true }),
                 });
                 const retryData = await retryResp.json();
                 if (retryResp.ok && retryData.ok) {
@@ -1433,15 +1429,6 @@ function renderSettings(root, ctx) {
   };
 
   refreshStatus();
-  bgm.getAvailableTracks().then((tracks) => {
-    const el = root.querySelector("#bgm-status-line");
-    if (!el) return;
-    if (!tracks.length) {
-      el.innerHTML = `No music files found in <code>public/assets/bgm/</code> yet. Drop ACE-Step files (<code>.ogg</code>/<code>.mp3</code>/<code>.wav</code>) there and press <strong>F5</strong>.`;
-    } else {
-      el.innerHTML = `Loaded <strong>${tracks.length} / 11</strong> BGM track${tracks.length > 1 ? "s" : ""}: ${escapeHtml(tracks.join(", "))}`;
-    }
-  }).catch(() => {});
 
   root.querySelector("#set-btn-back").addEventListener("click", () => {
     stopPolling();
@@ -1519,15 +1506,6 @@ function renderSettings(root, ctx) {
     notify("+5,000 DP granted!", "success");
   });
 
-  root.querySelector("#btn-toggle-unreleased").addEventListener("click", async (e) => {
-    sfx.click();
-    const next = !Boolean(ctx.profile.settings?.includeUnreleased);
-    ctx.profile.settings.includeUnreleased = next;
-    e.currentTarget.classList.toggle("active", next);
-    e.currentTarget.textContent = `UNRELEASED: ${next ? "SHOWN" : "HIDDEN"}`;
-    await saveProfile();
-  });
-
   root.querySelector("#btn-check-updates").addEventListener("click", async (e) => {
     sfx.click();
     const btn = e.currentTarget;
@@ -1540,7 +1518,7 @@ function renderSettings(root, ctx) {
       const resp = await fetch("/api/update/check", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ includeUnreleased: Boolean(ctx.profile.settings?.includeUnreleased) }),
+        body: JSON.stringify({ includeUnreleased: true }),
       });
       const data = await resp.json();
       if (!resp.ok || !data.ok) throw new Error(data.error || "Check failed");
@@ -1564,7 +1542,7 @@ function renderSettings(root, ctx) {
         const applyResp = await fetch("/api/update/apply", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ includeUnreleased: Boolean(ctx.profile.settings?.includeUnreleased) }),
+          body: JSON.stringify({ includeUnreleased: true }),
         });
         const applyData = await applyResp.json();
         if (!applyResp.ok || !applyData.ok) {
@@ -1631,6 +1609,7 @@ async function boot() {
   state.cards = data.cards;
   state.packs = data.packs;
   state.profile = data.profile;
+  state.profile.settings = { ...(state.profile.settings || {}), includeUnreleased: true };
   state.banlist = data.banlist || null;
   state.updateMeta = data.updateMeta || null;
 
@@ -1685,7 +1664,7 @@ async function syncCardsOnLaunch() {
     const response = await fetch("/api/update/auto", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ includeUnreleased: Boolean(state.profile.settings?.includeUnreleased) }),
+      body: JSON.stringify({ includeUnreleased: true }),
     });
     if (!response.ok) return;
     let { job } = await response.json();
