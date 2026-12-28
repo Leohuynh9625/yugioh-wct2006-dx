@@ -1,3 +1,4 @@
+import { identifyFamilies } from "./ai_family_plans.js";
 import { getCardRoles } from "./ai_roles.js";
 
 // These are candidate routes, never permission to summon or pay a cost.
@@ -141,7 +142,7 @@ export function analyzeDeck(main = [], extra = []) {
     scores.set(c.name, (family ? 25 : 0) + lineBonus(lines.get(c.name)[0]));
   }
   const style = inferStyle(main, extra, roles);
-  return { style, archetypes, roles, links, scores, lines, preferSecond: style === "otk" };
+  return { style, archetypes, families: identifyFamilies(roles), roles, links, scores, lines, preferSecond: style === "otk" };
 }
 
 function lineBonus(line) {

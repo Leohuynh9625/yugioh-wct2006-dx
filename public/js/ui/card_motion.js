@@ -62,15 +62,18 @@ export function cardMotion(scene, kind, mesh, pos, yaw, side, material = false) 
   plane.rotation.set(-pi/2,yaw,0);
   plane.position.copy(pos);
   plane.position.y+=.038;
-  const count=set ? 28 : 52;
-  const dust=new T.InstancedMesh(new T.OctahedronGeometry(1),
-    new T.MeshBasicMaterial({color:color.clone().multiplyScalar(1.6),transparent:true,
-      depthWrite:false,blending:T.AdditiveBlending}),count);
-  dust.frustumCulled=false;
-  const spark=new T.Object3D();
-  scene.add(plane,dust);
-
-  const objects=[plane,dust];
+  const count=tribute || banish ? 52 : 0;
+  const objects=[plane];
+  let dust, spark;
+  if(count){
+    dust=new T.InstancedMesh(new T.OctahedronGeometry(1),
+      new T.MeshBasicMaterial({color:color.clone().multiplyScalar(1.6),transparent:true,
+        depthWrite:false,blending:T.AdditiveBlending}),count);
+    dust.frustumCulled=false;
+    spark=new T.Object3D();
+    objects.push(dust);
+  }
+  scene.add(...objects);
 
   function update(u) {
     u=unit(u);
@@ -105,17 +108,18 @@ export function cardMotion(scene, kind, mesh, pos, yaw, side, material = false) 
     if((tribute||banish) && u>=.72) mesh.visible=false;
     plane.material.uniforms.t.value=u;
     plane.material.uniforms.power.value=banish ? fade : fade*(pulse*1.5+lift*.48);
+    if(!dust) return;
     dust.material.opacity=fade;
     for(let i=0;i<count;i++){
       const seed=(i*.618034)%1, h=(i*.373)%1, a=i*2.39996;
-      const v=unit((u-(set ? .4 : .04)-h*.22)/(set ? .38 : .72));
+      const v=unit((u-.04-h*.22)/.72);
       const size=(.012+.024*seed)*Math.sin(pi*v);
-      const angle=a+(tribute?4:banish?-5:0)*v;
-      const r=banish ? 2.1*(1-v) : tribute ? (1.15+.32*h)*(1-v*v) : .8+v*(.52+seed);
+      const angle=a+(tribute?4:-5)*v;
+      const r=banish ? 2.1*(1-v) : (1.15+.32*h)*(1-v*v);
       spark.position.copy(pos);
       spark.position.x+=Math.cos(angle)*r;
       spark.position.z+=Math.sin(angle)*r;
-      spark.position.y+=.09+(tribute?3.9*v*v:banish?(1-v)*(.4+h):(.34+h)*Math.sin(pi*v));
+      spark.position.y+=.09+(tribute?3.9*v*v:(1-v)*(.4+h));
       spark.rotation.set(0,-angle,tribute ? .18 : pi/2);
       spark.scale.set(size,size*(tribute ? 8 : 3),size);
       spark.updateMatrix();

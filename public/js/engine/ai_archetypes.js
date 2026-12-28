@@ -1,3 +1,4 @@
+import { comboHold } from "./ai_combo_plans.js";
 // A lead and a complementary target for each campaign deck. Named pairs can
 // also identify a strategy in imported decks, independently of the opponent.
 const routes = {
@@ -72,7 +73,7 @@ export function identifyStrategy(names, bossId) {
 }
 
 export function isProtectedPiece(plan, name) {
-  return Boolean((plan?.tactics?.id === "solomon_muto" && /the Forbidden One$/.test(name)) ||
+  return Boolean(((plan?.families?.has("exodia") || plan?.tactics?.id === "solomon_muto") && /the Forbidden One$/.test(name)) ||
     (plan?.arena?.style === "exodia" && plan.arena.finishers.has(name)));
 }
 
@@ -130,6 +131,8 @@ export function routeValue(plan, card, action, own, board) {
 export function holdEffect(plan, card, own, board, fromHand, mainPhase) {
   if (!card) return false;
   const name = card.name;
+  const hold = comboHold(plan, card, own, board, fromHand, mainPhase);
+  if (hold !== undefined) return hold;
   const enemyCards = board.oppCount + board.oppStCount;
   if (fromHand && card.race === "Field" && own.fieldSpell && !own.fieldSpell.faceDown &&
       own.fieldSpell.card?.name === name && !/when this card is activated:/i.test(card.desc || "")) return true;

@@ -210,9 +210,8 @@ export class DuelEffects {
       objects.push(mesh);
     } else return;
     const edge = sprite(scene,"edge",color,1);
-    const seal = sprite(scene,"seal",color,4);
     const pillar = sprite(scene,"pillar",color,3.4);
-    objects.push(edge,seal,pillar);
+    objects.push(edge,pillar);
     const yaw = onBoard ? entry.targetRotY : ev.owner===1 ? Math.PI : 0;
     const base = onBoard ? entry.targetPos : pos;
     const impact = trap ? .22 : monster ? .30 : .267;
@@ -236,18 +235,14 @@ export class DuelEffects {
       shader.time.value = u*1.75;
       shader.intensity.value = smooth(u/.16)*fade;
       shader.shine.value = monster && age>=0 ? 1.4*Math.exp(-age*11) : 0;
-      seal.visible = !monster;
-      seal.position.set(pos.x,.055,pos.z);
-      seal.scale.setScalar(lift);
-      seal.material.uniforms.time.value = u*1.8;
       pillar.visible = trap && age>=0 && age<.32;
       pillar.rotation.x = 0;
       pillar.position.set(pos.x,1.7,pos.z-.88);
       pillar.material.uniforms.time.value = u*1.6;
       pillar.material.uniforms.flash.value = Math.max(0,1-age/.32);
-      if (!fired && age>=0) {
+      if (monster && !fired && age>=0) {
         fired = true;
-        this.burst(mesh.position,color,Math.min(1,ms/780),false,trap ? 1 : .7);
+        this.burst(mesh.position,color,Math.min(1,ms/780),false,.7);
       }
     },objects);
   }
@@ -493,7 +488,7 @@ export class DuelEffects {
     const direct = defZone == null;
     const defKey = defSide+"-monsters-"+defZone;
     const d = direct ? null : cardMeshes.get(defKey);
-    const dest = direct ? new T.Vector3((a?.targetPos.x || 0)*.35,.65,defSide===1?-5.85:5.85)
+    const dest = direct ? new T.Vector3(0,defSide===0 ? 2.05 : 1.15,defSide===1?-5.85:5.85)
       : d?.targetPos || zoneMap.get(defKey)?.group.position;
     if(!a || !dest) { opts.onHit?.(); return; }
     const start = a.targetPos;
@@ -518,16 +513,20 @@ export class DuelEffects {
     }
     const color = tint(opts.card,0xffb963);
     const speed = opts.speedMul || 1;
-    this.arena.director?.attack(start, dest, speed);
+    const lethal = Boolean(opts.lethal);
+    this.arena.director?.attack(start, dest, speed * (lethal ? 2 : 1));
     const strength = .7+Math.min(5000,Math.max(0,Number(opts.atk)||0))/6000;
     const trail = sprite(scene,"trail",color,1);
     trail.rotation.order = "YXZ";
     trail.rotation.y = Math.atan2(-dir.x,-dir.z);
     const origin = a.mesh.position.clone();
     let struck = false;
-    this.play(580*speed, ms => {
+    this.play((lethal ? 940 : 580)*speed, ms => {
       // Even on a slow frame, show the contact pose before starting recoil.
-      const elapsed = ms/(1000*speed);
+      // Stretch the last 90 ms of the dash and hold contact for another 90 ms.
+      const clock = ms/(1000*speed);
+      const elapsed = !lethal || clock < .18 ? clock :
+        clock < .54 ? .18+(clock-.18)*.25 : Math.max(.27,clock-.36);
       const t = !struck && elapsed>=.27 && elapsed<.52 ? .27 : elapsed;
       const age = t-.27;
       const wind = smooth(t/.18);
@@ -542,7 +541,9 @@ export class DuelEffects {
         m.position.lerpVectors(origin,start,wind).lerp(end,drive*(1-recoil)).addScaledVector(dir,-pull);
         m.position.y += .63*lift;
         m.rotation.set(.28*lift,a.targetRotY-.14*lift,a.targetRotZ+.12*lift);
-        m.scale.setScalar(a.baseScale);
+        const rush = direct ? drive*(1-recoil) : 0;
+        m.scale.setScalar(a.baseScale*(1+ rush*(defSide===0 ? .68 : .22)));
+        if (direct) m.rotation.x += rush * (defSide===0 ? .55 : -.32);
         m.userData.frontMat.emissiveIntensity = 0;
       }
       const length = 2.15*drive*(1-smooth(age/.055));
@@ -552,8 +553,8 @@ export class DuelEffects {
       trail.position.y += .035;
       if(!struck && age>=0) {
         struck = true;
-        this.burst(hit,color,speed,false,strength);
-        this.arena.shake(.12*strength);
+        this.burst(hit,lethal ? 0xff5338 : color,speed,false,lethal ? 2 : strength);
+        this.arena.shake(lethal ? .78 : .085*strength);
         opts.onHit?.();
       }
       if(d && cardMeshes.get(defKey)===d && !d.lift && !d.drop && age>=0) {

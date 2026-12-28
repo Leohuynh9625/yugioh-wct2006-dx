@@ -1143,6 +1143,7 @@ html, body {
 }
 .pack-cards-stage:has(:nth-child(6)) {width:min(100%,116cqh);margin:auto}
 .reveal-slot {
+  appearance:none; background:transparent; border:0; padding:0;
   width:100%; aspect-ratio:813/1185; cursor:pointer; perspective:1100px;
   animation: packDeal 320ms var(--deal) backwards; --aura:#aabacc;
 }
@@ -6543,4 +6544,11 @@ body:has(.duel-viewport) #toast-root {
   & .blade-btn { width: 148px; margin-top: auto; }
   & .prompt-card-slot:only-child .blade-btn { filter: drop-shadow(0 0 7px #ff9e224f); }
   & .prompt-card-slot:only-child .blade-btn:hover { filter: brightness(1.14); }
+}
+
+/* Chain cards are rendered inside WebGL. Keep board labels behind the
+   cinematic for its whole lifetime, including resolution and negation. */
+.duel-viewport:has(.three-canvas-host.is-chain-playing, #md-chain-stage)
+:is(.stat-plates-layer, .deck-hover-badge, .battle-guard, .atem-skill-banner, .action-feed-layer) {
+  display: none;
 }

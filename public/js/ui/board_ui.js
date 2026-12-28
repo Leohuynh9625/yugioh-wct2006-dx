@@ -6,7 +6,9 @@
  * - Click action blades + Drag-to-Play + Bezier Attack Targeting Arrows
  */
 
+import { describeTransfer, flyTransfer } from "./card_transfer.js";
 import { sfx, bgm } from "../audio.js";
+import { damageShake, protectMonster, lpEnergy } from "./combat_feedback.js";
 import { vfx } from "../vfx.js";
 import {
   OcgAttribute,
@@ -77,7 +79,7 @@ export function startDuelScreen(root, ctx, config) {
   let stepEventDelayMs = 0;
   let dismissCallout = null;
   let lethalHoldUntil = 0;
-  let lastAttackTargetScr = null;
+  let pendingStrike = null;
   let cinematicSeq = 0;
   let hoveredZoneInfo = null;
   let visualBusyUntil = 0;
@@ -1400,6 +1402,9 @@ export function startDuelScreen(root, ctx, config) {
     const point = ev.zone != null && arena.getZoneScreenCenter(ev.side, "monsters", ev.zone);
     const rect = viewport.getBoundingClientRect();
     const scale = getUiScale();
+    if (point && ev.kind === "protected") {
+      protectMonster(viewport, (point.x - rect.left) / scale, (point.y - rect.top) / scale, 920 * chanceTiming());
+    }
     const badge = document.createElement("div");
     badge.className = "battle-guard";
     badge.dataset.kind = ev.kind;
@@ -1457,9 +1462,10 @@ export function startDuelScreen(root, ctx, config) {
     const startT = performance.now();
     const spd = getSpeedMode();
     const dur = spd === "fast" ? 300 : spd === "slow" ? 600 : 440;
+    lpEnergy(root.querySelector(`#lp-fill-${side}`), root.querySelector(`#lp-num-${side}`), targetLp > startLp, dur);
     const step = (now) => {
       if (destroyed) return;
-      const p = Math.min(1, (now - startT) / dur);
+      const p = Math.max(0, Math.min(1, (now - startT) / dur));
       const cur = Math.round(startLp + (targetLp - startLp) * p);
       dispLp[side] = cur;
       const numEl = root.querySelector(`#lp-num-${side}`);
@@ -2007,13 +2013,10 @@ export function startDuelScreen(root, ctx, config) {
   function triggerAttackCinematics(ev, durMs) {
     if (destroyed) return;
     const layer = root.querySelector("#phase-slash-layer");
-    if (!layer) return;
-    if (ev.isLethal) sfx.finalBlow();
-    if (!ev.isDirect && !ev.isLethal) return;
+    if (!layer || !ev.isDirect) return;
 
-    const totalMs = Math.max(420, durMs || (ev.isLethal ? 1120 : 760));
+    const totalMs = Math.max(420, durMs || 760);
     const sideCls = ev.attackerOwner === 0 ? "is-player" : "is-opp";
-    const lethalCls = ev.isLethal ? "is-lethal" : "";
 
     layer.innerHTML = "";
     const wrap = document.createElement("div");
@@ -2021,7 +2024,7 @@ export function startDuelScreen(root, ctx, config) {
     wrap.innerHTML = `
       ${
         ev.isDirect
-          ? `<div class="direct-attack-motion ${sideCls} ${lethalCls}" style="--da-ms:${totalMs}ms">
+          ? `<div class="direct-attack-motion ${sideCls}" style="--da-ms:${totalMs}ms">
                <div class="da-band"></div>
                <div class="da-streak top"></div>
                <div class="da-streak bot"></div>
@@ -2889,9 +2892,8 @@ export function startDuelScreen(root, ctx, config) {
       case "attack": {
         const tgtName = ev.isDirect ? "Direct Attack!" : (engine.activeAttack?.defenderFaceDown ? "Face-down Monster" : (engine.activeAttack?.defenderCard?.name || "Monster"));
         const attackValue = engine.activeAttack?.attackerAtk ?? engine.getStat(ev.attackerOwner, ev.attackerZone, "atk");
-        const atkBeatMs = ev.isLethal ? 1150 : (ev.isDirect ? Math.round(760 * mul) : Math.round(240 * mul));
+        const atkBeatMs = Math.round((ev.isDirect ? 760 : 240) * mul);
         scheduleVisualBeat(atkBeatMs, () => {
-          sfx.attackImpact(false);
           if (displayedBoard) {
             displayedBoard.activeAttack = {
               attackerOwner: ev.attackerOwner,
@@ -2902,7 +2904,7 @@ export function startDuelScreen(root, ctx, config) {
           }
           showBanner(`${ev.attackerCard?.name || "Monster"} (${attackValue ?? "?"} ATK) → ${tgtName}`);
           triggerAttackCinematics(ev, atkBeatMs);
-        }, { blockInput: Boolean(ev.isLethal || ev.isDirect) });
+        }, { blockInput: ev.isDirect });
         break;
       }
       case "battleGuard": {
@@ -2910,7 +2912,7 @@ export function startDuelScreen(root, ctx, config) {
         scheduleVisualBeat(impact ? 0 : Math.round((ev.kind === "negated" ? 580 : 260) * mul), () => {
           if (displayedBoard) displayedBoard.activeAttack = null;
           if (ev.kind === "negated") {
-            lastAttackTargetScr = null;
+            pendingStrike = null;
             arena?.duelEffects.negate(ev, Math.round(580 * mul));
           }
           showBattleGuard(ev);
@@ -2918,15 +2920,18 @@ export function startDuelScreen(root, ctx, config) {
         break;
       }
       case "attackImpact": {
-        scheduleVisualBeat(Math.round(580 * mul), () => {
+        // The core can confirm fatal damage after BATTLE in the same message batch.
+        // Capture this strike so queued animations never borrow the next attack.
+        const strike = pendingStrike = { lethal: false, speed: Math.max(.85, mul) };
+        scheduleVisualBeat(Math.round(580 * strike.speed), () => {
           if (displayedBoard) displayedBoard.activeAttack = null;
-          lastAttackTargetScr = ev.defenderZone == null ? null
-            : arena.getZoneScreenCenter(ev.defenderOwner, "monsters", ev.defenderZone);
+          if (pendingStrike === strike) pendingStrike = null;
           arena.triggerAttackLunge(ev.attackerOwner, ev.attackerZone, ev.defenderOwner, ev.defenderZone, {
             card: ev.attackerCard,
             atk: ev.attackerAtk,
-            speedMul: mul,
-            onHit: () => sfx.attackImpact(false),
+            speedMul: strike.speed,
+            lethal: strike.lethal,
+            onHit: () => strike.lethal ? sfx.finalBlow() : sfx.attackImpact(false),
           });
         }, { coalesceKind: "attackImpact" });
         break;
@@ -2967,43 +2972,45 @@ export function startDuelScreen(root, ctx, config) {
         break;
       }
       case "finalBlowImpact": {
-        // Final Blow red dome / Z-lightning / side ribbon animation removed per user request; keep clean impact shake & SFX.
-        scheduleVisualBeat(Math.round(360 * mul), () => {
-          sfx.attackImpact(true);
-          bgm.escalateDuelTier(2);
-          arena?.shake(0.45);
-          lethalHoldUntil = Math.max(lethalHoldUntil, performance.now() + 520);
-        });
+        if (pendingStrike && lastBeatKind === "attackImpact") {
+          pendingStrike.lethal = true;
+          pendingStrike.speed = Math.max(1, mul);
+        }
         break;
       }
       case "damage": {
         const spd = getSpeedMode();
         const lpDur = spd === "fast" ? 300 : spd === "slow" ? 600 : 440;
-        const dmgBeatMs = lpDur + 160;
-        const attachToImpact = lastBeatKind === "attackImpact" && lastBeatStartAt >= performance.now() - 20;
-        const beatOpts = attachToImpact
-          ? { coalesceKind: "attackImpact", coalesceStaggerMs: Math.round(270 * mul) }
+        const strike = !ev.isCost && lastBeatKind === "attackImpact"
+          ? pendingStrike : null;
+        pendingStrike = null;
+        const lethal = !ev.isCost && ev.lp <= 0;
+        const beatOpts = strike
+          ? { coalesceKind: "attackImpact", coalesceStaggerMs: Math.round((strike.lethal ? 540 : 270) * strike.speed) }
           : {};
-        scheduleVisualBeat(dmgBeatMs, () => {
+        scheduleVisualBeat(lpDur + (lethal ? 530 : 160), () => {
           animateLp(ev.side, ev.lp);
           triggerLpDamageHit(ev.side, ev.amount, ev.lp);
           const box = root.querySelector(ev.side === 1 ? "#opp-portrait-drop" : ".player-hud");
-          vfx.floatingNumber(box, `-${ev.amount}`, "#ef4444", 1.15);
-          if (lastAttackTargetScr) {
-            vfx.floatingNumber(lastAttackTargetScr, `-${ev.amount}`, "#ff2e4c", 1.35);
-            lastAttackTargetScr = null;
+          if (ev.isCost) vfx.floatingNumber(box, `-${ev.amount}`, "#ef4444", 1.15);
+          if (!strike && !ev.isCost) {
+            if (lethal) sfx.finalBlow();
+            else sfx.attackImpact(ev.amount >= 1500);
           }
-          sfx.attackImpact(ev.amount >= 1500);
           if (ev.lp <= 2500) bgm.escalateDuelTier(2);
-          arena.shake(ev.amount >= 1500 ? 0.36 : 0.16);
+          if (lethal) lethalHoldUntil = Math.max(lethalHoldUntil, performance.now() + lpDur + 360);
+          if (!ev.isCost) arena.shake(lethal ? .78 : damageShake(ev.amount));
         }, beatOpts);
         break;
       }
+      case "lpUpdate": {
+        // Absolute LP changes (e.g. halving or swapping) are neither damage nor recovery.
+        scheduleVisualBeat(Math.round(520 * mul), () => animateLp(ev.side, ev.lp));
+        break;
+      }
       case "heal": {
-        scheduleVisualBeat(Math.round(480 * mul), () => {
+        scheduleVisualBeat(Math.round(520 * mul), () => {
           animateLp(ev.side, ev.lp);
-          const box = root.querySelector(ev.side === 1 ? "#opp-portrait-drop" : ".player-hud");
-          vfx.floatingNumber(box, `+${ev.amount}`, "#34d399");
         });
         break;
       }
@@ -3057,18 +3064,24 @@ export function startDuelScreen(root, ctx, config) {
         }, { coalesceKind: "banish" });
         break;
       }
-      case "discard": {
-        const srcLabel = (ev.sourceName && ev.sourceName !== "Effect") ? ev.sourceName : (engine.lastActivatedCard?.name || "Effect");
-        scheduleVisualBeat(Math.round(780 * mul), () => {
-          if (ev.side === 0 || ev.side === 1) syncHandAfterPlay(ev.side);
+      case "discard":
+      case "cardTransfer": {
+        const move = describeTransfer(ev);
+        if (!move) break;
+        const { from, to, tag, card } = move;
+        const duration = Math.round((from.row === "hand" ? 550 : 460) * mul);
+        scheduleVisualBeat(duration, () => {
+          flyTransfer(arena, root, move, duration);
+          if (from.field) hiddenVisualSlots.add([from.side, from.row, from.zone].join("-"));
+          if (from.row === "hand") syncHandAfterPlay(from.side);
+          if (to.row === "ban") sfx.banish();
+          else sfx.cardFlip();
           pushActionCallout({
-            tag: "HAND DISCARDED",
-            tagClass: "ac-destroy",
-            card: ev.card,
-            detail: `${ev.side === 0 ? (atemTagged ? "Pharaoh Atem's Hand" : "Your Hand") : "CPU Hand"} • ${srcLabel}`,
-            inspect: true,
+            tag, card, side: to.side, faceDown: !card, inspect: Boolean(card),
+            tagClass: to.row === "ban" ? "ac-banish" : to.row === "gy" ? "ac-destroy" : "ac-spell",
+            detail: (from.side === 0 ? "You" : "CPU") + " • " + from.label + " → " + to.label,
           });
-        });
+        }, { coalesceKind: "transfer-" + from.side + from.row + to.row, coalesceStaggerMs: Math.round(105 * mul) });
         break;
       }
       case "phase": {

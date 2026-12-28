@@ -33,3 +33,18 @@ input{width:100%;accent-color:#ffd47c}
 @media(max-height:740px){h2{margin:16px 0 8px}button{min-height:35px}.play{margin-top:18px}}
 
 @media(max-height:850px){aside h2{margin:13px 0 7px}aside button{min-height:34px}.play{margin-top:16px}}
+
+#impacts{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#impacts button,#actions button{font-size:13px;line-height:1.15;padding:5px}
+#impact-hud{position:absolute;inset:0;pointer-events:none}
+.test-shield{position:absolute;width:clamp(82px,15%,180px)}
+.test-route,.test-life{position:absolute;bottom:15%;left:50%;transform:translateX(-50%);font:700 22px var(--font-phase);letter-spacing:1px;color:var(--accent);text-shadow:0 2px 6px #000}
+.test-route{white-space:nowrap}
+.test-life{width:min(50%,460px);background:#081121e8;border-left:3px solid var(--accent);padding:12px 18px;box-shadow:0 6px 40px #0009}
+.test-life.centered{bottom:44%}
+.test-life b{float:right;color:white;font-variant-numeric:tabular-nums}
+.test-life div{background:#222e45;height:12px;margin-top:8px;overflow:hidden}
+.test-life i{display:block;height:100%;background:linear-gradient(90deg,color-mix(in srgb,var(--accent) 45%,black),var(--accent) 92%,white);box-shadow:0 0 14px var(--accent)}
+.test-life span{position:absolute;bottom:112%;right:0;font-size:36px}
+aside .play{position:sticky;bottom:0;background:#090e19;padding:10px 0;z-index:2}
+aside{padding-bottom:0}

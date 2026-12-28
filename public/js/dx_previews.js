@@ -97,7 +97,7 @@ export function createPreviews({scene,plane,card,loader,hero,seal,wave,flare,pil
       return;
     }
     const trap=i===1, monster=i===2, target=i===3, negate=i===4, equip=i===5;
-    const linked=target||equip;
+    const linked=target||equip, activation=i===0||trap;
     const hit=[.48,.35,.53,.86,.94,.98][i];
     const age=t-hit,fade=1-ease((t-duration+.45)/.42);
     const lift=ease(t/hit)*fade;
@@ -124,23 +124,22 @@ export function createPreviews({scene,plane,card,loader,hero,seal,wave,flare,pil
     edge.visible=!negate||t<.42;
     intensity.value=ease(t/.25)*(equip?1:fade);
     shine.value=monster?1.4*impact:0;
-    seal.visible=!monster&&!linked&&!negate&&fade>0;
-    seal.position.set(0,.02,0);
-    seal.scale.setScalar(.83*lift);
+    seal.visible=false;
     pillar.visible=trap&&age>=0&&age<.46;
     pillar.position.set(0,3,-1.12);
     trail.visible=false;
     const px=linked?2:0,pz=linked?-1.55:0;
-    wave.visible=age>=0&&age<.27;
+    wave.visible=!activation&&age>=0&&age<.27;
     wave.position.set(px,.035,pz);
     wave.scale.setScalar(.37+.91*(1-(1-Math.min(1,Math.max(0,age/.27)))**2));
     flare.material.depthTest=false;
-    flare.visible=age>=0&&age<.68;
+    flare.visible=!activation&&age>=0&&age<.68;
     flare.position.set(px,linked ? .34:src.position.y+.18,pz-(linked?0:.12));
     flare.quaternion.copy(camera.quaternion);
     flare.scale.setScalar(target ? .36 : monster ? .65 : .75);
     sparks.position.set(px,linked?0:src.position.y,pz);
-    particles(negate ? -1 : age,0,trap?1.35:negate ? .82:.72);
+    if(activation) sparks.count=0;
+    else particles(negate ? -1 : age,0,negate ? .82:.72);
     if(linked){
       const progress=ease((t-.22)/(hit-.22));
       links.forEach((line,j)=>{

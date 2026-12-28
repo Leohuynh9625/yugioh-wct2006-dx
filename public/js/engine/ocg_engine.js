@@ -654,7 +654,7 @@ export class OcgDuelEngine {
     this.lib = runtime.lib;
     this.humanSide = options.humanSide ?? 0; // 0 = bottom human, -1 = AI vs AI
     this.arenaSamples = options.arenaSamples;
-    this.arenaInterrupted = options.spectateSide0 ? [new Set(),new Set()] : null;
+    this.arenaInterrupted = [new Set(), new Set()];
     this.spectateSide0 = Boolean(options.spectateSide0);
     this.autoResolvePrompts = Boolean(options.autoResolvePrompts);
     this.chainMode = options.chainMode || "AUTO"; // AUTO | ON | OFF
@@ -880,6 +880,7 @@ export class OcgDuelEngine {
   }
 
   startMatch(p0Main, p0Fusion, p1Main, p1Fusion, startingPlayer = 0, seed = null, ruleset = "MR5") {
+    this.arenaInterrupted = [new Set(), new Set()];
     this.aiPlans = [analyzeDeck(p0Main, p0Fusion), analyzeDeck(p1Main, p1Fusion)];
     this.aiPlans.forEach((plan, side) => {
       plan.tactics = identifyStrategy(plan.roles, this.aiConfigs[side]?.bossId);
@@ -1926,11 +1927,11 @@ export class OcgDuelEngine {
             pos: posToString(m.to.position),
             faceDown: posIsFaceDown(m.to.position),
           });
-        } else if (m.from.location === OcgLocation.HAND && m.to.location === OcgLocation.GRAVE && (m.reason & (REASON_DISCARD | REASON_DESTROY)) !== 0) {
+        } else if (m.from.location === OcgLocation.HAND && m.to.location === OcgLocation.GRAVE && (m.reason & REASON_DISCARD) !== 0) {
           this.log(`${this.playerName(m.from.controller)} discarded ${card.name}.`);
-          this.emit("discard", { side: m.from.controller, card, sourceName: "Effect", random: false });
+          this.emit("discard", { side: m.from.controller, from: m.from, to: m.to, card, sourceName: "Effect", random: false });
         } else if (m.from.location === OcgLocation.DECK && m.to.location === OcgLocation.HAND) {
-          this.log(`${this.playerName(m.to.controller)} added ${card.name} from Deck to Hand.`);
+          this.log(`${this.playerName(m.to.controller)} added ${m.to.controller === 0 ? card.name : "a card"} from Deck to Hand.`);
           this.emit("deckSearch", { owner: m.to.controller, card, mode: "TO_HAND", sourceName: "Effect" });
         } else if (fromOnField && m.to.location === OcgLocation.REMOVED) {
           const row = m.from.location === OcgLocation.MZONE ? "monsters" : (m.from.location === OcgLocation.FZONE || m.from.sequence === 5 ? "field" : "backrow");
@@ -1977,6 +1978,12 @@ export class OcgDuelEngine {
             wasFaceDown: posIsFaceDown(m.from.position),
             pos: posToString(m.from.position),
           });
+        } else if (
+          m.from.location && m.from.location !== m.to.location &&
+          [OcgLocation.GRAVE, OcgLocation.REMOVED, OcgLocation.DECK, OcgLocation.EXTRA, OcgLocation.HAND].includes(m.to.location)
+        ) {
+          // Existing destruction, tribute, search and banish beats take precedence.
+          this.emit("cardTransfer", { from: m.from, to: m.to, card });
         }
         return null;
       }
@@ -2098,7 +2105,9 @@ export class OcgDuelEngine {
         return null;
       }
       case OcgMessageType.LPUPDATE: {
+        const previous = this.players[m.player].lp;
         this.players[m.player].lp = m.lp;
+        if (previous !== m.lp) this.emit("lpUpdate", { side: m.player, lp: m.lp });
         return null;
       }
       case OcgMessageType.CONFIRM_CARDS:

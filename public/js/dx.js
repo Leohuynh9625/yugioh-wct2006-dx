@@ -1,3 +1,4 @@
+import { impacts, transfers, createImpactStage } from "./dx_impact.js";
 import { chainStage } from "./ui/chain_stage.js";
 import { attributeEffect } from "./ui/attribute_effects.js";
 import {previews,createPreviews} from "./dx_previews.js";
@@ -17,6 +18,9 @@ const tint=new T.Color(), clock={value:0}, pulse={value:0}, center={value:0};
 let action=0, quality=1, slow=false, t=0, power=3000, last=performance.now();
 const duration=[1.85,1.85,2.1,...previews.map(p=>p[4]),3.4];
 const chainIndex=duration.length-1;
+const transferIndex=duration.length;
+const impactIndex=transferIndex+transfers.length;
+duration.push(...transfers.map(()=>1.75),...impacts.map(p=>p[2]));
 const uniforms={ink:{value:tint},time:clock,flash:pulse,focus:center};
 const vertex=`varying vec2 v;
 void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
@@ -98,6 +102,7 @@ function particles(age,z,strength){
   sparks.count=n;sparks.instanceMatrix.needsUpdate=true;
 }
 const sequences=createPreviews({scene,plane,card,loader,hero,seal,wave,flare,pillar,trail,particles,sparks,camera,clock,center,pulse,uniforms});
+const demos=createImpactStage({scene,camera,hero,enemy,loader,particles,flare,wave,trail,clock,pulse,center,uniforms,hud:$("impact-hud")});
 const auras=new Map();
 let selectedAura,chain;
 const chainExample=[
@@ -107,7 +112,16 @@ const chainExample=[
 ];
 function draw(){
   for(const aura of auras.values()) for(const obj of aura.objects) obj.visible=false;
-  if(action===chainIndex){
+  demos.reset();
+  if(action>=transferIndex){
+    sequences.reset();
+    for(const obj of [enemy.obj,hero.obj,seal,wave,flare,pillar,trail])obj.visible=false;
+    for(const b of bits)b.obj.visible=false;
+    sparks.count=0;
+    flare.material.depthTest=true;
+    if(action>=impactIndex)demos.impact(action-impactIndex,t,power);
+    else demos.transfer(action-transferIndex,t);
+  }else if(action===chainIndex){
     sequences.reset();
     for(const obj of [enemy.obj,hero.obj,seal,wave,flare,pillar,trail])obj.visible=false;
     for(const b of bits)b.obj.visible=false;
@@ -234,24 +248,37 @@ choose('attrs',0,(_,name)=>{
   document.body.style.setProperty('--accent',palette[name]);
 });
 choose('quality',1,i=>{quality=i;resize()});
-for(const [label] of [...previews,["Chain"]]){
+for(const [label] of [...previews,["Chain"],...transfers]){
   const button=document.createElement('button');
   button.textContent=label;
   $('actions').append(button);
 }
-choose('actions',3,(i,name)=>{
+for(const [label] of impacts){
+  const button=document.createElement("button");
+  button.textContent=label;
+  $("impacts").append(button);
+}
+function selectDemo(i,name){
+  const isImpact=i>=impactIndex;
+  const other=$(isImpact?"actions":"impacts");
+  for(const b of other.children)b.setAttribute("aria-pressed","false");
+  $("amount").hidden=i>=3&&!isImpact;
+  document.querySelector('label[for=power]').textContent=isImpact ? i===impactIndex+3?"Recovery":"Damage" : "Attack power";
+  const extra=isImpact?impacts[i-impactIndex]:transfers[i-transferIndex];
   const preview=i===chainIndex ? ["Chain","Chain",null,"#49daff"] : previews[i-3];
-  $('combat').hidden=!!preview;
-  const color=preview?.[3]??combatColor;
+  $('combat').hidden=!!preview||!!extra;
+  const color=extra?.[isImpact?1:3]??preview?.[3]??combatColor;
   tint.set(color).convertLinearToSRGB();
   sparks.material.color.set(color).multiplyScalar(2);
   document.body.style.setProperty('--accent',color);
   name=preview?.[1]??name;
   action=i;$('name').textContent=name;
   document.querySelector('small').textContent=String(i+1).padStart(2,"0")+'  /  FIELD TEST';
-});
+}
+choose("impacts",0,(i,name)=>selectDemo(impactIndex+i,name));
+choose("actions",3,selectDemo);
 $('power').oninput=e=>{power=+e.target.value;$('atk').textContent=power};
-$('power').onchange=()=>$('actions').children[1].click();
+$('power').onchange=()=>action>=impactIndex?replay():$('actions').children[1].click();
 $('slow').onclick=()=>{slow=!slow;$('slow').setAttribute('aria-pressed',String(slow));if(t>=duration[action])replay()};
 $('replay').onclick=replay;
 window.addEventListener('resize',resize);
@@ -260,7 +287,7 @@ renderer.setAnimationLoop(now=>{
   t=Math.min(duration[action],t+Math.min(.08,Math.max(0,now-last)/1000)*(slow ? .25:1));
   last=now;draw();frames++;
   if(now-start>500){
-    $('stats').textContent=Math.round(1000*frames/(now-start))+' FPS  /  '+(action===0?selectedAura.count:sequences.particleCount(action-3))+' PARTICLES';
+    $('stats').textContent=Math.round(1000*frames/(now-start))+' FPS  /  '+(action===0?selectedAura.count:action>=transferIndex?sparks.count:sequences.particleCount(action-3))+' PARTICLES';
     frames=0;start=now;
   }
 });

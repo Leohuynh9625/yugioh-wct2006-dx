@@ -4,21 +4,53 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Yu-Gi-Oh! Ultimate Masters: WCT 2006 DX</title>
+  <link rel="preload" as="image" href="/assets/title_bg.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,500;0,600;0,700;1,700&family=Cinzel:wght@700;800;900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/css/styles.css" />
   <link rel="stylesheet" href="/css/card_gallery.css" />
+  <link rel="stylesheet" href="/css/intro.css" />
 </head>
 <body>
   <canvas id="vfx-canvas"></canvas>
 
   <div id="app">
     <main id="screen-root" class="screen-root">
-      <div class="loading-screen">
-        <div class="spinner-gold"></div>
-        <p>INITIALIZING DUEL SYSTEM...</p>
-      </div>
+      <section class="dx-intro" aria-label="Welcome">
+        <div class="intro-art">
+          <img src="/assets/title_duelist.png" alt="" draggable="false" fetchpriority="high">
+        </div>
+        <button type="button" class="intro-cover" aria-label="Yu-Gi-Oh! Ultimate Masters, World Championship 2006 DX. Press to continue">
+          <span class="intro-brand">
+            <img src="/assets/ultimate_masters.svg" alt="Yu-Gi-Oh! Ultimate Masters" draggable="false">
+            <span class="intro-edition">World Championship 2006 <em>DX</em></span>
+            <span class="intro-prompt">Press to continue</span>
+          </span>
+        </button>
+        <article class="intro-letter" hidden aria-labelledby="intro-heading">
+          <div class="intro-copy" tabindex="0">
+            <p class="intro-kicker">A note from the creator</p>
+            <h1 id="intro-heading">Hi, I’m <span>Notimasen.</span></h1>
+            <p>I’m a pretty average designer and video editor. I’m not much of a tech guy. Turning 30 hit me harder than I expected. I started making this simulator to give the kid in me a chance to play Yu-Gi-Oh! again.</p>
+            <p>The funny thing is, the AI boom took a bite out of my income. But AI also helped me get this game far enough along that I can finally sit down, play a few duels, and unwind.</p>
+            <p>If you’ve lost track of the meta and miss the days when you played like they did in the anime, this is for you. You can take your time looking at the card art, or just sit back and watch two decks go at it.</p>
+            <p>The bosses aren’t exactly geniuses, but they’re worth a shot if you want to test a deck. I’m planning to add best-of-three matches and Side Decks in a future update.</p>
+            <p>If this helps you unwind even a little, I’m glad I made it.</p>
+            <p class="intro-signoff">Sorry for my bad English, and have fun!</p>
+            <div class="intro-credits">
+              <p>I built this with data from <a href="https://ygoprodeck.com/" target="_blank" rel="noopener noreferrer">YGOPRODeck</a> and three projects from Project Ignis. If you can, give them a star on GitHub.</p>
+              <nav aria-label="Project Ignis on GitHub">
+                <a href="https://github.com/ProjectIgnis/BabelCDB" target="_blank" rel="noopener noreferrer">BabelCDB</a>
+                <a href="https://github.com/ProjectIgnis/CardScripts" target="_blank" rel="noopener noreferrer">CardScripts</a>
+                <a href="https://github.com/ProjectIgnis/LFLists" target="_blank" rel="noopener noreferrer">LFLists</a>
+              </nav>
+              <p>To try a deck from YGOPRODeck, copy its YDKE code, paste it into <b>Import</b> in Deck Studio, and give your deck a name.</p>
+            </div>
+          </div>
+          <footer><button type="button" class="intro-enter" disabled>Loading…</button></footer>
+        </article>
+      </section>
     </main>
   </div>
 

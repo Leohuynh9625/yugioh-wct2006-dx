@@ -40,3 +40,22 @@ for(const n of [2,3,4,6,12,30]){
   assert.ok(!freed);
 }
 console.log("PASS DX chain 2-30 links, reverse order, live negation, caption refresh, shared texture ownership");
+
+const { ThreeArena } = await import("../public/js/ui/three_arena.js");
+const classes = new Set();
+const arena = Object.assign(Object.create(ThreeArena.prototype), {
+  container: { classList: {add: name=>classes.add(name),remove: name=>classes.delete(name)} },
+  cardBackTex:tex
+});
+const links=[{chainSize:1,owner:1,card:{name:"Raigeki"},negated:true},
+  {chainSize:2,owner:0,card:{name:"Red-Eyes Dark Dragoon"}}];
+for(let n=0;n<2;n++){
+  arena.showChain(links,1200,()=>{});
+  arena.chain.stage.update(.87);
+  assert.ok(classes.has("is-chain-playing"));
+}
+arena.endChain();
+arena.endChain();
+assert.equal(classes.size,0);
+assert.ok(!freed);
+console.log("PASS HUD suppression survives chain replacement, negation and cleanup");

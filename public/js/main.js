@@ -3,6 +3,7 @@
  * Zero web-dashboard navbars, zero raw <select> chrome, zero emojis.
  */
 
+import { prepareIntro } from "./ui/intro.js";
 import { gameHeader } from "./ui/game_header.js";
 import { arenaReports, mountArenaReports } from "./ui/arena_report.js";
 import { sfx, bgm } from "./audio.js";
@@ -1623,6 +1624,7 @@ async function boot() {
   applyAutoUiScale();
   window.addEventListener("resize", applyAutoUiScale);
   vfx.init();
+  const enterGame = prepareIntro(document.querySelector(".dx-intro"));
 
   const res = await fetch("/api/bootstrap");
   const data = await res.json();
@@ -1673,7 +1675,8 @@ async function boot() {
     }
   });
 
-  navigate("hub");
+  await enterGame();
+  await navigate("hub");
   void syncCardsOnLaunch();
 }
 
@@ -1707,5 +1710,5 @@ async function syncCardsOnLaunch() {
 
 boot().catch((err) => {
   console.error(err);
-  document.getElementById("screen-root").innerHTML = `<div class="loading-screen"><p style="color:#ef4444;">Failed to boot WCT 2006 HD: ${escapeHtml(err.message)}</p></div>`;
+  document.getElementById("screen-root").innerHTML = `<div class="loading-screen"><p style="color:#ef4444;">Failed to boot WCT 2006 DX: ${escapeHtml(err.message)}</p></div>`;
 });

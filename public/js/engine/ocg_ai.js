@@ -1,3 +1,4 @@
+import { familyValue } from "./ai_family_plans.js";
 import { isProtectedPiece, routeValue, holdEffect } from "./ai_archetypes.js";
 /**
  * Tactical OCGCore AI Responder for Yu-Gi-Oh! WCT 2006 HD.
@@ -337,6 +338,7 @@ function evaluateBoardState(engine, selfSide, drawn = 0, prompt = engine.pending
     }
   }
 
+  let visibleAttack = 0;
   let oppAtkSum = 0;
   let maxOppAtk = 0;
   let maxOppFaceUpAtk = 0;
@@ -354,6 +356,7 @@ function evaluateBoardState(engine, selfSide, drawn = 0, prompt = engine.pending
       const atk = engine.getStat(oppSide, z, "atk") ?? (Number(m.card?.atk) || 0);
       const isDef = m.pos === "DEF" && m.card?.frameType !== "link";
       const threatVal = isDef ? (engine.getStat(oppSide, z, "def") ?? 0) : atk;
+      if (!isDef && !cannotAttack(m.card)) visibleAttack += Math.max(0, atk);
       oppAtkSum += Math.max(0, atk);
       maxOppFaceUpAtk = Math.max(maxOppFaceUpAtk, atk);
       maxOppAtk = Math.max(maxOppAtk, threatVal);
@@ -405,6 +408,7 @@ function evaluateBoardState(engine, selfSide, drawn = 0, prompt = engine.pending
     projectedDamage,
     ownMonAtks,
     oppAtkSum,
+    visibleAttack,
     maxOppAtk,
     maxOppFaceUpAtk,
     oppCount,
@@ -1260,7 +1264,10 @@ function pickIdleCmd(engine, prompt, collectOnly = false) {
   const plan = engine.aiPlans?.[player];
   const mods = getTacticalModifiers(engine, player);
   const strategy = (card, action) => arenaBonus(plan, card, action, board, engine.players[player], engine.turn, engine.phase, engine.arenaInterrupted?.[player], tracker.previousArenaCard)
-    + routeValue(plan, card, action, engine.players[player], board);
+    + routeValue(plan, card, action, engine.players[player], board)
+    + familyValue(plan, card, action, engine.players[player], board)
+    // Prefer a different legal line after a negation, without banning retries.
+    - (action === "activate" && plan?.families?.size && engine.arenaInterrupted?.[player]?.has(card?.name) ? 1700 : 0);
   // Preserve OCGCore indices even when all five Exodia pieces must stay in hand.
   const canCommit = (item, setting = false) => {
     const card = getCardInfo(engine, item.code);
@@ -1656,13 +1663,18 @@ function pickIdleCmd(engine, prompt, collectOnly = false) {
         ? 3
         : 4;
   if (prompt.spell_sets.length > 0 && board.ownStCount < maxBackrowCap) {
-    const trapOrQpIdx = prompt.spell_sets.findIndex((s) => {
+    let trapOrQpIdx = -1, bestSet = -Infinity;
+    prompt.spell_sets.forEach((s, idx) => {
       const c = getCardInfo(engine, s.code);
       const ft = (c?.frameType || "").toLowerCase();
       const rc = (c?.race || "").toLowerCase();
-      const emptyHand = plan?.tactics?.id === "kalin_kessler" && ft === "spell" &&
+      const emptyHand = (plan?.families?.has("infernity") || plan?.tactics?.id === "kalin_kessler") && ft === "spell" &&
         engine.players[player].hand.every(card => ["spell", "trap"].includes(card.frameType));
-      return ft === "trap" || rc === "quick-play" || emptyHand;
+      const value = familyValue(plan, c, "set", engine.players[player], board);
+      if ((ft === "trap" || rc === "quick-play" || emptyHand || value > 0) && value > bestSet) {
+        bestSet = value;
+        trapOrQpIdx = idx;
+      }
     });
     if (trapOrQpIdx !== -1) {
       tracker.idleActions++;
@@ -1853,6 +1865,9 @@ function pickChainCmd(engine, prompt) {
     }
 
     let sc = 100 + comboChain + mods.eagerChainBonus;
+    if (!chainingOntoSelf && engine.turnPlayer !== player) {
+      sc += familyValue(engine.aiPlans?.[player], card, "activate", engine.players[player], board);
+    }
     if (BENEFICIAL_CHAIN_NAMES.has(name)) sc += 500;
     if (c.location === OcgLocation.HAND && (lowDesc.includes("special summon this card") || lowDesc.includes("special summon it from your hand"))) {
       sc += 550;
@@ -1963,6 +1978,8 @@ function pickSelectCard(engine, prompt) {
           isOffensiveCardDesc(lastCard))));
 
 
+  const plan = engine.aiPlans?.[player];
+  const state = plan?.families?.size ? evaluateBoardState(engine, player) : null;
   const scored = selects.map((c, idx) => {
     const info = getCardInfo(engine, c.code);
     const isOpp = c.controller !== player;
@@ -2007,6 +2024,16 @@ function pickSelectCard(engine, prompt) {
         }
       }
     }
+    if (state && !isOpp && !isOffensive) {
+      let action;
+      if (hint === 504 && c.location === OcgLocation.DECK) action = "mill";
+      else if (hint === 506) action = "search";
+      else if (isRevive) action = "revive";
+      else if (hint === 509 || c.location === OcgLocation.EXTRA && !isCostMaterial) action = "special";
+      else if ((hint === 500 || hint === 511) && [OcgLocation.HAND,OcgLocation.MZONE].includes(c.location)) action = "material";
+      else if (isCostMaterial && c.location === OcgLocation.HAND && [501,504].includes(hint)) action = "cost";
+      if (action) score += familyValue(plan, info, action, engine.players[player], state);
+    }
     if (isRevive && missingSummonSupport(engine, player, info)) score -= 50000;
     return { idx, score };
   });
@@ -2050,6 +2077,7 @@ function pickSelectTribute(engine, prompt) {
       sacrificeCost = tributeCost(info, liveAtk, slot ? engine.getStat(player, c.sequence, "def") ?? info?.def ?? 0 : 0,
         slot?.faceDown || slot?.pos === "DEF");
     }
+    if (!isOpp) sacrificeCost -= familyValue(engine.aiPlans?.[player], info, "material", engine.players[player]);
     return { idx, val, sacrificeCost };
   });
   items.sort((a, b) => a.sacrificeCost - b.sacrificeCost);
@@ -2110,7 +2138,18 @@ function pickSelectSum(engine, prompt) {
   };
   const baseSums = mustSumVariants(0, 0);
 
-  const optVals = opts.map((o) => decodeSumAmounts(o.amount));
+  // Rank optional Ritual tributes without changing the core's indices, level
+  // variants, mandatory cards, or exact/at-least constraints.
+  const player = prompt.player;
+  const plan = engine.aiPlans?.[player];
+  const order = opts.map((_, i) => i);
+  if (plan?.families?.has("cyberAngel") && opts.some(c => c.location === OcgLocation.HAND)) {
+    const board = evaluateBoardState(engine, player);
+    const values = opts.map(c => c.controller === player && [OcgLocation.HAND,OcgLocation.MZONE].includes(c.location)
+      ? familyValue(plan, getCardInfo(engine, c.code), "material", engine.players[player], board) : 0);
+    order.sort((a,b) => values[b] - values[a]);
+  }
+  const optVals = order.map(i => decodeSumAmounts(opts[i].amount));
   let solution = null;
   let steps = 0;
 
@@ -2122,7 +2161,7 @@ function pickSelectSum(engine, prompt) {
         ? curSum === target
         : (curSum >= target && (picked.length === 0 || curSum - minPickedVal < target));
       if (meetsCount && meetsSum) {
-        solution = [...mustIndicies, ...picked.map((i) => must.length + i)];
+        solution = [...mustIndicies, ...picked.map((i) => must.length + order[i])];
         return;
       }
       if (pos >= opts.length || picked.length >= maxOpt) return;
@@ -2241,7 +2280,10 @@ export function chooseOcgAiResponse(engine, prompt) {
         let lowestKeep = Infinity;
         prompt.select_cards.forEach((sc, idx) => {
           const info = getCardInfo(engine, sc.code);
-          const kv = sc.controller !== prompt.player ? -5000 : scoreCardKeepValue(engine, sc, info);
+          const material = engine.lastSelectMsgCode === 511 && sc.controller === prompt.player &&
+            [OcgLocation.HAND,OcgLocation.MZONE].includes(sc.location);
+          const kv = sc.controller !== prompt.player ? -5000 : scoreCardKeepValue(engine, sc, info)
+            - (material ? familyValue(engine.aiPlans?.[prompt.player], info, "material", engine.players[prompt.player]) : 0);
           if (kv < lowestKeep) {
             lowestKeep = kv;
             bestIdx = idx;

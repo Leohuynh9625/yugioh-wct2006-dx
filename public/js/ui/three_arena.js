@@ -471,6 +471,13 @@ export class ThreeArena {
     this.pendingSpawnOrigin = worldVec ? worldVec.clone() : null;
   }
 
+  endChain() {
+    if (!this.chain) return;
+    this.chain.stage.dispose();
+    this.chain=null;
+    this.container.classList.remove("is-chain-playing");
+  }
+
   showChain(links,duration,onStep) {
     this.chain?.stage.dispose();
     const stage=chainStage(links,card=>{
@@ -478,6 +485,7 @@ export class ThreeArena {
       return art ? this._loadTexture(cardArtUrl(art)) : this.cardBackTex;
     },onStep);
     this.chain={stage,start:performance.now(),duration};
+    this.container.classList.add("is-chain-playing");
     stage.update(0);
   }
 
@@ -599,22 +607,12 @@ export class ThreeArena {
   }
 
   triggerFlipReveal3D(side, row, zone, card, wasFaceDown = true, opts = {}) {
-    const { ringOnly = false, durationMs = 680 } = opts || {};
+    const { durationMs = 680 } = opts || {};
     const key = `${side}-${row}-${zone}`;
     const zObj = this.zoneMap.get(key);
     if (!zObj || !card) return;
     this.recentFlipUntil.set(key, performance.now() + 420);
-    const pos = zObj.group.position;
-
-    const ringGeo = new THREE.RingGeometry(0.28, 0.54, 32);
-    const ringMat = new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide, transparent: true, opacity: 0.95 });
-    const ring = new THREE.Mesh(ringGeo, ringMat);
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.set(pos.x, 0.06, pos.z);
-    this.scene.add(ring);
-    this.fxObjects.push({ mesh: ring, type: "ring", life: 0.62, maxLife: 0.62, maxScale: 3.1 });
-
-    if (!ringOnly) this._startCardLift(side, row, zone, card, { reveal: true, fromSet: wasFaceDown, durationMs });
+    this._startCardLift(side, row, zone, card, { reveal: true, fromSet: wasFaceDown, durationMs });
   }
 
   triggerControlMove3D(fromSide, fromZone, toSide, toZone) {
@@ -1410,19 +1408,19 @@ export class ThreeArena {
     if (this.shakeAmount > 0.005) {
       sx = (Math.random() - 0.5) * this.shakeAmount;
       sy = (Math.random() - 0.5) * this.shakeAmount;
-      this.shakeAmount *= 0.86;
+      this.shakeAmount *= Math.pow(.86, dt * 60);
     } else {
       this.shakeAmount = 0;
     }
     const cam = this.director;
     cam.tick(now, dt);
     // Translate eye and aim together, then dolly along the original view axis.
-    this._panX += (px + sx - this._panX) * .08;
-    this._panY += (py + sy - this._panY) * .08;
-    this.camera.position.x = this.baseCamPos.x + this._panX + cam.x;
-    this.camera.position.y = this.baseCamPos.y * (1 - cam.push) + this._panY;
+    this._panX += (px - this._panX) * .08;
+    this._panY += (py - this._panY) * .08;
+    this.camera.position.x = this.baseCamPos.x + this._panX + cam.x + sx * .52;
+    this.camera.position.y = this.baseCamPos.y * (1 - cam.push) + this._panY + sy * .38;
     this.camera.position.z = this.baseCamPos.z + cam.z - (this.baseCamPos.z - .45) * cam.push;
-    this.camera.lookAt(-.35 + cam.x, 0, .45 + cam.z);
+    this.camera.lookAt(-.35 + cam.x + sx * .52, sy * .38, .45 + cam.z);
 
     // Pulse active attack rings/arc
     if (this.attackArcGroup.children.length) {
@@ -1534,6 +1532,8 @@ export class ThreeArena {
         const s = 1 - p * 0.5;
         fx.mesh.scale.set(s, 1, s);
         fx.mesh.material.opacity = (1 - p) * 0.45;
+      } else if (fx.type === "cardTransfer") {
+        fx.update(p);
       } else if (fx.type === "soulArc") {
         fx.mesh.position.lerpVectors(fx.startPos, fx.endPos, p);
         fx.mesh.position.y += Math.sin(p * Math.PI) * (fx.arcHeight || 1.8);
@@ -1590,8 +1590,7 @@ export class ThreeArena {
     if(this.chain){
       const {stage,start,duration}=this.chain;
       if(now-start>=duration){
-        stage.dispose();
-        this.chain=null;
+        this.endChain();
       }else{
         stage.update((now-start)/duration);
         stage.render(this.renderer,this.camera.aspect);
@@ -1602,8 +1601,7 @@ export class ThreeArena {
 
   destroy() {
     this.disposed = true;
-    this.chain?.stage.dispose();
-    this.chain=null;
+    this.endChain();
     this.duelEffects.destroy();
     window.removeEventListener("resize", this._onResize);
     if (this.renderer?.domElement) {
