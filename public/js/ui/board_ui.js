@@ -134,6 +134,7 @@ export function startDuelScreen(root, ctx, config) {
 
   const isSpectate = mode === "spectate";
   let spectatePaused = false;
+  let cinema = isSpectate && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   function p0Label(possessive = false) {
     if (atemTagged) return possessive ? "Pharaoh Atem's" : "PHARAOH ATEM";
@@ -376,7 +377,8 @@ export function startDuelScreen(root, ctx, config) {
       <!-- Top-Right Utility Controls -->
       <div class="duel-top-utils">
         <button id="btn-duel-bgm" type="button" class="blade-btn blade-dark btn-xs" aria-label="Background music"></button>
-        ${isSpectate ? `<button id="btn-ai-pause" class="blade-btn blade-dark btn-xs" title="Pause / Resume AI Duel">PAUSE</button>` : ""}
+        ${isSpectate ? `<button id="btn-camera" class="blade-btn blade-dark btn-xs" aria-pressed="${cinema}" title="Follow summons and attacks or keep the full board in view">CAM: ${cinema ? "CINEMA" : "BOARD"}</button>
+        <button id="btn-ai-pause" class="blade-btn blade-dark btn-xs" title="Pause / Resume AI Duel">PAUSE</button>` : ""}
         <button id="btn-ai-speed" class="blade-btn blade-dark btn-xs" title="Cycle CPU &amp; action animation speed">SPEED: ${escapeHtml((profile.settings?.aiSpeed || "normal").toUpperCase())}</button>
         ${isSpectate ? "" : `<button id="btn-chain-mode" class="blade-btn blade-dark btn-xs">CHAIN: ${engine.chainMode}</button>`}
         <button id="btn-surrender" class="blade-btn blade-danger btn-xs">EXIT</button>
@@ -837,9 +839,20 @@ export function startDuelScreen(root, ctx, config) {
     maybeScheduleAi();
   });
 
+  if (isSpectate) {
+    arena.director.setEnabled(cinema);
+    root.querySelector("#btn-camera").addEventListener("click", ({ currentTarget }) => {
+      sfx.click();
+      cinema = !cinema;
+      currentTarget.textContent = cinema ? "CAM: CINEMA" : "CAM: BOARD";
+      currentTarget.setAttribute("aria-pressed", String(cinema));
+      arena.director.setEnabled(cinema && !spectatePaused);
+    });
+  }
   root.querySelector("#btn-ai-pause")?.addEventListener("click", (e) => {
     sfx.click();
     spectatePaused = !spectatePaused;
+    arena.director.setEnabled(cinema && !spectatePaused);
     e.currentTarget.textContent = spectatePaused ? "RESUME" : "PAUSE";
     e.currentTarget.classList.toggle("is-paused", spectatePaused);
     if (spectatePaused) {
@@ -2514,6 +2527,10 @@ export function startDuelScreen(root, ctx, config) {
             const sumColor = typeColors[sType] || (isSpecial ? 0x00e5ff : (isBoss ? 0xf5c451 : 0x38bdf8));
             const skip3dFx = isSpecial || ev.isSet || dxSummon || hasFxSummonCutIn || isQuickFx;
             const cutInOffsetSec = timing?.drop ?? (hasFallbackBossCutIn ? fallbackMs / 1000 : 0);
+            if (isSpectate && !ev.isSet) {
+              const point = arena.zoneMap.get(ev.owner + "-monsters-" + ev.zone)?.group.position;
+              arena.director.summon(point, beatMs, cutInOffsetSec * 1000, isBoss || isSpecial, summonStartedAt);
+            }
             arena.triggerSummonEffect(ev.owner, "monsters", ev.zone, sumColor, isBoss, sType, Boolean(ev.fromDeck), cutInOffsetSec, skip3dFx);
             const liveSlot = engine.players[ev.owner]?.monsters[ev.zone] || (card ? {
               uid: `tmp_${ev.owner}_${ev.zone}_${Date.now()}`,

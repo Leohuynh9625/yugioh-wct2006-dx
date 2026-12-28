@@ -518,6 +518,7 @@ export class DuelEffects {
     }
     const color = tint(opts.card,0xffb963);
     const speed = opts.speedMul || 1;
+    this.arena.director?.attack(start, dest, speed);
     const strength = .7+Math.min(5000,Math.max(0,Number(opts.atk)||0))/6000;
     const trail = sprite(scene,"trail",color,1);
     trail.rotation.order = "YXZ";

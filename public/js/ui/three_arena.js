@@ -1,3 +1,4 @@
+import { SpectatorCamera } from "./spectator_camera.js";
 import { chainStage } from "./chain_stage.js";
 import { DuelEffects } from "./duel_effects.js";
 /**
@@ -74,6 +75,8 @@ export class ThreeArena {
     this.scene.background = null;
 
     this.camera = new THREE.PerspectiveCamera(40, this.width / this.height, 0.1, 100);
+    this.director = new SpectatorCamera();
+    this._panX = this._panY = 0;
     this.baseCamPos = new THREE.Vector3(-0.35, 19.0, 15.8);
     this.camera.position.copy(this.baseCamPos);
     this.camera.lookAt(-0.35, 0, 0.35);
@@ -1411,9 +1414,15 @@ export class ThreeArena {
     } else {
       this.shakeAmount = 0;
     }
-    this.camera.position.x += (this.baseCamPos.x + px + sx - this.camera.position.x) * 0.08;
-    this.camera.position.y += (this.baseCamPos.y + py + sy - this.camera.position.y) * 0.08;
-    this.camera.lookAt(-0.35, 0, 0.45);
+    const cam = this.director;
+    cam.tick(now, dt);
+    // Translate eye and aim together, then dolly along the original view axis.
+    this._panX += (px + sx - this._panX) * .08;
+    this._panY += (py + sy - this._panY) * .08;
+    this.camera.position.x = this.baseCamPos.x + this._panX + cam.x;
+    this.camera.position.y = this.baseCamPos.y * (1 - cam.push) + this._panY;
+    this.camera.position.z = this.baseCamPos.z + cam.z - (this.baseCamPos.z - .45) * cam.push;
+    this.camera.lookAt(-.35 + cam.x, 0, .45 + cam.z);
 
     // Pulse active attack rings/arc
     if (this.attackArcGroup.children.length) {
