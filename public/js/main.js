@@ -34,6 +34,7 @@ const state = {
   profile: null,
   banlist: null,
   updateMeta: null,
+  passcodeAliases: null,
   byId: new Map(),
   byName: new Map(),
   ocgRuntime: null,
@@ -64,6 +65,7 @@ function installCatalog(data) {
   state.packs = data.packs;
   state.banlist = data.banlist || null;
   state.updateMeta = data.updateMeta || null;
+  state.passcodeAliases = data.passcodeAliases || {};
   const lookup = buildCardLookup(state.cards);
   state.byId.clear();
   for (const [k, v] of lookup.byId.entries()) state.byId.set(k, v);
@@ -261,6 +263,7 @@ async function navigate(screenName, extra = null) {
     profile: state.profile,
     banlist: state.banlist,
     updateMeta: state.updateMeta,
+    passcodeAliases: state.passcodeAliases,
     byId: state.byId,
     byName: state.byName,
     ocgRuntime: state.ocgRuntime,
@@ -449,7 +452,25 @@ function renderCampaign(root, ctx, bossId) {
   const reward = dp => `+${dp.toLocaleString("en-US")} DP`;
 
   let cachedResolver = null;
-  const getResolver = () => (cachedResolver ||= buildDeckResolver(ctx.cards));
+  let cachedGlitchOcgMap = null;
+  const getResolver = () => (cachedResolver ||= buildDeckResolver(ctx.cards, ctx.passcodeAliases));
+  const ensureGlitchOcgMap = async () => {
+    if (state.ocgRuntime?.cardsMap && Object.keys(state.ocgRuntime.cardsMap).length > 0) {
+      return state.ocgRuntime.cardsMap;
+    }
+    if (cachedGlitchOcgMap) return cachedGlitchOcgMap;
+    try {
+      const r = await fetch("/api/ocg/cards");
+      if (r.ok) {
+        const d = await r.json();
+        cachedGlitchOcgMap = d?.cards || {};
+        return cachedGlitchOcgMap;
+      }
+    } catch {
+      // Ignore offline/missing fallback
+    }
+    return null;
+  };
 
   function openGlitchDeckModal() {
     const modalRoot = document.getElementById("modal-root");
@@ -531,7 +552,8 @@ function renderCampaign(root, ctx, bossId) {
     const fileInput = modalRoot.querySelector("#glitch-ydk-file");
     const statusEl = modalRoot.querySelector("#glitch-parse-status");
 
-    function updateStatusFromText() {
+    let glitchOcgFetchStarted = false;
+    async function updateStatusFromText() {
       const raw = textarea.value.trim();
       if (!raw) {
         if (stagedDeckIds) {
@@ -542,7 +564,13 @@ function renderCampaign(root, ctx, bossId) {
         return null;
       }
       stagedDeckIds = null;
-      const parsed = parseDeckInput(raw, getResolver(), state.ocgRuntime?.cardsMap || null);
+      let ocgMap = state.ocgRuntime?.cardsMap || cachedGlitchOcgMap || null;
+      let parsed = parseDeckInput(raw, getResolver(), ocgMap);
+      if (parsed.unresolvedCodes.length > 0 && !ocgMap && !glitchOcgFetchStarted) {
+        glitchOcgFetchStarted = true;
+        ocgMap = await ensureGlitchOcgMap();
+        parsed = parseDeckInput(textarea.value.trim(), getResolver(), ocgMap);
+      }
       const warn = parsed.notFound.length
         ? ` • <span style="color:#f87171">${parsed.notFound.length} unknown skipped</span>`
         : "";
@@ -585,7 +613,8 @@ function renderCampaign(root, ctx, bossId) {
       sfx.click();
       let finalIds = stagedDeckIds;
       if (!finalIds && textarea.value.trim()) {
-        const parsed = parseDeckInput(textarea.value, getResolver(), state.ocgRuntime?.cardsMap || null);
+        const ocgMap = state.ocgRuntime?.cardsMap || cachedGlitchOcgMap || (await ensureGlitchOcgMap());
+        const parsed = parseDeckInput(textarea.value, getResolver(), ocgMap);
         finalIds = { mainIds: parsed.mainIds, fusionIds: parsed.fusionIds };
       }
       if (!finalIds || finalIds.mainIds.length < 20) {
@@ -1398,9 +1427,10 @@ function renderSettings(root, ctx) {
           ctx.cards = state.cards;
           ctx.banlist = state.banlist;
           ctx.updateMeta = state.updateMeta;
+          ctx.passcodeAliases = state.passcodeAliases;
           const added = job.result?.addedCards ?? 0;
           notify(`Database updated! ${added} new · ${job.result?.upgradedCards || 0} released.`, "success");
-          renderSettings(root, { ...ctx, cards: state.cards, banlist: state.banlist, updateMeta: state.updateMeta });
+          renderSettings(root, { ...ctx, cards: state.cards, banlist: state.banlist, updateMeta: state.updateMeta, passcodeAliases: state.passcodeAliases });
         }
         return;
       }
@@ -1612,6 +1642,7 @@ async function boot() {
   state.profile.settings = { ...(state.profile.settings || {}), includeUnreleased: true };
   state.banlist = data.banlist || null;
   state.updateMeta = data.updateMeta || null;
+  state.passcodeAliases = data.passcodeAliases || {};
 
   const lookup = buildCardLookup(state.cards);
   state.byId = lookup.byId;

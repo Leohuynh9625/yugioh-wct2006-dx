@@ -514,32 +514,33 @@ export class DuelEffects {
     const color = tint(opts.card,0xffb963);
     const speed = opts.speedMul || 1;
     const lethal = Boolean(opts.lethal);
-    this.arena.director?.attack(start, dest, speed * (lethal ? 2 : 1));
+    const windup = lethal ? .34 : .18;
+    const impact = lethal ? .43 : .27;
+    const duration = lethal ? 1350 : 580;
+    this.arena.director?.attack(start, dest, speed * (impact / .27));
     const strength = .7+Math.min(5000,Math.max(0,Number(opts.atk)||0))/6000;
     const trail = sprite(scene,"trail",color,1);
     trail.rotation.order = "YXZ";
     trail.rotation.y = Math.atan2(-dir.x,-dir.z);
     const origin = a.mesh.position.clone();
     let struck = false;
-    this.play((lethal ? 940 : 580)*speed, ms => {
-      // Even on a slow frame, show the contact pose before starting recoil.
-      // Stretch the last 90 ms of the dash and hold contact for another 90 ms.
+    this.play(duration*speed, ms => {
+      // Pin the first contact frame if rendering skipped over the hit.
       const clock = ms/(1000*speed);
-      const elapsed = !lethal || clock < .18 ? clock :
-        clock < .54 ? .18+(clock-.18)*.25 : Math.max(.27,clock-.36);
-      const t = !struck && elapsed>=.27 && elapsed<.52 ? .27 : elapsed;
-      const age = t-.27;
-      const wind = smooth(t/.18);
-      const dash = clamp((t-.18)/.09);
-      const drive = dash*(.15+.85*dash);
-      const back = clamp((age-.026)/.245);
-      const recoil = 1-(1-back)**3;
+      const t = !struck && clock>=impact && clock<(lethal ? 1.35 : .52) ? impact : clock;
+      const age = t-impact;
+      const wind = smooth(t/windup);
+      const dash = clamp((t-windup)/(impact-windup));
+      const drive = lethal ? dash*dash : dash*(.15+.85*dash);
+      const back = lethal ? clamp((t-.49)/.86) : clamp((age-.026)/.245);
+      const recoil = 1-(1-back)**(lethal ? 2 : 3);
       const lift = wind*(1-drive)+Math.sin(Math.PI*back);
-      const pull = .56*strength*wind*(1-drive)+.1*Math.sin(Math.PI*clamp((age-.13)/.18))**2;
+      const pull = lethal ? 1.28*wind*(1-drive)
+        : .56*strength*wind*(1-drive)+.1*Math.sin(Math.PI*clamp((age-.13)/.18))**2;
       const m = a.mesh;
       if(cardMeshes.get(attKey)===a) {
         m.position.lerpVectors(origin,start,wind).lerp(end,drive*(1-recoil)).addScaledVector(dir,-pull);
-        m.position.y += .63*lift;
+        m.position.y += lethal ? 1.52*wind*(1-drive) + 1.85*4*back*(1-back) : .63*lift;
         m.rotation.set(.28*lift,a.targetRotY-.14*lift,a.targetRotZ+.12*lift);
         const rush = direct ? drive*(1-recoil) : 0;
         m.scale.setScalar(a.baseScale*(1+ rush*(defSide===0 ? .68 : .22)));

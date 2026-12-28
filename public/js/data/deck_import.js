@@ -21,11 +21,19 @@ function cleanNameQuery(str) {
     .trim();
 }
 
-export function buildDeckResolver(cards) {
+export function buildDeckResolver(cards, passcodeAliases = null) {
   const byId = new Map();
   const byArtId = new Map();
   const byNameLower = new Map();
   const byNameNorm = new Map();
+
+  const indexName = (raw, card) => {
+    if (!raw) return;
+    const low = cleanNameQuery(raw).toLowerCase();
+    if (low && !byNameLower.has(low)) byNameLower.set(low, card);
+    const norm = normalizeCardName(raw);
+    if (norm && !byNameNorm.has(norm)) byNameNorm.set(norm, card);
+  };
 
   for (const c of cards || []) {
     if (!c || c.isToken || c.frameType === "token") continue;
@@ -35,22 +43,21 @@ export function buildDeckResolver(cards) {
     const artNum = Number(c.artId || 0);
     if (artNum > 0 && !byArtId.has(artNum)) byArtId.set(artNum, c);
 
-    if (c.name) {
-      const low = cleanNameQuery(c.name).toLowerCase();
-      if (low && !byNameLower.has(low)) byNameLower.set(low, c);
-      const norm = normalizeCardName(c.name);
-      if (norm && !byNameNorm.has(norm)) byNameNorm.set(norm, c);
-    }
-    if (c.romName) {
-      const rLow = cleanNameQuery(c.romName).toLowerCase();
-      if (rLow && !byNameLower.has(rLow)) byNameLower.set(rLow, c);
-      const rNorm = normalizeCardName(c.romName);
-      if (rNorm && !byNameNorm.has(rNorm)) byNameNorm.set(rNorm, c);
+    indexName(c.name, c);
+    indexName(c.romName, c);
+  }
+
+  for (const c of cards || []) {
+    if (!c || c.isToken || c.frameType === "token") continue;
+    indexName(c.altName, c);
+    if (Array.isArray(c.altNames)) {
+      for (const alt of c.altNames) indexName(alt, c);
     }
   }
 
   // Direct catalog IDs always win. Also support older saves exported before
-  // an earlier updater replaced a temporary ID with its final passcode.
+  // an earlier updater replaced a temporary ID with its final passcode, plus
+  // updater-synced beta_id / alternate-art passcode aliases.
   const aliases = new Map();
   for (const card of byId.values()) {
     const code = deckCode(card);
@@ -61,6 +68,16 @@ export function buildDeckResolver(cards) {
   for (const [oldId, code, name] of releaseCodes) {
     const released = byId.get(code);
     if (released?.name === name && !byId.has(oldId) && !byArtId.has(oldId)) aliases.set(oldId, released);
+  }
+  if (passcodeAliases && typeof passcodeAliases === "object") {
+    for (const [rawExt, rawTarget] of Object.entries(passcodeAliases)) {
+      const extCode = Number(rawExt);
+      const targetCode = Number(rawTarget);
+      if (!Number.isFinite(extCode) || extCode <= 0 || !Number.isFinite(targetCode) || targetCode <= 0) continue;
+      if (byId.has(extCode) || byArtId.has(extCode) || aliases.has(extCode)) continue;
+      const target = byId.get(targetCode) || byArtId.get(targetCode) || aliases.get(targetCode);
+      if (target) aliases.set(extCode, target);
+    }
   }
 
   function resolveByName(rawName) {
@@ -82,15 +99,22 @@ export function buildDeckResolver(cards) {
     if (ocgCardsMap) {
       const entry = ocgCardsMap[String(num)];
       if (entry) {
-        const alias = Number(entry.alias || 0);
-        if (alias > 0) {
-          if (byId.has(alias)) return byId.get(alias);
-          if (byArtId.has(alias)) return byArtId.get(alias);
-          if (aliases.get(alias)) return aliases.get(alias);
-        }
         if (entry.name) {
           const byN = resolveByName(entry.name);
           if (byN) return byN;
+        }
+        const alias = Number(entry.alias || 0);
+        if (alias > 0) {
+          const aliasEntry = ocgCardsMap[String(alias)];
+          const sameCardName =
+            !entry.name ||
+            !aliasEntry?.name ||
+            normalizeCardName(entry.name) === normalizeCardName(aliasEntry.name);
+          if (sameCardName) {
+            if (byId.has(alias)) return byId.get(alias);
+            if (byArtId.has(alias)) return byArtId.get(alias);
+            if (aliases.get(alias)) return aliases.get(alias);
+          }
         }
       }
     }
@@ -238,7 +262,7 @@ export function parseDeckInput(rawText, resolver, ocgCardsMap = null) {
 
   const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   const nonComment = lines.filter((l) => !l.startsWith("#") && !l.startsWith("!"));
-  const codeLines = nonComment.filter((l) => /^\d{4,9}$/.test(l));
+  const codeLines = nonComment.filter((l) => /^\d{4,10}$/.test(l));
   const hasYdkMarkers = lines.some((l) => /^(#main|#extra|!side|#created by)/i.test(l));
   const isYdk = hasYdkMarkers || (nonComment.length > 0 && codeLines.length / nonComment.length >= 0.6);
 
@@ -250,7 +274,7 @@ export function parseDeckInput(rawText, resolver, ocgCardsMap = null) {
       if (/^#extra\b/i.test(line)) { section = "extra"; continue; }
       if (/^!side\b/i.test(line)) { section = "side"; continue; }
       if (line.startsWith("#") || line.startsWith("//")) continue;
-      if (!/^\d{4,9}$/.test(line)) continue;
+      if (!/^\d{4,10}$/.test(line)) continue;
       if (section === "side") {
         sideSkipped++;
         continue;
@@ -306,7 +330,7 @@ export function parseDeckInput(rawText, resolver, ocgCardsMap = null) {
       continue;
     }
 
-    if (/^\d{4,9}$/.test(line)) {
+    if (/^\d{4,10}$/.test(line)) {
       const code = Number(line);
       const card = resolver.resolveByCode(code, ocgCardsMap);
       if (card) pushCard(card, 1);

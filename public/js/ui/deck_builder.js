@@ -90,7 +90,7 @@ export function renderDeckBuilder(root, ctx) {
   };
 
   let working = getDeckData(currentDeckId);
-  const deckResolver = buildDeckResolver(cards);
+  const deckResolver = buildDeckResolver(cards, ctx.passcodeAliases);
   let filterQuery = "";
   let filterFrame = "ALL";
   let filterAttr = "ALL";
@@ -536,7 +536,15 @@ export function renderDeckBuilder(root, ctx) {
       if (filterFrame === "SPELL" && c.frameType !== "spell") return false;
       if (filterFrame === "TRAP" && c.frameType !== "trap") return false;
       if (filterAttr !== "ALL" && (c.attribute || "").toUpperCase() !== filterAttr) return false;
-      if (q && !c.name.toLowerCase().includes(q) && !(c.desc || "").toLowerCase().includes(q)) return false;
+      if (q) {
+        const hit =
+          c.name.toLowerCase().includes(q) ||
+          (c.altName || "").toLowerCase().includes(q) ||
+          (c.desc || "").toLowerCase().includes(q) ||
+          String(c.id) === q ||
+          String(deckCode(c)) === q;
+        if (!hit) return false;
+      }
       return true;
     });
 

@@ -25,7 +25,7 @@ import {
 import { chooseOcgAiResponse, describeAiResponse } from "../engine/ocg_ai.js";
 import { resolveMatchRuleset } from "../engine/boss_profiles.js";
 import { AtemTagController, checkAtemAwakening, isAtemTagAllowed } from "../engine/atem_tag.js";
-import { ThreeArena } from "./three_arena.js";
+import { ThreeArena, summonForce } from "./three_arena.js";
 import { createHdCard, renderCardInspector, createInspectorHover, scrollInspectorDescription, artCropUrl, artFullUrl, escapeHtml, createGlitchAvatarHtml, SVG_ICONS } from "./card_render.js";
 import { resolveCardSkin, createInspectorFoilHost } from "./card_foil.js";
 import { listCounters } from "../data/counters.js";
@@ -1463,6 +1463,7 @@ export function startDuelScreen(root, ctx, config) {
     const spd = getSpeedMode();
     const dur = spd === "fast" ? 300 : spd === "slow" ? 600 : 440;
     lpEnergy(root.querySelector(`#lp-fill-${side}`), root.querySelector(`#lp-num-${side}`), targetLp > startLp, dur);
+    let lastTick = -1;
     const step = (now) => {
       if (destroyed) return;
       const p = Math.max(0, Math.min(1, (now - startT) / dur));
@@ -1473,7 +1474,11 @@ export function startDuelScreen(root, ctx, config) {
       if (numEl) numEl.textContent = cur;
       if (fillEl) fillEl.style.width = `${Math.max(0, Math.min(100, (cur / 8000) * 100))}%`;
       if (p < 1) {
-        if (Math.random() < 0.35) sfx.lpTick();
+        const tick = Math.floor((now - startT) / 60);
+        if (tick > lastTick) {
+          lastTick = tick;
+          sfx.lpTick();
+        }
         lpAnimTimers[side] = requestAnimationFrame(step);
       }
     };
@@ -1939,10 +1944,8 @@ export function startDuelScreen(root, ctx, config) {
       `;
     }).join("");
 
-    const firstCardName = (rawLinks[0]?.card?.name || "CARD ACTIVATED").toUpperCase();
     layer.innerHTML = `
       <div class="md-chain-clash" id="md-chain-stage" style="--chain-card-w:${cardW}px;">
-        <div class="md-chain-step-banner" id="md-chain-banner">CHAIN LINK 1 &bull; ${escapeHtml(firstCardName)}</div>
         ${segmentsHtml.join("")}
         <div class="md-chain-word">${n >= 3 ? `CHAIN &times;${n}` : "CHAIN"}</div>
         ${cardsHtml}
@@ -1950,7 +1953,6 @@ export function startDuelScreen(root, ctx, config) {
     `;
 
     const stage = layer.querySelector("#md-chain-stage");
-    const banner = layer.querySelector("#md-chain-banner");
     const cardEls = Array.from(layer.querySelectorAll(".md-chain-card"));
     const segEls = Array.from(layer.querySelectorAll(".md-chain-seg"));
 
@@ -1959,13 +1961,11 @@ export function startDuelScreen(root, ctx, config) {
     for (let i = 1; i < n; i++) {
       const tid = setTimeout(() => {
         calloutTimers.delete(tid);
-        if (destroyed || cinematicSeq !== mySeq || !stage || !banner) return;
+        if (destroyed || cinematicSeq !== mySeq || !stage) return;
         sfx.chainClank();
         segEls[i - 1]?.classList.add("is-linked");
         cardEls[i]?.classList.add("is-visible");
         if (i === n - 1) stage.classList.add("is-linked-all");
-        const nm = (rawLinks[i]?.card?.name || "CARD").toUpperCase();
-        banner.textContent = `CHAIN LINK ${rawLinks[i].chainSize || i + 1} • RESPONSE: ${nm}`;
       }, i * stepBuildMs);
       calloutTimers.add(tid);
     }
@@ -1976,7 +1976,7 @@ export function startDuelScreen(root, ctx, config) {
       const k = n - 1 - r;
       const tid = setTimeout(() => {
         calloutTimers.delete(tid);
-        if (destroyed || cinematicSeq !== mySeq || !stage || !banner) return;
+        if (destroyed || cinematicSeq !== mySeq || !stage) return;
         if (r === 0) sfx.reveal();
         cardEls.forEach((el, idx) => {
           if (idx > k) {
@@ -1993,11 +1993,6 @@ export function startDuelScreen(root, ctx, config) {
           if (isNeg) segEls[k].classList.add("is-negated-link");
         }
         if (isNeg && elK) elK.classList.add("is-negated");
-        const lnkNum = rawLinks[k]?.chainSize || k + 1;
-        const nm = (rawLinks[k]?.card?.name || "ACTION").toUpperCase();
-        banner.textContent = isNeg
-          ? `LINK ${lnkNum} NEGATED: ${nm}!`
-          : `RESOLVING LINK ${lnkNum}: ${nm}`;
       }, resolveStartMs + r * stepResolveMs);
       calloutTimers.add(tid);
     }
@@ -2452,20 +2447,26 @@ export function startDuelScreen(root, ctx, config) {
         const sType = ev.summonType || (ev.isSet ? "SET" : ev.isSpecial ? "SPECIAL" : "NORMAL");
         const isExtraType = ["FUSION", "SYNCHRO", "XYZ", "LINK"].includes(sType) || ev.slot?.card?.isExtra;
         const isSpecial = ["SPECIAL", "FUSION", "SYNCHRO", "XYZ", "LINK", "PENDULUM", "RITUAL"].includes(sType) || Boolean(ev.isSpecial);
-        const isTribute = sType === "TRIBUTE" || Boolean(ev.tributeZones?.length);
+        const sources = ev.tributeSources?.length ? ev.tributeSources
+          : (ev.tributeZones || []).map(zone => ({ owner: ev.owner, zone }));
+        const isTribute = sources.length > 0 || sType === "TRIBUTE";
+        const tributeMs = Math.round(760 * mul);
+        const dropMs = Math.round(310 * mul);
         const card = ev.card || ev.slot?.card || null;
         const isBoss = !ev.isSet && Boolean(card && ((card.level || 1) >= 7 || isExtraType || (card.atk || 0) >= 2400));
 
         const rawLv = Number(card?.level || card?.linkRating || 4);
         const fxLv = isExtraType ? Math.max(5, rawLv) : (isBoss ? Math.max(5, rawLv) : rawLv);
-        const hasFxSummonCutIn = Boolean(!ev.isSet && card && duelFX && fxLv >= 5);
-        const dxSummon = !ev.isSet && !isSpecial && !hasFxSummonCutIn && !isBoss && !ev.fromDeck;
-        const isQuickFx = Boolean(!ev.isSet && card && duelFX && fxLv < 5);
-        const hasFallbackBossCutIn = Boolean(!duelFX && isBoss && card);
+        const force = ev.isSet ? 0 : summonForce(card, isBoss, sources.length);
+        const hasFxSummonCutIn = Boolean(!isTribute && !ev.isSet && card && duelFX && fxLv >= 5);
+        const dxSummon = !isTribute && !ev.isSet && !isSpecial && !hasFxSummonCutIn && !isBoss && !ev.fromDeck;
+        const isQuickFx = Boolean(!isTribute && !ev.isSet && card && duelFX && fxLv < 5);
+        const hasFallbackBossCutIn = Boolean(!isTribute && !duelFX && isBoss && card);
         const hasFusionVortex = Boolean(isExtraType && Array.isArray(ev.materials) && ev.materials.length >= 1);
         const timing = hasFxSummonCutIn ? duelFX.summonTiming : null;
         const fallbackMs = hasFusionVortex ? 2250 : 1350;
-        const cutInDurMs = timing ? Math.ceil(timing.end * 1000) + 40 : (hasFallbackBossCutIn ? fallbackMs + 400 : 0);
+        const cutInDurMs = isTribute ? tributeMs + dropMs + Math.ceil(260 + 240 * force)
+          : timing ? Math.ceil(timing.end * 1000) + 40 : (hasFallbackBossCutIn ? fallbackMs + 400 : 0);
         const beatMs = cutInDurMs > 0
           ? cutInDurMs
           : (isQuickFx ? Math.round(520 * mul) : Math.round((isSpecial ? 840 : ev.isSet ? 420 : 620) * mul));
@@ -2487,20 +2488,22 @@ export function startDuelScreen(root, ctx, config) {
           const summonStartedAt = performance.now();
           syncHandAfterPlay(0);
           syncHandAfterPlay(1);
-          if (isSpecial && !ev.isSet) sfx.specialSummon(isExtraType);
-          else if (ev.isSet) sfx.click();
+          if (isTribute) sfx.tributeSoul();
+          else if (ev.isSet) sfx.setCard();
+          else if (sType === "RITUAL" || (isSpecial && card?.frameType === "ritual")) sfx.ritualSummon();
+          else if (isSpecial) sfx.specialSummon(isExtraType);
           else sfx.summon(isBoss);
 
           if (!ev.isSet && card && (isBoss || (card.atk || 0) >= 2500 || (isExtraType && (card.atk || 0) >= 2200))) {
             bgm.escalateDuelTier(1);
           }
 
-          if (ev.tributeZones?.length && arena) {
-            sfx.tributeSoul();
-            for (const tz of ev.tributeZones) {
-              hiddenVisualSlots.add(`${ev.owner}-monsters-${tz}`);
-              arena.tributeCard(ev.owner, tz, Math.round(300 * mul));
+          if (isTribute && arena) {
+            for (const { owner, zone } of sources) {
+              hiddenVisualSlots.add(`${owner}-monsters-${zone}`);
+              if (displayedBoard?.players?.[owner]?.monsters) displayedBoard.players[owner].monsters[zone] = null;
             }
+            arena.triggerTributeSummon(sources, ev.owner, ev.zone, summonStartedAt, tributeMs);
           }
           if (ev.materialZones?.length && arena) {
             for (const mz of ev.materialZones) {
@@ -2519,8 +2522,8 @@ export function startDuelScreen(root, ctx, config) {
               PENDULUM: 0x10b981,
             };
             const sumColor = typeColors[sType] || (isSpecial ? 0x00e5ff : (isBoss ? 0xf5c451 : 0x38bdf8));
-            const skip3dFx = isSpecial || ev.isSet || dxSummon || hasFxSummonCutIn || isQuickFx;
-            const cutInOffsetSec = timing?.drop ?? (hasFallbackBossCutIn ? fallbackMs / 1000 : 0);
+            const skip3dFx = isTribute || isSpecial || ev.isSet || dxSummon || hasFxSummonCutIn || isQuickFx;
+            const cutInOffsetSec = isTribute ? tributeMs / 1000 : timing?.drop ?? (hasFallbackBossCutIn ? fallbackMs / 1000 : 0);
             if (isSpectate && !ev.isSet) {
               const point = arena.zoneMap.get(ev.owner + "-monsters-" + ev.zone)?.group.position;
               arena.director.summon(point, beatMs, cutInOffsetSec * 1000, isBoss || isSpecial, summonStartedAt);
@@ -2537,14 +2540,15 @@ export function startDuelScreen(root, ctx, config) {
             hiddenVisualSlots.delete(`${ev.owner}-monsters-${ev.zone}`);
             if (liveSlot) {
               arena.syncSingleSlot(ev.owner, "monsters", ev.zone, liveSlot, true);
-              if (ev.isSet) {
+              if (ev.isSet && !isTribute) {
                 arena.duelEffects.placeCard("Set",ev.owner,"monsters",ev.zone,beatMs);
               } else if (dxSummon) {
                 arena.duelEffects.summon(`${ev.owner}-monsters-${ev.zone}`, card, beatMs);
               } else if (cutInOffsetSec) {
                 arena.scheduleSummonDrop(ev.owner, ev.zone, summonStartedAt + cutInOffsetSec * 1000,
-                  timing ? (timing.impact - timing.drop) * 1000 : 280);
-                if (!isSpecial) arena.duelEffects.summonAttribute(ev.owner + "-monsters-" + ev.zone, card);
+                  isTribute ? dropMs : timing ? (timing.impact - timing.drop) * 1000 : 280,
+                  force, isTribute ? () => ev.isSet ? sfx.setCard() : sfx.summon(isBoss) : null, isTribute);
+                if (!isSpecial && !ev.isSet) arena.duelEffects.summonAttribute(ev.owner + "-monsters-" + ev.zone, card);
               }
               if (!ev.isSet && isSpecial) {
                 hasGate = arena.duelEffects.specialSummon(ev.owner + "-monsters-" + ev.zone, sType, beatMs, summonStartedAt);
@@ -2555,7 +2559,7 @@ export function startDuelScreen(root, ctx, config) {
             }
           }
 
-          if (!dxSummon && !ev.isSet && card && duelFX && (!hasGate || hasFxSummonCutIn)) {
+          if (!isTribute && !dxSummon && !ev.isSet && card && duelFX && (!hasGate || hasFxSummonCutIn)) {
             const scr = arena?.getZoneScreenCenter(ev.owner, "monsters", ev.zone);
             const vw = window.innerWidth || 1280;
             const vh = window.innerHeight || 800;
@@ -2627,7 +2631,7 @@ export function startDuelScreen(root, ctx, config) {
       case "set":
         scheduleVisualBeat(Math.round(520 * mul), () => {
           if (ev.owner === 0 || ev.owner === 1) syncHandAfterPlay(ev.owner);
-          sfx.click();
+          sfx.setCard();
           if (arena && ev.zone !== undefined) {
             const row = ev.zone === "FIELD" ? "field" : "backrow";
             const slot = row === "field" ? engine.players[ev.owner]?.fieldSpell : engine.players[ev.owner]?.backrow[ev.zone];
@@ -2894,6 +2898,7 @@ export function startDuelScreen(root, ctx, config) {
         const attackValue = engine.activeAttack?.attackerAtk ?? engine.getStat(ev.attackerOwner, ev.attackerZone, "atk");
         const atkBeatMs = Math.round((ev.isDirect ? 760 : 240) * mul);
         scheduleVisualBeat(atkBeatMs, () => {
+          if (ev.isDirect) sfx.phaseSlash();
           if (displayedBoard) {
             displayedBoard.activeAttack = {
               attackerOwner: ev.attackerOwner,
@@ -2926,12 +2931,17 @@ export function startDuelScreen(root, ctx, config) {
         scheduleVisualBeat(Math.round(580 * strike.speed), () => {
           if (displayedBoard) displayedBoard.activeAttack = null;
           if (pendingStrike === strike) pendingStrike = null;
+          if (ev.defenderZone === null) sfx.directRush();
           arena.triggerAttackLunge(ev.attackerOwner, ev.attackerZone, ev.defenderOwner, ev.defenderZone, {
             card: ev.attackerCard,
             atk: ev.attackerAtk,
             speedMul: strike.speed,
             lethal: strike.lethal,
-            onHit: () => strike.lethal ? sfx.finalBlow() : sfx.attackImpact(false),
+            onHit: () => {
+              if (strike.lethal) sfx.finalBlow();
+              else if (strike.directDamage) sfx.directHit(strike.directDamage >= 1500);
+              else if (ev.defenderZone !== null) sfx.attackImpact(false);
+            },
           });
         }, { coalesceKind: "attackImpact" });
         break;
@@ -2984,17 +2994,20 @@ export function startDuelScreen(root, ctx, config) {
         const strike = !ev.isCost && lastBeatKind === "attackImpact"
           ? pendingStrike : null;
         pendingStrike = null;
+        if (strike && ev.isDirectHit) strike.directDamage = ev.amount;
         const lethal = !ev.isCost && ev.lp <= 0;
         const beatOpts = strike
-          ? { coalesceKind: "attackImpact", coalesceStaggerMs: Math.round((strike.lethal ? 540 : 270) * strike.speed) }
+          ? { coalesceKind: "attackImpact", coalesceStaggerMs: Math.round((strike.lethal ? 430 : 270) * strike.speed) }
           : {};
-        scheduleVisualBeat(lpDur + (lethal ? 530 : 160), () => {
+        const damageMs = Math.max(lpDur + (lethal ? 530 : 160), strike?.lethal ? Math.ceil(920 * strike.speed) : 0);
+        scheduleVisualBeat(damageMs, () => {
           animateLp(ev.side, ev.lp);
           triggerLpDamageHit(ev.side, ev.amount, ev.lp);
           const box = root.querySelector(ev.side === 1 ? "#opp-portrait-drop" : ".player-hud");
           if (ev.isCost) vfx.floatingNumber(box, `-${ev.amount}`, "#ef4444", 1.15);
           if (!strike && !ev.isCost) {
             if (lethal) sfx.finalBlow();
+            else if (ev.isDirectHit) sfx.directHit(ev.amount >= 1500);
             else sfx.attackImpact(ev.amount >= 1500);
           }
           if (ev.lp <= 2500) bgm.escalateDuelTier(2);

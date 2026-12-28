@@ -696,6 +696,7 @@ export class OcgDuelEngine {
     this._resolvingSize = null;
     this._chainResolveStarted = false;
     this._emittedChainLinks = null;
+    this._tributeSources = [];
     this._pendingAttackState = null;
     this._uidByLocKey = new Map();
     this._stepCount = 0;
@@ -840,6 +841,7 @@ export class OcgDuelEngine {
     this._resolvingSize = null;
     this._chainResolveStarted = false;
     this._emittedChainLinks = null;
+    this._tributeSources = [];
     this._pendingAttackState = null;
     this._uidByLocKey.clear();
     this._cardHintsByUid = new Map();
@@ -1628,6 +1630,7 @@ export class OcgDuelEngine {
     if (!attack) return;
     const a = m.card;
     const d = m.target?.location === OcgLocation.MZONE ? m.target : null;
+    attack.directHitPending = !d && attack.defenderZone === null;
     const defense = d && posToString(d.position) === "DEF";
     // Use final battle values, not printed ATK or the stats at declaration.
     // Effects allowing attacks in DEF can use either stat, so avoid guessing.
@@ -1679,6 +1682,7 @@ export class OcgDuelEngine {
         return null;
       }
       case OcgMessageType.NEW_PHASE: {
+        this._tributeSources = [];
         this.activeAttack = null;
         const map = {
           [OcgPhase.DRAW]: "DRAW",
@@ -1721,7 +1725,8 @@ export class OcgDuelEngine {
         const isXyz = ft === "xyz";
         const isLink = ft === "link";
         const isPendulum = Boolean(card.isPendulum || ft === "pendulum");
-        let summonType = isSpecial ? "SPECIAL" : "NORMAL";
+        const tributeSources = isSpecial ? [] : this._tributeSources.splice(0);
+        let summonType = isSpecial ? "SPECIAL" : tributeSources.length ? "TRIBUTE" : "NORMAL";
         if (isSpecial) {
           if (isLink) summonType = "LINK";
           else if (isXyz) summonType = "XYZ";
@@ -1748,6 +1753,7 @@ export class OcgDuelEngine {
           isSpecial,
           isFusion,
           summonType,
+          tributeSources,
         });
         return null;
       }
@@ -1767,7 +1773,7 @@ export class OcgDuelEngine {
         });
         this.log(`${this.playerName(m.controller)} Set a card.`);
         if (m.location === OcgLocation.MZONE) {
-          this.emit("summon", { owner: m.controller, zone: m.sequence, card, isSet: true, summonType: "SET" });
+          this.emit("summon", { owner: m.controller, zone: m.sequence, card, isSet: true, summonType: "SET", tributeSources: this._tributeSources.splice(0) });
         } else {
           const z = m.location === OcgLocation.FZONE || m.sequence === 5 ? "FIELD" : m.sequence;
           this.emit("set", { owner: m.controller, zone: z, card });
@@ -1908,8 +1914,18 @@ export class OcgDuelEngine {
         const REASON_DESTROY = 0x1;
         const REASON_RELEASE = 0x2;
         const REASON_MATERIAL = 0x8;
+        const REASON_SUMMON = 0x10;
         const REASON_DISCARD = 0x4000;
         const fromOnField = (m.from.location & (OcgLocation.MZONE | OcgLocation.SZONE | OcgLocation.FZONE)) !== 0;
+
+        // A Normal Summon can release monsters on either side. Its destination
+        // arrives in SUMMONING / SET, sometimes after unrelated equip moves.
+        if (m.from.location === OcgLocation.MZONE && (m.reason & REASON_RELEASE) && (m.reason & REASON_SUMMON)) {
+          if (!this._replaying && !this._searchOnly) {
+            this._tributeSources.push({ owner: m.from.controller, zone: m.from.sequence });
+          }
+          return null;
+        }
 
         // Control change on Monster Zone
         if (
@@ -1968,6 +1984,7 @@ export class OcgDuelEngine {
         } else if (
           m.from.location === OcgLocation.MZONE &&
           m.to.location !== OcgLocation.MZONE &&
+          m.to.location !== OcgLocation.DECK && m.to.location !== OcgLocation.EXTRA &&
           (m.reason & (REASON_RELEASE | REASON_MATERIAL)) !== 0
         ) {
           this.emit("tribute", {
@@ -2087,7 +2104,10 @@ export class OcgDuelEngine {
             amount: m.amount,
           });
         }
-        this.emit("damage", { side: m.player, amount: m.amount, lp: nextLp });
+        const attack = this._pendingAttackState;
+        const isDirectHit = Boolean(attack?.directHitPending && attack.defenderOwner === m.player && m.amount > 0);
+        if (attack) attack.directHitPending = false;
+        this.emit("damage", { side: m.player, amount: m.amount, lp: nextLp, isDirectHit });
         return null;
       }
       case OcgMessageType.PAY_LPCOST: {

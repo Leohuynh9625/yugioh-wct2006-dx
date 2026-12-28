@@ -2,6 +2,7 @@
 YuGiOh_WCT2006_HD.exe
 *.exe.new
 cache/
+*_Preview.wav
 
 # Large generated OCG databases & live player save (protected from git reset/checkout)
 data/player_profile.json

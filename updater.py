@@ -394,64 +394,432 @@ def _is_prerelease_card(card: dict) -> bool:
         return False
 
 
-def _match_import_codes(cards: list[dict], entries: list[dict]) -> dict[int, int]:
-    """Only match unique English names and compatible frame types. Never infer by proximity."""
-    names = Counter(c["name"] for c in cards if c.get("name"))
-    reserved = {int(c.get(field) or 0) for c in cards for field in ("id", "artId", "importCode")}
-    candidates = {}
-    counts = Counter()
-    for entry in entries:
-        code = int(entry.get("id") or 0)
-        name = entry.get("name")
-        if not name or not 0 < code < 100_000_000:
-            continue
-        counts[code] += 1
-        candidates[name] = None if name in candidates else (code, entry.get("type", "").lower())
-    matches = {}
-    for card in cards:
-        cid = int(card["id"])
-        name = card.get("name")
-        candidate = candidates.get(name)
-        if cid < 100_000_000 or names[name] != 1 or not candidate or card.get("importCode"):
-            continue
-        code, kind = candidate
-        frame = card.get("frameType", "")
-        if not frame or code in reserved or counts[code] != 1:
-            continue
-        if frame in kind.split() or (frame == "effect" and kind == "tuner monster"):
-            matches[cid] = code
-    return matches
+_STOPWORDS = frozenset({
+    "a", "an", "and", "at", "by", "for", "from", "in", "into",
+    "of", "on", "or", "the", "that", "to", "who", "with",
+})
 
 
-def _release_candidates(cards: list[dict], codes: set[int]) -> dict[str, int]:
-    # Never match on punctuation-stripped names alone.
-    counts = Counter(c.get("name") for c in cards)
+def _content_tokens(name: str) -> set[str]:
     return {
-        c["name"]: idx for idx, c in enumerate(cards)
-        if c.get("name") and counts[c["name"]] == 1 and _is_prerelease_card(c) and int(c["id"]) not in codes
+        tok for tok in re.findall(r"[a-z0-9]+", (name or "").lower())
+        if len(tok) >= 3 and tok not in _STOPWORDS
     }
 
 
+def _ygopro_frame(entry: dict) -> str | None:
+    kind = (entry.get("type") or "").lower()
+    yframe = (entry.get("frameType") or "").lower()
+    if not kind and not yframe:
+        return None
+    if "token" in kind or "skill" in kind or "token" in yframe or "skill" in yframe:
+        return None
+    if "link" in kind:
+        return "link"
+    if "xyz" in kind:
+        return "xyz"
+    if "synchro" in kind:
+        return "synchro"
+    if "fusion" in kind:
+        return "fusion"
+    if "ritual" in kind and "spell" not in kind:
+        return "ritual"
+    if "pendulum" in kind:
+        return "pendulum"
+    if "spell" in kind:
+        return "spell"
+    if "trap" in kind:
+        return "trap"
+    if "normal" in kind:
+        return "normal"
+    if "monster" in kind:
+        return "effect"
+    return None
+
+
+def _is_alt_art_alias(cname: str, alias: int, all_datas: dict, all_texts: dict) -> bool:
+    """True only when `alias` points to an alternate artwork of the same-named card.
+    Distinct cards whose rules text says 'always treated as X' have different names and must be kept."""
+    if not alias or alias not in all_datas:
+        return False
+    alias_t = all_texts.get(alias)
+    alias_name = (alias_t[1] if alias_t else "") or ""
+    if not alias_name:
+        return True
+    return normalize_name(cname) == normalize_name(alias_name)
+
+
+def _monster_stat_sig(card_or_entry: dict, frame: str, is_ygopro: bool = False) -> tuple | None:
+    if frame in ("spell", "trap", ""):
+        return None
+    attr = (card_or_entry.get("attribute") or "").upper()
+    race = (card_or_entry.get("race") or "").lower()
+    if not attr or not race:
+        return None
+    if frame == "link":
+        lvl = int(card_or_entry.get("linkval") if is_ygopro else (card_or_entry.get("linkRating") or card_or_entry.get("level") or 0) or 0)
+        defn = None
+    else:
+        lvl = int(card_or_entry.get("level") or 0)
+        raw_def = card_or_entry.get("def")
+        defn = -1 if (raw_def is not None and int(raw_def) < 0) else (int(raw_def) if raw_def is not None else None)
+    raw_atk = card_or_entry.get("atk")
+    atk = -1 if (raw_atk is not None and int(raw_atk) < 0) else (int(raw_atk) if raw_atk is not None else None)
+    return (frame, attr, race, lvl, atk, defn)
+
+
+def _match_import_codes(cards: list[dict], entries: list[dict]) -> dict[int, int]:
+    """Match prerelease cards (>= 100,000,000) to official 8-digit passcodes using
+    exact beta_id, unique exact/normalized name or beta_name, and strict 6-stat monster signatures."""
+    reserved = {int(c.get(field) or 0) for c in cards for field in ("id", "artId", "importCode")}
+    code_counts = Counter()
+    valid_entries: list[tuple[int, str, dict]] = []
+    for entry in entries:
+        code = int(entry.get("id") or 0)
+        yf = _ygopro_frame(entry)
+        if not yf or not 0 < code < 100_000_000:
+            continue
+        code_counts[code] += 1
+        valid_entries.append((code, yf, entry))
+
+    valid_entries = [(code, yf, e) for code, yf, e in valid_entries if code_counts[code] == 1]
+
+    by_beta_id: dict[int, tuple[int, str, dict] | None] = {}
+    by_exact_name: dict[str, tuple[int, str, dict] | None] = {}
+    by_norm_name: dict[str, tuple[int, str, dict] | None] = {}
+
+    for code, yf, entry in valid_entries:
+        ename = (entry.get("name") or "").strip()
+        if ename:
+            by_exact_name[ename] = None if (ename in by_exact_name and by_exact_name[ename] and by_exact_name[ename][0] != code) else (
+                None if ename in by_exact_name and by_exact_name[ename] is None else (code, yf, entry)
+            )
+            enn = normalize_name(ename)
+            if enn:
+                by_norm_name[enn] = None if (enn in by_norm_name and by_norm_name[enn] and by_norm_name[enn][0] != code) else (
+                    None if enn in by_norm_name and by_norm_name[enn] is None else (code, yf, entry)
+                )
+        for misc in entry.get("misc_info") or ():
+            if not isinstance(misc, dict):
+                continue
+            bid = int(misc.get("beta_id") or 0)
+            if bid >= 100_000_000:
+                by_beta_id[bid] = None if bid in by_beta_id else (code, yf, entry)
+            bname = (misc.get("beta_name") or "").strip()
+            if bname:
+                by_exact_name[bname] = None if (bname in by_exact_name and by_exact_name[bname] and by_exact_name[bname][0] != code) else (
+                    None if bname in by_exact_name and by_exact_name[bname] is None else (code, yf, entry)
+                )
+                bnn = normalize_name(bname)
+                if bnn:
+                    by_norm_name[bnn] = None if (bnn in by_norm_name and by_norm_name[bnn] and by_norm_name[bnn][0] != code) else (
+                        None if bnn in by_norm_name and by_norm_name[bnn] is None else (code, yf, entry)
+                    )
+
+    local_names = Counter(c["name"] for c in cards if c.get("name"))
+    local_norms = Counter(normalize_name(c["name"]) for c in cards if c.get("name"))
+
+    matches: dict[int, int] = {}
+    claimed_codes: set[int] = set(reserved)
+
+    # Pass 1: Exact beta_id match
+    for card in cards:
+        cid = int(card["id"])
+        frame = card.get("frameType", "")
+        if cid < 100_000_000 or card.get("importCode") or not frame:
+            continue
+        cand = by_beta_id.get(cid)
+        if cand and cand[1] == frame and cand[0] not in claimed_codes:
+            matches[cid] = cand[0]
+            claimed_codes.add(cand[0])
+
+    # Pass 2: Unique exact name / beta_name, then unique normalized name / beta_name
+    for card in cards:
+        cid = int(card["id"])
+        frame = card.get("frameType", "")
+        name = card.get("name") or ""
+        if cid < 100_000_000 or cid in matches or card.get("importCode") or not frame or not name:
+            continue
+        cand = by_exact_name.get(name) if local_names[name] == 1 else None
+        if not cand:
+            nn = normalize_name(name)
+            if nn and local_norms[nn] == 1:
+                cand = by_norm_name.get(nn)
+        if cand and cand[1] == frame and cand[0] not in claimed_codes:
+            matches[cid] = cand[0]
+            claimed_codes.add(cand[0])
+
+    # Pass 3: Strict 6-stat monster signature + >=2 shared content tokens (1-to-1 only)
+    unclaimed_monsters: list[tuple[int, str, dict, tuple, set[str]]] = []
+    for code, yf, entry in valid_entries:
+        if code in claimed_codes:
+            continue
+        enn = normalize_name(entry.get("name") or "")
+        if not enn or local_norms[enn] > 0:
+            continue
+        sig = _monster_stat_sig(entry, yf, is_ygopro=True)
+        toks = _content_tokens(entry.get("name") or "")
+        if sig and len(toks) >= 2:
+            unclaimed_monsters.append((code, yf, entry, sig, toks))
+
+    if unclaimed_monsters:
+        pre_candidates: list[tuple[int, tuple, set[str]]] = []
+        for card in cards:
+            cid = int(card["id"])
+            frame = card.get("frameType", "")
+            if cid < 100_000_000 or cid in matches or card.get("importCode") or not frame:
+                continue
+            sig = _monster_stat_sig(card, frame, is_ygopro=False)
+            toks = _content_tokens(card.get("name") or "")
+            if sig and len(toks) >= 2:
+                pre_candidates.append((cid, sig, toks))
+
+        fwd_hits: dict[int, list[int]] = {}
+        rev_hits: dict[int, list[int]] = {}
+        for cid, csig, ctoks in pre_candidates:
+            for code, _yf, _entry, esig, etoks in unclaimed_monsters:
+                if csig != esig:
+                    continue
+                shared = ctoks & etoks
+                if len(shared) >= 2 and (len(shared) / min(len(ctoks), len(etoks))) >= 0.6:
+                    fwd_hits.setdefault(cid, []).append(code)
+                    rev_hits.setdefault(code, []).append(cid)
+
+        for cid, codes in fwd_hits.items():
+            if len(codes) == 1:
+                code = codes[0]
+                if len(rev_hits.get(code, ())) == 1 and code not in claimed_codes:
+                    matches[cid] = code
+                    claimed_codes.add(code)
+
+    return matches
+
+
+_KNOWN_LEGACY_BETA_ALIASES = (
+    (101206080, 77751766, "Summer Schoolwork Successful!", "Fireworks Celebration"),
+    (101303071, 50590801, "Elfnotes: Aristeia of Trust", "Elvennotes ~Oracle Alicetea~"),
+    (101303084, 22984000, "Mercurium the Living Quicksilver", ""),
+    (101304014, 56651978, "Elfnote Regina", "Elvennotes Regina"),
+)
+
+
+def sync_ygopro_passcodes(
+    cards: list[dict],
+    entries: list[dict],
+    rom_id_map: dict | None = None,
+    ocg_cards_map: dict | None = None,
+) -> tuple[int, dict[str, int]]:
+    """Apply `importCode` + `altName` to `cards` in-place and return `(matched_count, passcode_aliases)`
+    mapping alternate/beta/artwork passcodes to local `card['id']`."""
+    matches = _match_import_codes(cards, entries)
+    for card in cards:
+        cid = int(card["id"])
+        if cid in matches:
+            card["importCode"] = matches[cid]
+
+    by_id: dict[int, dict] = {}
+    by_art: dict[int, dict] = {}
+    by_import: dict[int, dict | None] = {}
+    by_norm: dict[str, dict | None] = {}
+
+    for card in cards:
+        if card.get("isToken") or card.get("frameType") == "token":
+            continue
+        cid = int(card.get("id") or 0)
+        if cid > 0 and cid not in by_id:
+            by_id[cid] = card
+        aid = int(card.get("artId") or 0)
+        if aid > 0 and aid not in by_art:
+            by_art[aid] = card
+        imp = int(card.get("importCode") or 0)
+        if imp > 0:
+            by_import[imp] = None if (imp in by_import and by_import[imp] is not card) else card
+        for field in ("name", "altName", "romName"):
+            val = card.get(field)
+            nn = normalize_name(val) if val else ""
+            if nn:
+                by_norm[nn] = None if (nn in by_norm and by_norm[nn] is not card) else card
+
+    direct_codes = set(by_id.keys()) | set(by_art.keys())
+    alias_targets: dict[int, int | None] = {}
+
+    def register_alias(ext_code: int, target_id: int) -> None:
+        if ext_code <= 0 or target_id <= 0 or ext_code == target_id or ext_code in direct_codes:
+            return
+        prev = alias_targets.get(ext_code)
+        if prev is None and ext_code in alias_targets:
+            return
+        alias_targets[ext_code] = target_id if prev in (None, target_id) else None
+
+    if rom_id_map:
+        for raw_old, raw_ocg in rom_id_map.items():
+            try:
+                old_id, ocg_code = int(raw_old), int(raw_ocg)
+            except (TypeError, ValueError):
+                continue
+            owner = by_id.get(old_id) or by_id.get(ocg_code) or by_art.get(ocg_code)
+            if owner:
+                oid = int(owner["id"])
+                register_alias(old_id, oid)
+                register_alias(ocg_code, oid)
+
+    if ocg_cards_map:
+        for raw_code, oentry in ocg_cards_map.items():
+            if not isinstance(oentry, dict):
+                continue
+            try:
+                ocode = int(raw_code)
+            except (TypeError, ValueError):
+                continue
+            if (int(oentry.get("type") or 0) & 0x4000) != 0:
+                continue
+            al = int(oentry.get("alias") or 0)
+            oname = (oentry.get("name") or "").strip()
+            onn = normalize_name(oname)
+            if al > 0:
+                al_entry = ocg_cards_map.get(str(al))
+                al_name = (al_entry.get("name") if isinstance(al_entry, dict) else "") or ""
+                if not al_name or onn == normalize_name(al_name):
+                    owner = by_id.get(al) or by_art.get(al) or by_import.get(al) or (by_norm.get(onn) if onn else None)
+                    if owner:
+                        register_alias(ocode, int(owner["id"]))
+                        continue
+            if onn and ocode not in direct_codes:
+                owner = by_norm.get(onn)
+                if owner:
+                    register_alias(ocode, int(owner["id"]))
+
+    for beta_code, rel_code, rel_name, legacy_name in _KNOWN_LEGACY_BETA_ALIASES:
+        owner = by_id.get(rel_code) or by_art.get(rel_code) or by_import.get(rel_code)
+        if owner and owner.get("name") == rel_name:
+            register_alias(beta_code, int(owner["id"]))
+            if legacy_name and not owner.get("altName"):
+                owner["altName"] = legacy_name
+
+    for entry in entries:
+        yf = _ygopro_frame(entry)
+        if not yf:
+            continue
+        ecode = int(entry.get("id") or 0)
+        ename = (entry.get("name") or "").strip()
+        img_codes = [int(img.get("id") or 0) for img in (entry.get("card_images") or ()) if isinstance(img, dict)]
+        beta_ids = []
+        beta_names = []
+        for misc in entry.get("misc_info") or ():
+            if isinstance(misc, dict):
+                bid = int(misc.get("beta_id") or 0)
+                if bid > 0:
+                    beta_ids.append(bid)
+                bname = (misc.get("beta_name") or "").strip()
+                if bname:
+                    beta_names.append(bname)
+
+        target_card = None
+        for probe in (ecode, *beta_ids, *img_codes):
+            if probe <= 0:
+                continue
+            cand = by_id.get(probe) or by_art.get(probe) or by_import.get(probe)
+            if cand and cand.get("frameType") == yf:
+                target_card = cand
+                break
+        if target_card is None:
+            for nm in (ename, *beta_names):
+                nn = normalize_name(nm)
+                cand = by_norm.get(nn) if nn else None
+                if cand and cand.get("frameType") == yf:
+                    target_card = cand
+                    break
+        if target_card is None:
+            continue
+
+        tid = int(target_card["id"])
+        cur_name = (target_card.get("name") or "").strip()
+        if ename and ename != cur_name and not target_card.get("altName"):
+            target_card["altName"] = ename
+        elif beta_names and beta_names[0] != cur_name and not target_card.get("altName"):
+            target_card["altName"] = beta_names[0]
+
+        for ext_code in (ecode, *img_codes, *beta_ids):
+            register_alias(ext_code, tid)
+
+    clean_aliases = {str(k): v for k, v in sorted(alias_targets.items()) if v is not None}
+    return len(matches), clean_aliases
+
+
+def _release_candidates(cards: list[dict], codes: set[int]) -> tuple[dict[str, int], dict[int, int]]:
+    # Match eligible prerelease slots by unique exact name/altName or unique importCode.
+    name_counts: Counter = Counter()
+    code_counts: Counter = Counter()
+    for c in cards:
+        if c.get("name"):
+            name_counts[c["name"]] += 1
+        if c.get("altName") and c.get("altName") != c.get("name"):
+            name_counts[c["altName"]] += 1
+        imp = int(c.get("importCode") or 0)
+        if imp > 0:
+            code_counts[imp] += 1
+
+    by_name: dict[str, int] = {}
+    by_code: dict[int, int] = {}
+    for idx, c in enumerate(cards):
+        if not _is_prerelease_card(c) or int(c["id"]) in codes:
+            continue
+        nm = c.get("name")
+        if nm and name_counts[nm] == 1:
+            by_name[nm] = idx
+        alt = c.get("altName")
+        if alt and alt != nm and name_counts[alt] == 1:
+            by_name[alt] = idx
+        imp = int(c.get("importCode") or 0)
+        if imp > 0 and code_counts[imp] == 1:
+            by_code[imp] = idx
+    return by_name, by_code
+
+
+def _resolve_release_idx(
+    cid: int,
+    cname: str,
+    releases_by_name: dict[str, int],
+    releases_by_code: dict[int, int],
+) -> int | None:
+    if cid in releases_by_code:
+        return releases_by_code[cid]
+    return releases_by_name.get(cname)
+
+
 def _release_match(card: dict, upgraded: dict) -> bool:
-    return (0 < upgraded["id"] < 100_000_000 and card.get("name") == upgraded["name"]
-            and card.get("frameType") == upgraded["frameType"]
-            and int(card.get("importCode") or upgraded["id"]) == upgraded["id"])
+    if not (0 < upgraded["id"] < 100_000_000 and card.get("frameType") == upgraded["frameType"]):
+        return False
+    imp = int(card.get("importCode") or 0)
+    if imp and imp != upgraded["id"]:
+        return False
+    return (
+        card.get("name") == upgraded["name"]
+        or card.get("altName") == upgraded["name"]
+        or (imp > 0 and imp == upgraded["id"])
+    )
 
 
-def _refresh_import_codes(cards: list[dict]) -> int:
+def _refresh_import_codes_and_aliases(
+    cards: list[dict],
+    rom_id_map: dict | None = None,
+    ocg_cards_map: dict | None = None,
+) -> tuple[int, dict[str, int] | None]:
     # This optional feed contains passcodes even before the corresponding CDB and Lua release.
     # It receives no deck or profile data. Failure leaves existing mappings untouched.
     if not any(int(c["id"]) >= 100_000_000 and not c.get("importCode") for c in cards):
-        return 0
+        return 0, None
     try:
         raw = _http_get_bytes("https://db.ygoprodeck.com/api/v7/cardinfo.php?misc=yes", timeout=25)
-        matches = _match_import_codes(cards, json.loads(raw)["data"])
+        entries = json.loads(raw)["data"]
     except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError):
-        return 0
-    for card in cards:
-        if int(card["id"]) in matches:
-            card["importCode"] = matches[int(card["id"])]
-    return len(matches)
+        return 0, None
+    return sync_ygopro_passcodes(cards, entries, rom_id_map=rom_id_map, ocg_cards_map=ocg_cards_map)
+
+
+def _refresh_import_codes(cards: list[dict]) -> int:
+    matched, _aliases = _refresh_import_codes_and_aliases(cards)
+    return matched
 
 
 def _collect_cached_full_ids(cache_full_dir: Path, bundle_full_dir: Path) -> set[int]:
@@ -636,8 +1004,12 @@ class UpdateManager:
                 pass
 
         existing_ids = {int(c["id"]) for c in cards_data} | rom_codes
-        releases = _release_candidates(cards_data, {int(k) for k in rom_map})
-        existing_norms = {normalize_name(c.get("name", "")) for c in cards_data}
+        releases_by_name, releases_by_code = _release_candidates(cards_data, {int(k) for k in rom_map})
+        existing_norms = {
+            nn for c in cards_data
+            for nn in (normalize_name(c.get("name", "")), normalize_name(c.get("altName", "")))
+            if nn
+        }
 
         new_names: list[str] = []
         upgraded_names: list[str] = []
@@ -653,17 +1025,18 @@ class UpdateManager:
                     continue
             if (ot & 8) != 0 or (ctype & 0x4000) != 0:
                 continue
-            if alias and alias in all_datas:
-                continue
             cname = (t_row[1] if t_row else "") or ""
-            if cid in existing_ids and (cid in prerelease_codes or cname not in releases
-                                       or int(cards_data[releases[cname]]["id"]) != cid):
+            if _is_alt_art_alias(cname, alias, all_datas, all_texts):
+                continue
+            rel_idx = _resolve_release_idx(cid, cname, releases_by_name, releases_by_code)
+            if cid in existing_ids and (cid in prerelease_codes or rel_idx is None
+                                       or int(cards_data[rel_idx]["id"]) != cid):
                 continue
             nn = normalize_name(cname)
             if not nn or nn in seen_norms:
                 continue
-            if (cname in releases and (cid not in prerelease_codes or not cards_data[releases[cname]].get("importCode"))
-                    and _release_match(cards_data[releases[cname]], cdb_row_to_ui_card(d_row, t_row))):
+            if (rel_idx is not None and (cid not in prerelease_codes or not cards_data[rel_idx].get("importCode"))
+                    and _release_match(cards_data[rel_idx], cdb_row_to_ui_card(d_row, t_row))):
                 seen_norms.add(nn)
                 upgraded_names.append(cname)
                 continue
@@ -742,6 +1115,7 @@ class UpdateManager:
             "ocg_scripts.zip",
             "banlist.json",
             "update_meta.json",
+            "passcode_aliases.json",
         )
         tmp_scripts = data_dir / "_tmp_scripts.zip"
         tmp_cdb = data_dir / "_tmp_check_cards.cdb"
@@ -787,14 +1161,18 @@ class UpdateManager:
 
             rom_codes = {int(v) for v in rom_id_map.values()}
             existing_ids = {int(c["id"]) for c in existing_cards} | rom_codes
-            existing_norms = {normalize_name(c.get("name", "")) for c in existing_cards}
+            existing_norms = {
+                nn for c in existing_cards
+                for nn in (normalize_name(c.get("name", "")), normalize_name(c.get("altName", "")))
+                if nn
+            }
 
             added_cards = 0
             upgraded_cards = 0
             pending_releases = []
             seen_new_norms: set[str] = set()
             merged_cards = list(existing_cards)
-            releases = _release_candidates(existing_cards, {int(k) for k in rom_id_map})
+            releases_by_name, releases_by_code = _release_candidates(existing_cards, {int(k) for k in rom_id_map})
 
             for cid in sorted(all_datas.keys()):
                 d_row = all_datas[cid]
@@ -808,23 +1186,23 @@ class UpdateManager:
                         continue
                 if (ot & 8) != 0 or (ctype & 0x4000) != 0:
                     continue
-                if alias and alias in all_datas:
-                    continue
                 cname = (t_row[1] if t_row else "") or ""
-                if cid in existing_ids and (cid in prerelease_codes or cname not in releases
-                                           or int(existing_cards[releases[cname]]["id"]) != cid):
+                if _is_alt_art_alias(cname, alias, all_datas, all_texts):
+                    continue
+                rel_idx = _resolve_release_idx(cid, cname, releases_by_name, releases_by_code)
+                if cid in existing_ids and (cid in prerelease_codes or rel_idx is None
+                                           or int(existing_cards[rel_idx]["id"]) != cid):
                     continue
                 nn = normalize_name(cname)
                 if not nn or nn in seen_new_norms:
                     continue
 
-                if cname in releases:
-                    idx = releases[cname]
-                    old = merged_cards[idx]
+                if rel_idx is not None:
+                    old = merged_cards[rel_idx]
                     upgraded = cdb_row_to_ui_card(d_row, t_row)
                     if not _release_match(old, upgraded):
                         continue
-                    pending_releases.append((idx, cid, upgraded))
+                    pending_releases.append((rel_idx, cid, upgraded))
                     seen_new_norms.add(nn)
                     continue
 
@@ -913,7 +1291,13 @@ class UpdateManager:
                 if cid in prerelease_codes or (f"c{cid}.lua" not in written_scripts and upgraded["frameType"] != "normal"):
                     old["importCode"] = cid
                     continue
+                old_name = old.get("name")
+                old_alt = old.get("altName")
                 upgraded.update(id=old_id, importCode=cid, isUnreleased=False)
+                if old_name and old_name != upgraded.get("name"):
+                    upgraded["altName"] = old_name
+                elif old_alt and old_alt != upgraded.get("name"):
+                    upgraded["altName"] = old_alt
                 merged_cards[idx] = upgraded
                 if old_id != cid:
                     rom_id_map[str(old_id)] = cid
@@ -921,14 +1305,16 @@ class UpdateManager:
 
             new_zip_bytes = zip_buf.getvalue()
             del raw_scripts_zip, zip_buf
-            _refresh_import_codes(merged_cards)
+            _matched_cnt, new_passcode_aliases = _refresh_import_codes_and_aliases(
+                merged_cards, rom_id_map=rom_id_map, ocg_cards_map=ocg_cards_map
+            )
 
             now_iso = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
             banlist_payload = {
                 "updatedAt": now_iso,
                 "lists": {
                     "TCG": tcg_list,
-                    "OCG": ocg_list,
+                    "OCG": tcg_list if not ocg_list else ocg_list,
                 },
             }
             meta_payload = {
@@ -958,6 +1344,8 @@ class UpdateManager:
                     _atomic_write_json(ocg_full_path, {"cards": ocg_cards_map, "romIdToOcgCode": rom_id_map}, compact=True)
                     _safe_write_bytes(old_zip_path, new_zip_bytes)
                     del new_zip_bytes
+                    if new_passcode_aliases is not None:
+                        _atomic_write_json(data_dir / "passcode_aliases.json", new_passcode_aliases, compact=True)
                     _atomic_write_json(data_dir / "banlist.json", banlist_payload, compact=True)
                     _atomic_write_json(data_dir / "update_meta.json", meta_payload, compact=False)
 
@@ -965,8 +1353,11 @@ class UpdateManager:
                         on_complete_reload_cb()
 
                 except Exception:
-                    for fname in backed_up:
-                        _safe_write_bytes(data_dir / fname, (backup_dir / fname).read_bytes())
+                    for fname in managed_files:
+                        if fname in backed_up:
+                            _safe_write_bytes(data_dir / fname, (backup_dir / fname).read_bytes())
+                        else:
+                            (data_dir / fname).unlink(missing_ok=True)
                     if on_complete_reload_cb:
                         on_complete_reload_cb()
                     raise

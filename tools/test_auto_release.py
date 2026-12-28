@@ -44,6 +44,20 @@ with tempfile.TemporaryDirectory() as tmp:
         assert (crop/f"{code}.jpg").exists()
         assert updater.UpdateManager().get_status([card],full,root,root)["artRemaining"] == 0
 
+        # 9-digit prerelease card without 8-digit importCode (e.g. 101403030):
+        # if CDN serves full JPEG while crop is 404, crop renders an SVG framing the real full JPEG!
+        pre9 = dict(id=101403030, artId=101403030, name="The Sun God of Darkness - The Winged Dragon of Ra", frameType="fusion", isUnreleased=True)
+        server.CARDS_BY_ID[101403030] = pre9
+        def crop_404_full_200(req, timeout=12):
+            if "cards_cropped" in req.full_url:
+                raise urllib.error.HTTPError(req.full_url, 404, "missing", {}, None)
+            return io.BytesIO(image)
+        get.reset_mock()
+        get.side_effect = crop_404_full_200
+        crop_body, crop_mime = server.fetch_or_get_art("crop", 101403030)
+        assert crop_mime == "image/svg+xml" and b"data:image/jpeg;base64," in crop_body
+        assert (full / "101403030.jpg").exists() and not (crop / "101403030.jpg").exists()
+
     # One temporary code and one PRE with an existing 8-digit code.
     other = dict(id=55556666,artId=55556666,name="Same code",frameType="spell",isUnreleased=True)
     catalog = root/"all_cards.json"

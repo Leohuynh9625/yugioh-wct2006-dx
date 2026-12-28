@@ -89,9 +89,7 @@ export function chainStage(links,texture,onStep){
       const c=caption.ctx;
       c.clearRect(0,0,1536,144);
       c.fillStyle=negated?"#ff6573":building?"#72e1ff":"#ffcd7b";
-      lettering(c,(building?"CHAIN":negated?"NEGATED":"RESOLVING")+"   "+(links[index].chainSize??index+1)+" / "+n,42,768,30,1450);
-      c.fillStyle="#ffffff";
-      lettering(c,links[index].card?.name||"Chain Link",64,768,101,1470);
+      lettering(c,(building?"CHAIN":negated?"NEGATED":"RESOLVING")+"   "+(links[index].chainSize??index+1)+" / "+n,58,768,72,1450);
       caption.map.needsUpdate=true;
       if(last.split("/").slice(0,2).join("/")!==state.split("/").slice(0,2).join("/"))onStep?.(index,building);
       last=state;

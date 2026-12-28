@@ -5,6 +5,7 @@ Serves static assets, WCT 2006 ROM card/pack data, standalone player profile,
 and disk-cached HD card artwork proxied from YGOPRODeck.
 """
 
+import base64
 import gzip
 import json
 import math
@@ -79,6 +80,7 @@ CARDS_BY_ID = {}
 VALID_ART_IDS = set()
 BANLIST_DATA = {"updatedAt": None, "lists": {}}
 UPDATE_META = {}
+PASSCODE_ALIASES = {}
 UPDATER = UpdateManager()
 
 OCG_CARDS_FULL = None
@@ -309,6 +311,38 @@ def build_fallback_svg(card_id: int, kind: str = "crop") -> bytes:
     return svg.encode("utf-8")
 
 
+def build_cropped_from_full_svg(full_jpeg: bytes, is_pendulum: bool = False) -> bytes:
+    b64 = base64.b64encode(full_jpeg).decode("ascii")
+    vx, vy, vw, vh = (144, 212, 524, 524) if is_pendulum else (96, 215, 621, 621)
+    svg = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="{vx} {vy} {vw} {vh}">'
+        f'<image href="data:image/jpeg;base64,{b64}" x="0" y="0" width="813" height="1185" preserveAspectRatio="none"/>'
+        f"</svg>"
+    )
+    return svg.encode("utf-8")
+
+
+def _crop_fallback_from_full(card_id: int, fetch_id: int, card_meta: dict | None) -> bytes | None:
+    if fetch_id <= 0:
+        return None
+    full_bytes: bytes | None = None
+    for folder in (CACHE_FULL_DIR, BUNDLE_FULL_DIR):
+        p = folder / f"{fetch_id}.jpg"
+        if p.is_file() and p.stat().st_size > 500:
+            data = p.read_bytes()
+            if data.startswith(b"\xff\xd8"):
+                full_bytes = data
+                break
+    if full_bytes is None and fetch_id >= 100000000 and ART_RETRY_AFTER.get(("full", fetch_id), 0) <= time.monotonic():
+        data, mime = fetch_or_get_art("full", card_id)
+        if mime == "image/jpeg" and data.startswith(b"\xff\xd8"):
+            full_bytes = data
+    if full_bytes is None:
+        return None
+    is_pend = bool(card_meta and (card_meta.get("isPendulum") or card_meta.get("frameType") == "pendulum"))
+    return build_cropped_from_full_svg(full_bytes, is_pendulum=is_pend)
+
+
 def is_synthetic_rom_id(card_id: int) -> bool:
     if card_id <= 0:
         return True
@@ -339,9 +373,6 @@ def fetch_or_get_art(kind: str, card_id: int) -> tuple[bytes, str]:
         if bundled_file.exists() and bundled_file.stat().st_size > 500:
             return bundled_file.read_bytes(), "image/jpeg"
 
-    if fetch_id >= 100000000:
-        return build_unreleased_svg(card_id, kind), "image/svg+xml"
-
     if is_synthetic_rom_id(fetch_id):
         return build_fallback_svg(card_id, kind), "image/svg+xml"
 
@@ -359,6 +390,10 @@ def fetch_or_get_art(kind: str, card_id: int) -> tuple[bytes, str]:
                     return local.read_bytes(), "image/jpeg"
         retry_key = (kind, fetch_id)
         if ART_RETRY_AFTER.get(retry_key, 0) > time.monotonic():
+            if kind == "crop":
+                cropped_svg = _crop_fallback_from_full(card_id, fetch_id, card_meta)
+                if cropped_svg is not None:
+                    return cropped_svg, "image/svg+xml"
             return (build_unreleased_svg(card_id, kind) if is_unreleased else build_fallback_svg(card_id, kind)), "image/svg+xml"
         url = ART_URLS[kind].format(id=fetch_id)
         for attempt in range(2):
@@ -382,6 +417,10 @@ def fetch_or_get_art(kind: str, card_id: int) -> tuple[bytes, str]:
             time.sleep(0.35)
         ART_RETRY_AFTER[retry_key] = time.monotonic() + 900
 
+    if kind == "crop":
+        cropped_svg = _crop_fallback_from_full(card_id, fetch_id, card_meta)
+        if cropped_svg is not None:
+            return cropped_svg, "image/svg+xml"
     return (build_unreleased_svg(card_id, kind) if is_unreleased else build_fallback_svg(card_id, kind)), "image/svg+xml"
 
 
@@ -451,7 +490,8 @@ class WCTHandler(BaseHTTPRequestHandler):
             prof = load_profile()
             with OCG_LOCK:
                 snapshot = {"cards": CARDS_DATA, "packs": PACKS_DATA, "profile": prof,
-                            "banlist": BANLIST_DATA, "updateMeta": UPDATE_META}
+                            "banlist": BANLIST_DATA, "updateMeta": UPDATE_META,
+                            "passcodeAliases": PASSCODE_ALIASES}
             self._send_json(200, snapshot)
             return
 
@@ -746,7 +786,7 @@ def reload_all_databases() -> None:
 
 
 def load_databases() -> None:
-    global CARDS_DATA, PACKS_DATA, CARDS_BY_ID, VALID_ART_IDS, BANLIST_DATA, UPDATE_META
+    global CARDS_DATA, PACKS_DATA, CARDS_BY_ID, VALID_ART_IDS, BANLIST_DATA, UPDATE_META, PASSCODE_ALIASES
     cards_src = _resolve_data_file("all_cards.json")
     if not cards_src.exists():
         cards_src = _resolve_data_file("wct2006_cards.json")
@@ -777,6 +817,16 @@ def load_databases() -> None:
             UPDATE_META = {}
     else:
         UPDATE_META = {}
+
+    aliases_src = _resolve_data_file("passcode_aliases.json")
+    if aliases_src.is_file():
+        try:
+            raw_aliases = json.loads(aliases_src.read_text(encoding="utf-8"))
+            PASSCODE_ALIASES = raw_aliases if isinstance(raw_aliases, dict) else {}
+        except Exception:
+            PASSCODE_ALIASES = {}
+    else:
+        PASSCODE_ALIASES = {}
 
     _ensure_ocg_full_loaded()
 

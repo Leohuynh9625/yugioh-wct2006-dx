@@ -1,6 +1,18 @@
+import { RATE, renderCue } from "./duel_sfx.js";
+
 /**
  * Zero-asset procedural WebAudio SFX & subtle duel ambience for WCT 2006 HD.
  */
+
+// Linear trims for 400 ms momentary loudness at the default SFX volume.
+// Keep card handling softer than combat, with a small lift for finishers.
+const CUE_LEVELS = {
+  draw: 1.54, flip: 1.34, set: .94, reveal: .8, phase: 1.18,
+  spell: 1, trap: .94, chain: .8, battle: .87,
+  summon: .93, special: .9, boss: .79, ritual: .76,
+  impact: .86, heavy: .85, break: .83,
+  directRush: 1.24, direct: .69, directHeavy: .7, finish: .76,
+};
 
 class SoundEngine {
   constructor() {
@@ -8,6 +20,8 @@ class SoundEngine {
     this.muted = false;
     this.volume = 0.65;
     this.lastHoverAt = 0;
+    this.cues = new Map();
+    this.sfxBus = null;
   }
 
   _ensureCtx() {
@@ -25,20 +39,22 @@ class SoundEngine {
 
   setMuted(m) {
     this.muted = Boolean(m);
+    this._syncSfxVolume();
     if (typeof bgm !== "undefined") bgm.syncOutput();
   }
 
   setVolume(v) {
     const n = Number(v);
     this.volume = Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0.65;
+    this._syncSfxVolume();
   }
 
   _gain(level = 0.25) {
     const ctx = this._ensureCtx();
     if (!ctx) return null;
     const g = ctx.createGain();
-    g.gain.value = level * this.volume;
-    g.connect(ctx.destination);
+    g.gain.value = level;
+    g.connect(this._output(ctx));
     return { ctx, g };
   }
 
@@ -46,13 +62,14 @@ class SoundEngine {
     const now = performance.now();
     if (now - this.lastHoverAt < 55) return;
     this.lastHoverAt = now;
-    const node = this._gain(0.06);
+    const node = this._gain(.74);
     if (!node) return;
     const { ctx, g } = node;
     const osc = ctx.createOscillator();
     osc.type = "triangle";
     osc.frequency.setValueAtTime(620, ctx.currentTime);
     osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.045);
+    g.gain.setValueAtTime(g.gain.value, ctx.currentTime + 0.023);
     g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.05);
     osc.connect(g);
     osc.start();
@@ -60,43 +77,66 @@ class SoundEngine {
   }
 
   click() {
-    const node = this._gain(0.14);
+    const node = this._gain(.56);
     if (!node) return;
     const { ctx, g } = node;
     const osc = ctx.createOscillator();
     osc.type = "sine";
     osc.frequency.setValueAtTime(520, ctx.currentTime);
     osc.frequency.exponentialRampToValueAtTime(320, ctx.currentTime + 0.07);
+    g.gain.setValueAtTime(g.gain.value, ctx.currentTime + 0.03);
     g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.08);
     osc.connect(g);
     osc.start();
     osc.stop(ctx.currentTime + 0.085);
   }
 
-  draw() {
-    const node = this._gain(0.15);
-    if (!node) return;
-    const { ctx, g } = node;
-    const bufferSize = Math.floor(ctx.sampleRate * 0.12);
-    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
-    }
-    const src = ctx.createBufferSource();
-    src.buffer = buffer;
-    const filter = ctx.createBiquadFilter();
-    filter.type = "bandpass";
-    filter.frequency.setValueAtTime(1400, ctx.currentTime);
-    filter.frequency.exponentialRampToValueAtTime(2800, ctx.currentTime + 0.11);
-    src.connect(filter);
-    filter.connect(g);
-    g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.12);
-    src.start();
+  _syncSfxVolume() {
+    if (this.sfxBus) this.sfxBus.gain.setTargetAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime, .005);
   }
 
+  _output(ctx) {
+    if (!this.sfxBus) {
+      this.sfxBus = ctx.createGain();
+      this.sfxBus.gain.value = this.volume;
+      // Preserve short attacks even after silence. Only soften overlapping peaks.
+      const limiter = ctx.createWaveShaper();
+      limiter.curve = Float32Array.from({ length: 4097 }, (_, i) => {
+        const x = i / 2048 - 1;
+        const excess = Math.abs(x) - .68;
+        return excess <= 0 ? x : Math.sign(x) * (.68 + .28 * Math.tanh(excess / .28));
+      });
+      this.sfxBus.connect(limiter);
+      limiter.connect(ctx.destination);
+    }
+    return this.sfxBus;
+  }
+
+  _cue(name) {
+    const ctx = this._ensureCtx();
+    if (!ctx) return;
+    if (!this.cues.has(name)) {
+      const samples = renderCue(name);
+      const buffer = ctx.createBuffer(1, samples.length, RATE);
+      buffer.copyToChannel(samples, 0);
+      this.cues.set(name, buffer);
+    }
+    const voice = ctx.createBufferSource();
+    voice.buffer = this.cues.get(name);
+    voice.playbackRate.value = .98 + Math.random() * .04;
+    const gain = ctx.createGain();
+    gain.gain.value = CUE_LEVELS[name];
+    voice.connect(gain);
+    gain.connect(this._output(ctx));
+    voice.start();
+  }
+
+  draw() { this._cue("draw"); }
+  setCard() { this._cue("set"); }
+  ritualSummon() { this._cue("ritual"); }
+
   shuffle(durationMs, packets) {
-    const node = this._gain(0.24);
+    const node = this._gain(1.15);
     if (!node) return;
     const { ctx, g } = node;
     const length = Math.ceil(ctx.sampleRate * durationMs / 1000);
@@ -127,108 +167,21 @@ class SoundEngine {
     src.start();
   }
 
-  summon(isBoss = false) {
-    const node = this._gain(isBoss ? 0.3 : 0.22);
-    if (!node) return;
-    const { ctx, g } = node;
-    const t = ctx.currentTime;
+  summon(isBoss = false) { this._cue(isBoss ? "boss" : "summon"); }
 
-    // Low thud
-    const sub = ctx.createOscillator();
-    sub.type = "sine";
-    sub.frequency.setValueAtTime(isBoss ? 150 : 120, t);
-    sub.frequency.exponentialRampToValueAtTime(42, t + 0.28);
-    sub.connect(g);
-    sub.start(t);
-    sub.stop(t + 0.3);
+  activateSpell() { this._cue("spell"); }
 
-    if (isBoss) {
-      // Golden chord
-      [261.6, 329.6, 392.0, 523.25].forEach((freq, i) => {
-        const osc = ctx.createOscillator();
-        const og = ctx.createGain();
-        osc.type = "sawtooth";
-        osc.frequency.setValueAtTime(freq, t + i * 0.03);
-        og.gain.setValueAtTime(0.06 * this.volume, t + i * 0.03);
-        og.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
-        osc.connect(og);
-        og.connect(ctx.destination);
-        osc.start(t + i * 0.03);
-        osc.stop(t + 0.58);
-      });
-    }
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
-  }
+  activateTrap() { this._cue("trap"); }
 
-  activateSpell() {
-    const node = this._gain(0.18);
-    if (!node) return;
-    const { ctx, g } = node;
-    const t = ctx.currentTime;
-    [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
-      const osc = ctx.createOscillator();
-      osc.type = "triangle";
-      osc.frequency.setValueAtTime(freq, t + i * 0.045);
-      osc.connect(g);
-      osc.start(t + i * 0.045);
-      osc.stop(t + i * 0.045 + 0.18);
-    });
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
-  }
+  directRush() { this._cue("directRush"); }
+  directHit(heavy = false) { this._cue(heavy ? "directHeavy" : "direct"); }
 
-  activateTrap() {
-    const node = this._gain(0.22);
-    if (!node) return;
-    const { ctx, g } = node;
-    const t = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    osc.type = "square";
-    osc.frequency.setValueAtTime(880, t);
-    osc.frequency.setValueAtTime(660, t + 0.08);
-    osc.frequency.setValueAtTime(988, t + 0.16);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
-    osc.connect(g);
-    osc.start(t);
-    osc.stop(t + 0.35);
-  }
+  attackImpact(heavy = false) { this._cue(heavy ? "heavy" : "impact"); }
 
-  attackImpact(heavy = false) {
-    const node = this._gain(heavy ? 0.32 : 0.22);
-    if (!node) return;
-    const { ctx, g } = node;
-    const t = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    osc.type = "sawtooth";
-    osc.frequency.setValueAtTime(heavy ? 240 : 320, t);
-    osc.frequency.exponentialRampToValueAtTime(38, t + (heavy ? 0.32 : 0.2));
-    osc.connect(g);
-    g.gain.exponentialRampToValueAtTime(0.001, t + (heavy ? 0.34 : 0.22));
-    osc.start(t);
-    osc.stop(t + 0.36);
-  }
-
-  shatter() {
-    const node = this._gain(0.2);
-    if (!node) return;
-    const { ctx, g } = node;
-    const bufferSize = Math.floor(ctx.sampleRate * 0.22);
-    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufferSize, 1.5);
-    }
-    const src = ctx.createBufferSource();
-    src.buffer = buffer;
-    const filter = ctx.createBiquadFilter();
-    filter.type = "highpass";
-    filter.frequency.value = 1100;
-    src.connect(filter);
-    filter.connect(g);
-    src.start();
-  }
+  shatter() { this._cue("break"); }
 
   lpTick() {
-    const node = this._gain(0.08);
+    const node = this._gain(.2);
     if (!node) return;
     const { ctx, g } = node;
     const osc = ctx.createOscillator();
@@ -241,7 +194,7 @@ class SoundEngine {
   }
 
   packRip(isRare = false) {
-    const node = this._gain(0.24);
+    const node = this._gain(.43);
     if (!node) return;
     const { ctx, g } = node;
     const t = ctx.currentTime;
@@ -258,7 +211,7 @@ class SoundEngine {
   }
 
   victory(won = true) {
-    const node = this._gain(0.26);
+    const node = this._gain(.55);
     if (!node) return;
     const { ctx, g } = node;
     const t = ctx.currentTime;
@@ -274,20 +227,7 @@ class SoundEngine {
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.9);
   }
 
-  phaseSlash(isBattle = false) {
-    const node = this._gain(0.18);
-    if (!node) return;
-    const { ctx, g } = node;
-    const t = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    osc.type = isBattle ? "sawtooth" : "triangle";
-    osc.frequency.setValueAtTime(isBattle ? 220 : 330, t);
-    osc.frequency.exponentialRampToValueAtTime(isBattle ? 660 : 587, t + 0.16);
-    osc.connect(g);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
-    osc.start(t);
-    osc.stop(t + 0.32);
-  }
+  phaseSlash(isBattle = false) { this._cue(isBattle ? "battle" : "phase"); }
 
   cutIn() {
     const node = this._gain(0.24);
@@ -299,33 +239,20 @@ class SoundEngine {
       const og = ctx.createGain();
       osc.type = i === 0 ? "sawtooth" : "triangle";
       osc.frequency.setValueAtTime(freq, t + i * 0.02);
-      og.gain.setValueAtTime(0.07 * this.volume, t + i * 0.02);
+      og.gain.setValueAtTime(0.24, t + i * 0.02);
       og.gain.exponentialRampToValueAtTime(0.001, t + 0.52);
       osc.connect(og);
-      og.connect(ctx.destination);
+      og.connect(this._output(ctx));
       osc.start(t + i * 0.02);
       osc.stop(t + 0.55);
     });
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
   }
 
-  cardFlip() {
-    const node = this._gain(0.14);
-    if (!node) return;
-    const { ctx, g } = node;
-    const t = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(460, t);
-    osc.frequency.exponentialRampToValueAtTime(1120, t + 0.075);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
-    osc.connect(g);
-    osc.start(t);
-    osc.stop(t + 0.095);
-  }
+  cardFlip() { this._cue("flip"); }
 
   tributeSoul() {
-    const node = this._gain(0.16);
+    const node = this._gain(.53);
     if (!node) return;
     const { ctx, g } = node;
     const t = ctx.currentTime;
@@ -341,29 +268,10 @@ class SoundEngine {
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
   }
 
-  specialSummon(isFusion = false) {
-    const node = this._gain(isFusion ? 0.28 : 0.22);
-    if (!node) return;
-    const { ctx, g } = node;
-    const t = ctx.currentTime;
-    const notes = isFusion ? [293.66, 369.99, 440, 587.33, 880] : [329.63, 440, 554.37, 659.25];
-    notes.forEach((freq, i) => {
-      const osc = ctx.createOscillator();
-      const og = ctx.createGain();
-      osc.type = isFusion ? "sawtooth" : "triangle";
-      osc.frequency.setValueAtTime(freq, t + i * 0.045);
-      og.gain.setValueAtTime(0.075 * this.volume, t + i * 0.045);
-      og.gain.exponentialRampToValueAtTime(0.001, t + 0.52);
-      osc.connect(og);
-      og.connect(ctx.destination);
-      osc.start(t + i * 0.045);
-      osc.stop(t + 0.55);
-    });
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
-  }
+  specialSummon(isFusion = false) { this._cue(isFusion ? "boss" : "special"); }
 
   banish() {
-    const node = this._gain(0.22);
+    const node = this._gain(.49);
     if (!node) return;
     const { ctx, g } = node;
     const t = ctx.currentTime;
@@ -384,24 +292,10 @@ class SoundEngine {
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
   }
 
-  reveal() {
-    const node = this._gain(0.16);
-    if (!node) return;
-    const { ctx, g } = node;
-    const t = ctx.currentTime;
-    [523.25, 783.99, 1046.5].forEach((freq, i) => {
-      const osc = ctx.createOscillator();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(freq, t + i * 0.04);
-      osc.connect(g);
-      osc.start(t + i * 0.04);
-      osc.stop(t + i * 0.04 + 0.24);
-    });
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
-  }
+  reveal() { this._cue("reveal"); }
 
   controlSteal() {
-    const node = this._gain(0.2);
+    const node = this._gain(.68);
     if (!node) return;
     const { ctx, g } = node;
     const t = ctx.currentTime;
@@ -417,7 +311,7 @@ class SoundEngine {
   }
 
   fusionVortex() {
-    const node = this._gain(0.24);
+    const node = this._gain(.5);
     if (!node) return;
     const { ctx, g } = node;
     const t = ctx.currentTime;
@@ -434,7 +328,7 @@ class SoundEngine {
   }
 
   bossCutIn() {
-    const node = this._gain(0.32);
+    const node = this._gain(.59);
     if (!node) return;
     const { ctx, g } = node;
     const t = ctx.currentTime;
@@ -450,68 +344,22 @@ class SoundEngine {
       const og = ctx.createGain();
       osc.type = "sawtooth";
       osc.frequency.setValueAtTime(f, t + i * 0.035);
-      og.gain.setValueAtTime(0.065 * this.volume, t + i * 0.035);
+      og.gain.setValueAtTime(0.13, t + i * 0.035);
       og.gain.exponentialRampToValueAtTime(0.001, t + 0.75);
       osc.connect(og);
-      og.connect(ctx.destination);
+      og.connect(this._output(ctx));
       osc.start(t + i * 0.035);
       osc.stop(t + 0.78);
     });
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.75);
   }
 
-  chainClank() {
-    const node = this._gain(0.22);
-    if (!node) return;
-    const { ctx, g } = node;
-    const t = ctx.currentTime;
-    [1420, 2140].forEach((freq, i) => {
-      const osc = ctx.createOscillator();
-      const og = ctx.createGain();
-      osc.type = "square";
-      osc.frequency.setValueAtTime(freq, t + i * 0.09);
-      osc.frequency.exponentialRampToValueAtTime(freq * 0.72, t + i * 0.09 + 0.14);
-      og.gain.setValueAtTime(0.11 * this.volume, t + i * 0.09);
-      og.gain.exponentialRampToValueAtTime(0.001, t + i * 0.09 + 0.18);
-      osc.connect(og);
-      og.connect(ctx.destination);
-      osc.start(t + i * 0.09);
-      osc.stop(t + i * 0.09 + 0.2);
-    });
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
-  }
+  chainClank() { this._cue("chain"); }
 
-  finalBlow() {
-    const node = this._gain(0.36);
-    if (!node) return;
-    const { ctx, g } = node;
-    const t = ctx.currentTime;
-    const boom = ctx.createOscillator();
-    boom.type = "sawtooth";
-    boom.frequency.setValueAtTime(210, t);
-    boom.frequency.exponentialRampToValueAtTime(28, t + 0.65);
-    boom.connect(g);
-    boom.start(t);
-    boom.stop(t + 0.68);
-    const bufferSize = Math.floor(ctx.sampleRate * 0.45);
-    const buf = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-    const ch = buf.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      ch[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufferSize, 1.3);
-    }
-    const noise = ctx.createBufferSource();
-    noise.buffer = buf;
-    const ng = ctx.createGain();
-    ng.gain.setValueAtTime(0.18 * this.volume, t);
-    ng.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
-    noise.connect(ng);
-    ng.connect(ctx.destination);
-    noise.start(t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.7);
-  }
+  finalBlow() { this._cue("finish"); }
 
   equipAttach() {
-    const node = this._gain(0.18);
+    const node = this._gain(.52);
     if (!node) return;
     const { ctx, g } = node;
     const t = ctx.currentTime;
@@ -527,7 +375,7 @@ class SoundEngine {
   }
 
   pharaohReady() {
-    const node = this._gain(0.18);
+    const node = this._gain(.39);
     if (!node) return;
     const { ctx, g } = node;
     const t = ctx.currentTime;
@@ -553,10 +401,10 @@ class SoundEngine {
       osc.type = i < 2 ? "sawtooth" : "triangle";
       osc.frequency.setValueAtTime(freq * 0.96, t + i * 0.035);
       osc.frequency.exponentialRampToValueAtTime(freq, t + i * 0.035 + 0.14);
-      og.gain.setValueAtTime((i < 2 ? 0.09 : 0.07) * this.volume, t + i * 0.035);
+      og.gain.setValueAtTime(i < 2 ? 0.24 : 0.19, t + i * 0.035);
       og.gain.exponentialRampToValueAtTime(0.001, t + 0.95);
       osc.connect(og);
-      og.connect(ctx.destination);
+      og.connect(this._output(ctx));
       osc.start(t + i * 0.035);
       osc.stop(t + 1.0);
     });
@@ -568,7 +416,10 @@ class SoundEngine {
    * feels seamless and masks any BGM crossfade / filter sweep.
    */
   screenTransition(screenName) {
-    const node = this._gain(0.2);
+    // Match the different noise and tone envelopes across menu transitions.
+    const levels = { campaign: 1.65, deck: 5.8, shop: 1.65, gallery: 3.4,
+      arena: 3, settings: 8.2, duel: 1.25, hub: 3.8 };
+    const node = this._gain(Object.hasOwn(levels, screenName) ? levels[screenName] : levels.hub);
     if (!node) return;
     const { ctx, g } = node;
     const t = ctx.currentTime;

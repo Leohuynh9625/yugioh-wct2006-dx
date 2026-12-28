@@ -45,7 +45,12 @@ function point(arena, root, { side, row, zone }) {
   const pos = arena.zoneMap.get(key)?.group.position.clone();
   if (!pos) return null;
   const stack = arena.deckMeshes.get(key);
-  pos.y = stack ? stack.position.y * 2 + 0.03 : 0.12;
+  if (row === "deck" || row === "extra") {
+    const top = stack ? stack.position.y + stack.geometry.parameters.height / 2 : 0.01;
+    pos.y = top + 0.018; // Half the thickness of a card, resting flush on the stack.
+  } else {
+    pos.y = 0.12;
+  }
   return pos;
 }
 
@@ -67,15 +72,22 @@ export function poseTransfer(mesh, start, end, from, to, t) {
   const yaw = p => Math.PI * (p.side + (p.defense ? 0.5 : 0));
   const roll = p => p.face ? 0 : Math.PI;
   const inward = from.side ? 1 : -1;
-  const u = t * t * (3 - 2 * t);
-  const lift = 4 * t * (1 - t);
+  const stacking = to.row === "deck" || to.row === "extra";
+  // The last few frames rest on the pile before the transfer mesh is removed.
+  const travel = stacking ? Math.min(1, t / 0.92) : t;
+  const u = travel * travel * (3 - 2 * travel);
+  const lift = 4 * travel * (1 - travel);
+  // Turn around the apex, then descend flat. Private cards never turn over.
+  const phase = Math.max(0, Math.min(1, (t - 0.16) / 0.56));
+  const turn = stacking ? phase * phase * (3 - 2 * phase) : u;
+  const tilt = stacking ? lift * (1 - turn) : lift;
   mesh.position.lerpVectors(start, end, u);
   mesh.position.y += 1.65 * lift;
   mesh.position.x += inward * lift * (from.row === "hand" ? 0.35 : 0.9);
   mesh.rotation.set(
-    0.33 * lift,
-    yaw(from) + (yaw(to) - yaw(from)) * u - inward * 0.18 * lift,
-    roll(from) + (roll(to) - roll(from)) * u + inward * 0.12 * lift
+    0.33 * tilt,
+    yaw(from) + (yaw(to) - yaw(from)) * turn - inward * 0.18 * tilt,
+    roll(from) + (roll(to) - roll(from)) * turn + (stacking ? 0 : inward * 0.12 * lift)
   );
   mesh.scale.setScalar(1 + 0.12 * lift);
 }

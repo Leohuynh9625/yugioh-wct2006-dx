@@ -12,6 +12,14 @@ import * as THREE from "../vendor/three.module.min.js";
 import { FieldArt, fieldArtIds } from "./field_art.js";
 import { cardArtUrl } from "./token_art.js";
 
+export function summonForce(card, isBoss, tributeCount = 0) {
+  if (!card || (!isBoss && !tributeCount)) return 0;
+  const atk = Math.max(0, Number(card.atk) || 0);
+  const level = Number(card.level || card.linkRating) || 0;
+  const weight = Math.max((atk - 1800) / 2000, (level - 5) / 7, tributeCount * 0.2);
+  return Math.min(1, 0.3 + Math.max(0, weight) * 0.7);
+}
+
 const ZONE_W = 1.66;
 const ZONE_H = 2.12;
 const CARD_W = 1.40;
@@ -501,6 +509,82 @@ export class ThreeArena {
     this.duelEffects.moveCard("Draw",mesh,target,side ? Math.PI : 0,side,duration);
   }
 
+  triggerTributeSummon(sources, side, zone, start, duration) {
+    const dst = this.zoneMap.get(`${side}-monsters-${zone}`)?.group.position;
+    if (!dst) return;
+    const end = new THREE.Vector3(dst.x, 3.2, dst.z);
+    sources.forEach(({ owner, zone: from }, index) => {
+      const key = `${owner}-monsters-${from}`;
+      const src = this.zoneMap.get(key)?.group.position;
+      if (!src) return;
+      const mesh = this._takeSlotMesh(key);
+      const origin = mesh ? mesh.position.clone() : new THREE.Vector3(src.x, 0.05, src.z);
+      const durationSec = duration / 1000;
+      const path = new THREE.CubicBezierCurve3(origin,
+        new THREE.Vector3(src.x, 2.8, src.z),
+        new THREE.Vector3((src.x + dst.x) / 2 + (index % 2 ? 1 : -1) * 0.85, 4.6, dst.z + (owner ? -1 : 1)), end);
+      const common = { path, startMs: start, life: durationSec, maxLife: durationSec };
+      if (mesh) {
+        delete mesh.userData.zoneKey;
+        delete mesh.userData.zoneInfo;
+        mesh.visible = true;
+        mesh.userData.frontMat.emissive.setHex(0xffba43);
+        this.fxObjects.push({ ...common, type: "offering", mesh, yaw: mesh.rotation.y });
+      }
+      // Trailing sparks follow the same world-space curve as the released card.
+      for (let i = 0; i < 9; i++) {
+        const spark = new THREE.Mesh(new THREE.SphereGeometry(0.19, 10, 8),
+          new THREE.MeshBasicMaterial({ color: i ? 0xff7a12 : 0xffdf88, transparent: true,
+            blending: THREE.AdditiveBlending, depthWrite: false }));
+        this.scene.add(spark);
+        this.fxObjects.push({ ...common, type: "tributeSpark", mesh: spark, index: i });
+      }
+    });
+  }
+
+  _poseOffering(fx, p) {
+    const m = fx.mesh;
+    const charge = THREE.MathUtils.smoothstep(p, 0.12, 0.6);
+    if (fx.type === "offering") {
+      fx.path.getPoint(p * p, m.position);
+      m.rotation.y = fx.yaw + charge * Math.PI * 0.45;
+      m.rotation.x = -0.35 * Math.sin(p * Math.PI);
+      m.scale.setScalar(1 - THREE.MathUtils.smoothstep(p, 0.2, 0.68));
+      m.userData.frontMat.emissiveIntensity = charge * 1.6;
+    } else {
+      const t = Math.max(0, p - fx.index * 0.033 * (1 - p ** 6));
+      fx.path.getPoint(t * t, m.position);
+      m.scale.setScalar((1.25 - fx.index * 0.12) * charge);
+      m.material.opacity = charge * (fx.index ? 0.58 - fx.index * 0.06 : 0.9);
+    }
+  }
+
+  _summonImpact(position, force, now) {
+    this.summonQuake = { start: now, force, duration: 260 + 240 * force };
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.51, 0.57, 64),
+      new THREE.MeshBasicMaterial({ color: 0xffdc8c, transparent: true, side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending, depthWrite: false }));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(position.x, 0.11, position.z);
+    this.scene.add(ring);
+    const life = 0.26 + 0.16 * force;
+    this.fxObjects.push({ type: "ring", mesh: ring, life, maxLife: life, maxScale: 3 + 4 * force });
+  }
+
+  _applySummonQuake(now) {
+    const q = this.summonQuake;
+    if (!q) return;
+    const t = (now - q.start) / q.duration;
+    if (t >= 1) {
+      this.summonQuake = null;
+      return;
+    }
+    // A vertical kick then damped lateral oscillation, independent of frame rate.
+    const amplitude = q.force * (1 - t) ** 2;
+    this.camera.translateY(-0.32 * amplitude * Math.cos(t * 27));
+    this.camera.translateX(0.14 * amplitude * Math.sin(t * 41));
+  }
+
   tributeCard(side, zone, duration, material=false) {
     const key = side + "-monsters-" + zone;
     const entry = this.cardMeshes.get(key);
@@ -710,7 +794,7 @@ export class ThreeArena {
       col.position.set(pos.x, 3.5, pos.z);
       this.scene.add(col);
       this.fxObjects.push({ mesh: col, type: "pillar", life: 0.75 + delaySec, maxLife: 0.75, delay: delaySec });
-      this.shake(0.26);
+      if (!cutInDelaySec) this.shake(0.26);
     }
   }
 
@@ -791,6 +875,7 @@ export class ThreeArena {
     const stack = this.deckMeshes.get(key);
     if (!stack || stack.userData.count < 2) return 0;
     this._finishDeckShuffle(key);
+    stack.material[2].map = this.cardBackTex;
     const count = Math.min(12, stack.userData.count);
     const group = new THREE.Group();
     group.position.set(stack.position.x, 0.01, stack.position.z);
@@ -842,6 +927,7 @@ export class ThreeArena {
   _finishDeckShuffle(key) {
     const animation = this.deckShuffles.get(key);
     if (!animation) return;
+    animation.stack.material[2].map = animation.stack.userData.topTexture;
     animation.stack.visible = true;
     this.scene.remove(animation.group);
     this.deckShuffles.delete(key);
@@ -1055,7 +1141,7 @@ export class ThreeArena {
     return mesh;
   }
 
-  scheduleSummonDrop(side, zone, start, duration) {
+  scheduleSummonDrop(side, zone, start, duration, force = 0, onLand = null, tribute = false) {
     const entry = this.cardMeshes.get(`${side}-monsters-${zone}`);
     if (!entry) return;
     // Project the destination above the viewport at the same camera depth.
@@ -1064,25 +1150,29 @@ export class ThreeArena {
     const origin = entry.targetPos.clone().project(this.camera);
     origin.y = 1.28;
     origin.unproject(this.camera);
-    entry.drop = { origin, start, duration };
+    if (tribute) origin.copy(entry.targetPos).setY(3.2);
+    entry.drop = { origin, start, duration, force, onLand, tribute };
     entry.spawnDelay = 0;
     entry.mesh.visible = false;
     for (const m of entry.overlayMeshes || []) m.visible = false;
   }
 
   _animateSummonDrop(entry, now) {
-    const { origin, start, duration } = entry.drop;
+    const { origin, start, duration, force, onLand, tribute } = entry.drop;
     const p = Math.min(1, (now - start) / duration);
     if (p < 0) return;
     const m = entry.mesh;
     m.visible = true;
     m.position.lerpVectors(origin, entry.targetPos, p * p);
+    if (tribute) m.scale.setScalar(entry.baseScale * THREE.MathUtils.smoothstep(p, 0, 0.32));
     m.rotation.set(-0.32 * (1 - p), entry.targetRotY, entry.targetRotZ);
     m.scale.setScalar(entry.baseScale * (1 + 0.2 * (1 - p)));
     if (p === 1) {
       m.position.copy(entry.targetPos);
       for (const overlay of entry.overlayMeshes || []) overlay.visible = true;
       entry.drop = null;
+      if (force > 0) this._summonImpact(entry.targetPos, force, now);
+      onLand?.();
     }
   }
 
@@ -1340,11 +1430,12 @@ export class ThreeArena {
     // 4. Sync 3D Deck & Extra Deck stacks
     for (const side of [0, 1]) {
       this._syncDeckStack(side, "deck", "DECK", engine.players[side].deck.length);
-      this._syncDeckStack(side, "extra", "EXTRA", engine.players[side].fusionDeck.length);
+      const player = engine.players[side];
+      this._syncDeckStack(side, "extra", "EXTRA", player.fusionDeck.length, player.extraFaceUp?.at(-1));
     }
   }
 
-  _syncDeckStack(side, row, zone, count) {
+  _syncDeckStack(side, row, zone, count, publicTop = null) {
     const key = `${side}-${row}-${zone}`;
     const zObj = this.zoneMap.get(key);
     if (!zObj) return;
@@ -1385,6 +1476,9 @@ export class ThreeArena {
       stack.userData.zoneKey = key;
       stack.userData.zoneInfo = zObj.info;
     }
+    const art = publicTop?.artId ?? publicTop?.id;
+    stack.userData.topTexture = art ? this._loadTexture(cardArtUrl(art)) : this.cardBackTex;
+    if (!this.deckShuffles.has(key)) stack.material[2].map = stack.userData.topTexture;
   }
 
   _animate() {
@@ -1509,7 +1603,7 @@ export class ThreeArena {
     // 3D Summon / Impact / Action FX
     for (let i = this.fxObjects.length - 1; i >= 0; i--) {
       const fx = this.fxObjects[i];
-      fx.life -= dt;
+      fx.life = fx.startMs == null ? fx.life - dt : fx.maxLife - (now - fx.startMs) / 1000;
       if (fx.life <= 0) {
         this.scene.remove(fx.mesh);
         fx.mesh.geometry.dispose();
@@ -1524,7 +1618,9 @@ export class ThreeArena {
       }
       fx.mesh.visible = true;
       const p = Math.min(1, Math.max(0, 1 - fx.life / fx.maxLife));
-      if (fx.type === "ring") {
+      if (fx.type === "offering" || fx.type === "tributeSpark") {
+        this._poseOffering(fx, p);
+      } else if (fx.type === "ring") {
         const s = 1 + p * fx.maxScale;
         fx.mesh.scale.set(s, s, 1);
         fx.mesh.material.opacity = (1 - p) * 0.9;
@@ -1586,6 +1682,7 @@ export class ThreeArena {
     }
 
     this.duelEffects.tick(now);
+    this._applySummonQuake(now);
     this.renderer.render(this.scene, this.camera);
     if(this.chain){
       const {stage,start,duration}=this.chain;

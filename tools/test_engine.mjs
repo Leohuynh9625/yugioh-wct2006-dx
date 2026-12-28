@@ -353,10 +353,17 @@ function findPromptCardIndex(selects, name) {
     e1.submitResponse({ type: OcgResponseType.SELECT_CARD, indicies: [0] });
   }
   drainChains(e1);
+  const summons = [];
+  e1.onEvent = ev => { if (ev.type === "summon") summons.push(ev); };
   actHand("Blue-Eyes White Dragon");
   assert.equal(e1.pendingPrompt?.type, OcgMessageType.SELECT_TRIBUTE);
   e1.submitResponse({ type: OcgResponseType.SELECT_TRIBUTE, indicies: [0, 1] });
   drainChains(e1);
+  assert.equal(summons.length, 1);
+  assert.equal(summons[0].summonType, "TRIBUTE");
+  assert.equal(summons[0].card.name, "Blue-Eyes White Dragon");
+  assert.deepEqual(summons[0].tributeSources, [{ owner: 0, zone: 0 }, { owner: 0, zone: 1 }],
+    "Both tributes must reach the same summon despite the intervening Snatch Steal destruction");
   actHand("Axe of Despair");
   if (e1.pendingPrompt?.type === OcgMessageType.SELECT_CARD) {
     e1.submitResponse({ type: OcgResponseType.SELECT_CARD, indicies: [0] });
@@ -764,6 +771,10 @@ function findPromptCardIndex(selects, name) {
   assert.equal(e.players[1].monsters[0]?.pos, "DEF", "Enemy Controller Mode 1 shifted Skilled White Magician to DEF");
 
   // Mode 2: Tribute Luster Dragon -> take control of Skilled White Magician
+  const costEvents = [];
+  e.onEvent = ev => {
+    if (ev.type === "tribute" || ev.type === "summon") costEvents.push(ev);
+  };
   const ec2 = e.players[0].hand.findIndex((c) => c.name === "Enemy Controller");
   e.getHandActions(ec2, 0).find((a) => a.style === "gold" || a.label.includes("ACTIVATE")).run();
   let ecGuard = 0;
@@ -786,6 +797,9 @@ function findPromptCardIndex(selects, name) {
     }
   }
   assert.ok(e.players[0].monsters.some((m) => m?.card?.name === "Skilled White Magician"), "Enemy Controller Mode 2 stole monster");
+
+  assert.deepEqual(costEvents.map(ev => ev.type), ["tribute"], "Enemy Controller pays a cost without summoning");
+  assert.equal(costEvents[0].card.name, "Luster Dragon");
 
   // Book of Life: revive Vampire Lord + banish opp Kuriboh
   const bol = e.players[0].hand.findIndex((c) => c.name === "Book of Life");

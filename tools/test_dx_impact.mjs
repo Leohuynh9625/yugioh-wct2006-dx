@@ -32,9 +32,13 @@ for (const speedMul of [.65,1,1.35]) for(const side of [0,1]) for(const zone of 
   const key=side+"-monsters-0",a=cardMeshes.get(key);
   fx.attack(key,1-side,zone,{lethal:true,speedMul,atk:3000,onHit:()=>hits++});
   const start=[...fx.jobs][0].start;
-  fx.tick(start+390*speedMul);
+  const at=ms=>{fx.tick(start+ms*speedMul);return a.mesh.position.clone()};
+  const coil=at(340);
+  assert.ok(Math.abs(coil.z)>Math.abs(a.targetPos.z)+1);
+  const midway=at(385);
+  at(429);
   assert.equal(hits,0);
-  fx.tick(start+550*speedMul);
+  at(431);
   assert.equal(hits,1);
   assert.ok(shakes[0]>damageShake(5000));
   if(zone===null){
@@ -43,8 +47,14 @@ for (const speedMul of [.65,1,1.35]) for(const side of [0,1]) for(const zone of 
     assert.equal(a.mesh.position.x,0);
   }
   const contact=a.mesh.position.clone();
-  fx.tick(start+600*speedMul);
+  assert.ok(midway.distanceTo(coil.clone().lerp(contact,.25))<1e-6);
+  at(489);
   assert.ok(contact.distanceTo(a.mesh.position)<1e-6);
+  const rebound=at(920);
+  assert.ok(rebound.y>contact.y);
+  assert.ok(rebound.distanceTo(a.targetPos)<contact.distanceTo(a.targetPos) || zone!==null);
+  assert.ok(at(1340).distanceTo(a.targetPos)>.01);
+  assert.ok(at(1351).distanceTo(a.targetPos)<1e-6);
   fx.tick(start+2500);
   assert.equal(hits,1);
   assert.ok(a.targetPos.distanceTo(a.mesh.position)<1e-6);

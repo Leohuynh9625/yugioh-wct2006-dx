@@ -36,6 +36,7 @@ for(const n of [2,3,4,6,12,30]){
   assert.deepEqual(order,[...ids,...ids.reverse().map(x=>-x)]);
   assert.equal(new Set(caption).size,n*2);
   assert.ok(labels.includes("NEGATED   2 / "+n));
+  assert.ok(!labels.some(label => label.startsWith("Card ")));
   stage.dispose();
   assert.ok(!freed);
 }

@@ -4,7 +4,9 @@ import { releaseCodes, deckCode } from "../public/js/data/card_codes.js";
 import { buildDeckResolver, parseDeckInput, exportDeckToYdk } from "../public/js/data/deck_import.js";
 
 const cards = JSON.parse(fs.readFileSync(new URL("../data/all_cards.json", import.meta.url)));
-const resolver = buildDeckResolver(cards);
+const passcodeAliases = JSON.parse(fs.readFileSync(new URL("../data/passcode_aliases.json", import.meta.url)));
+const ocgCardsMap = JSON.parse(fs.readFileSync(new URL("../data/ocg_cards_full.json", import.meta.url))).cards;
+const resolver = buildDeckResolver(cards, passcodeAliases);
 for (const [local, code, name] of releaseCodes) {
   const c = resolver.resolveByCode(code);
   assert.equal(c?.name, name);
@@ -35,4 +37,26 @@ const original = {id:12345678,name:"Existing"};
 const custom = {id:101999999,name:"Future",importCode:original.id};
 assert.equal(buildDeckResolver([custom,original]).resolveByCode(original.id),original);
 assert.equal(buildDeckResolver([custom]).resolveByCode(original.id),custom);
-console.log("PASS", releaseCodes.length, "passcodes, YDK/ydke, mixed IDs, export and collisions");
+
+// Regression: Sun God renamed prereleases + legacy beta Mercurium + 9-digit Ra Fusion + alt arts + rule-aliased cards
+const sunGodYdkeCodes = [82951145, 18446859, 79654215];
+const sunGodExtraCodes = [101303084, 64740385, 101403030];
+const sunGodYdke = "ydke://" + [sunGodYdkeCodes, sunGodExtraCodes, []].map(encode).join("!") + "!";
+const sunGodParsed = parseDeckInput(sunGodYdke, resolver, ocgCardsMap);
+assert.deepEqual(sunGodParsed.notFound, []);
+assert.equal(sunGodParsed.mainCount, 3);
+assert.equal(sunGodParsed.extraCount, 3);
+
+// Plain-text import works under both official TCG/YGOPRODeck names and OCG prerelease fan names
+const dualNameParsed = parseDeckInput(
+  "1x Helpoemer, Chanter of the Sun God\n1x The Sun God's Poet - Helpoemer\n1x Purifire of the Winter Raven's Forest\n1x Fallen of the White Dragon\n1x Fallen of Albaz",
+  resolver,
+  ocgCardsMap
+);
+assert.deepEqual(dualNameParsed.notFound, []);
+assert.equal(dualNameParsed.mainIds[0], dualNameParsed.mainIds[1]);
+assert.notEqual(dualNameParsed.mainIds[3], dualNameParsed.mainIds[4]);
+assert.notEqual(resolver.resolveByCode(73819701, ocgCardsMap)?.id, resolver.resolveByCode(68468459, ocgCardsMap)?.id);
+assert.equal(resolver.resolveByCode(46986415)?.name, "Dark Magician");
+
+console.log("PASS", releaseCodes.length, "passcodes, YDK/ydke, renamed prereleases, beta/alt-art aliases, export and collisions");

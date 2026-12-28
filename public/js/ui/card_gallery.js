@@ -205,9 +205,12 @@ export function renderCardGallery(root, ctx) {
       if (q) {
         const hit =
           c.name.toLowerCase().includes(q) ||
+          (c.altName || "").toLowerCase().includes(q) ||
           (c.desc || "").toLowerCase().includes(q) ||
           (c.archetype || "").toLowerCase().includes(q) ||
-          (c.race || "").toLowerCase().includes(q);
+          (c.race || "").toLowerCase().includes(q) ||
+          String(c.id) === q ||
+          String(deckCode(c)) === q;
         if (!hit) return false;
       }
       return true;
