@@ -88,11 +88,16 @@ const DESTINY_UTILITY_NAMES = new Set([
   "Solemn Judgment",
 ]);
 
-const LUA_ATEM_MILLENNIUM_HOOK = `
+function buildAtemMillenniumHookLua(coreP0 = 0, maxFatalRounds = ATEM_MAX_FATAL_ROUNDS) {
+  const cp0 = coreP0 === 1 ? 1 : 0;
+  const cp1 = 1 - cp0;
+  return `
+local ATEM_TP = ${cp0}
+local ATEM_OPP = ${cp1}
 ATEM = ATEM or {}
 ATEM.active = true
 ATEM.broken = false
-ATEM.maxFatalSaves = ${ATEM_MAX_FATAL_ROUNDS}
+ATEM.maxFatalSaves = ${maxFatalRounds}
 ATEM.fatalSaves = ATEM.fatalSaves or 0
 ATEM.lastFatalTurn = ATEM.lastFatalTurn or -1
 ATEM.dragoonInjected = ATEM.dragoonInjected or false
@@ -131,19 +136,19 @@ local function atemInjectDragoonPackage()
   if ATEM.dragoonInjected then return end
   ATEM.dragoonInjected = true
   -- Ensure Red-Eyes Dark Dragoon is in Extra Deck
-  if not Duel.IsExistingMatchingCard(Card.IsCode, 0, LOCATION_EXTRA + LOCATION_MZONE + LOCATION_GRAVE, 0, 1, nil, ${ATEM_DRAGOON_PACKAGE.bossFusion}) then
-    local cBoss = Duel.CreateToken(0, ${ATEM_DRAGOON_PACKAGE.bossFusion})
-    Duel.SendtoDeck(cBoss, 0, SEQ_DECKTOP, REASON_RULE)
+  if not Duel.IsExistingMatchingCard(Card.IsCode, ATEM_TP, LOCATION_EXTRA + LOCATION_MZONE + LOCATION_GRAVE, 0, 1, nil, ${ATEM_DRAGOON_PACKAGE.bossFusion}) then
+    local cBoss = Duel.CreateToken(ATEM_TP, ${ATEM_DRAGOON_PACKAGE.bossFusion})
+    Duel.SendtoDeck(cBoss, ATEM_TP, SEQ_DECKTOP, REASON_RULE)
   end
   -- Ensure Dark Magician is in Deck/Hand (never shuffle away pending top card if called after)
-  if not Duel.IsExistingMatchingCard(Card.IsCode, 0, LOCATION_DECK + LOCATION_HAND, 0, 1, nil, ${ATEM_DRAGOON_PACKAGE.matDarkMagician}) then
-    local cDm = Duel.CreateToken(0, ${ATEM_DRAGOON_PACKAGE.matDarkMagician})
-    Duel.SendtoDeck(cDm, 0, SEQ_DECKBOTTOM, REASON_RULE)
+  if not Duel.IsExistingMatchingCard(Card.IsCode, ATEM_TP, LOCATION_DECK + LOCATION_HAND, 0, 1, nil, ${ATEM_DRAGOON_PACKAGE.matDarkMagician}) then
+    local cDm = Duel.CreateToken(ATEM_TP, ${ATEM_DRAGOON_PACKAGE.matDarkMagician})
+    Duel.SendtoDeck(cDm, ATEM_TP, SEQ_DECKBOTTOM, REASON_RULE)
   end
   -- Ensure Red-Eyes Black Dragon is in Deck/Hand
-  if not Duel.IsExistingMatchingCard(Card.IsCode, 0, LOCATION_DECK + LOCATION_HAND, 0, 1, nil, ${ATEM_DRAGOON_PACKAGE.matRedEyes}) then
-    local cRe = Duel.CreateToken(0, ${ATEM_DRAGOON_PACKAGE.matRedEyes})
-    Duel.SendtoDeck(cRe, 0, SEQ_DECKBOTTOM, REASON_RULE)
+  if not Duel.IsExistingMatchingCard(Card.IsCode, ATEM_TP, LOCATION_DECK + LOCATION_HAND, 0, 1, nil, ${ATEM_DRAGOON_PACKAGE.matRedEyes}) then
+    local cRe = Duel.CreateToken(ATEM_TP, ${ATEM_DRAGOON_PACKAGE.matRedEyes})
+    Duel.SendtoDeck(cRe, ATEM_TP, SEQ_DECKBOTTOM, REASON_RULE)
   end
 end
 
@@ -159,7 +164,7 @@ if not ATEM.installed then
   eDmg:SetValue(function(e, re, val, r, rp, rc)
     if not ATEM.active then return val end
     if (r & REASON_BATTLE) ~= 0 then return val end
-    local lp = Duel.GetLP(0)
+    local lp = Duel.GetLP(ATEM_TP)
     if val >= lp then
       if atemConsumeFatalSave() then
         return math.max(0, lp - 100)
@@ -168,21 +173,21 @@ if not ATEM.installed then
     end
     return val
   end)
-  Duel.RegisterEffect(eDmg, 0)
+  Duel.RegisterEffect(eDmg, ATEM_TP)
 
   -- 2. Finite Grit (Battle Damage cannot drop P0 below 100 LP until maxFatalSaves exhausted)
   local eBat = Effect.GlobalEffect()
   eBat:SetType(EFFECT_TYPE_FIELD + EFFECT_TYPE_CONTINUOUS)
   eBat:SetCode(EVENT_PRE_BATTLE_DAMAGE)
   eBat:SetCondition(function(e, tp, eg, ep, ev, re, r, rp)
-    return ATEM.active and ep == 0 and ev >= Duel.GetLP(0)
+    return ATEM.active and ep == ATEM_TP and ev >= Duel.GetLP(ATEM_TP)
   end)
   eBat:SetOperation(function(e, tp, eg, ep, ev, re, r, rp)
     if not atemConsumeFatalSave() then return end
-    local lp = Duel.GetLP(0)
-    Duel.ChangeBattleDamage(0, math.max(0, lp - 100))
+    local lp = Duel.GetLP(ATEM_TP)
+    Duel.ChangeBattleDamage(ATEM_TP, math.max(0, lp - 100))
   end)
-  Duel.RegisterEffect(eBat, 0)
+  Duel.RegisterEffect(eBat, ATEM_TP)
 
   -- 3. Cannot-Lose Safeguards (active ONLY while Millennium Aura holds)
   local eNoLp = Effect.GlobalEffect()
@@ -192,7 +197,7 @@ if not ATEM.installed then
   eNoLp:SetTargetRange(1, 0)
   eNoLp:SetCondition(function(e) return ATEM.active end)
   eNoLp:SetValue(1)
-  Duel.RegisterEffect(eNoLp, 0)
+  Duel.RegisterEffect(eNoLp, ATEM_TP)
 
   local eNoDeck = Effect.GlobalEffect()
   eNoDeck:SetType(EFFECT_TYPE_FIELD)
@@ -201,7 +206,7 @@ if not ATEM.installed then
   eNoDeck:SetTargetRange(1, 0)
   eNoDeck:SetCondition(function(e) return ATEM.active end)
   eNoDeck:SetValue(1)
-  Duel.RegisterEffect(eNoDeck, 0)
+  Duel.RegisterEffect(eNoDeck, ATEM_TP)
 
   local eNoEff = Effect.GlobalEffect()
   eNoEff:SetType(EFFECT_TYPE_FIELD)
@@ -210,7 +215,7 @@ if not ATEM.installed then
   eNoEff:SetTargetRange(1, 0)
   eNoEff:SetCondition(function(e) return ATEM.active end)
   eNoEff:SetValue(1)
-  Duel.RegisterEffect(eNoEff, 0)
+  Duel.RegisterEffect(eNoEff, ATEM_TP)
 
   ATEM.effects = { eDmg, eBat, eNoLp, eNoDeck, eNoEff }
 
@@ -219,13 +224,13 @@ if not ATEM.installed then
   ePreDraw:SetType(EFFECT_TYPE_FIELD + EFFECT_TYPE_CONTINUOUS)
   ePreDraw:SetCode(EVENT_PREDRAW)
   ePreDraw:SetCondition(function(e, tp, eg, ep, ev, re, r, rp)
-    return ATEM.active and Duel.GetTurnPlayer() == 0
+    return ATEM.active and Duel.GetTurnPlayer() == ATEM_TP
   end)
   ePreDraw:SetOperation(function(e, tp, eg, ep, ev, re, r, rp)
     local cmd = ATEM.pendingDraw
     ATEM.pendingDraw = nil
     if cmd and cmd.mode == "DESTINY" and cmd.code then
-      local g = Duel.GetMatchingGroup(Card.IsCode, 0, LOCATION_DECK, 0, nil, cmd.code)
+      local g = Duel.GetMatchingGroup(Card.IsCode, ATEM_TP, LOCATION_DECK, 0, nil, cmd.code)
       if #g > 0 then
         Duel.MoveSequence(g:GetFirst(), SEQ_DECKTOP)
         return
@@ -235,16 +240,16 @@ if not ATEM.installed then
       if cmd.injectDragoon then
         atemInjectDragoonPackage()
       end
-      local c = Duel.CreateToken(0, cmd.code)
-      Duel.SendtoDeck(c, 0, SEQ_DECKTOP, REASON_RULE)
+      local c = Duel.CreateToken(ATEM_TP, cmd.code)
+      Duel.SendtoDeck(c, ATEM_TP, SEQ_DECKTOP, REASON_RULE)
       return
     end
-    if Duel.GetFieldGroupCount(0, LOCATION_DECK, 0) <= 1 then
-      local c = Duel.CreateToken(0, 71703785)
-      Duel.SendtoDeck(c, 0, SEQ_DECKTOP, REASON_RULE)
+    if Duel.GetFieldGroupCount(ATEM_TP, LOCATION_DECK, 0) <= 1 then
+      local c = Duel.CreateToken(ATEM_TP, 71703785)
+      Duel.SendtoDeck(c, ATEM_TP, SEQ_DECKTOP, REASON_RULE)
     end
   end)
-  Duel.RegisterEffect(ePreDraw, 0)
+  Duel.RegisterEffect(ePreDraw, ATEM_TP)
   table.insert(ATEM.effects, ePreDraw)
 
   -- 5. Continuous ADJUST hook for mid-turn Defense Handtrap or Aura Shatter
@@ -258,19 +263,20 @@ if not ATEM.installed then
     local cmd = ATEM.pendingCmd
     ATEM.pendingCmd = nil
     if cmd.mode == "ADD_HAND" and cmd.code then
-      if not Duel.IsExistingMatchingCard(Card.IsCode, 0, LOCATION_HAND, 0, 1, nil, cmd.code) then
-        local c = Duel.CreateToken(0, cmd.code)
-        Duel.SendtoHand(c, 0, REASON_RULE)
+      if not Duel.IsExistingMatchingCard(Card.IsCode, ATEM_TP, LOCATION_HAND, 0, 1, nil, cmd.code) then
+        local c = Duel.CreateToken(ATEM_TP, cmd.code)
+        Duel.SendtoHand(c, ATEM_TP, REASON_RULE)
       end
     elseif cmd.mode == "SHATTER" then
       ATEM.shatter()
-      if Duel.GetLP(0) <= 0 then Duel.Win(1, 0x1) end
+      if Duel.GetLP(ATEM_TP) <= 0 then Duel.Win(ATEM_OPP, 0x1) end
     end
   end)
-  Duel.RegisterEffect(eAdj, 0)
+  Duel.RegisterEffect(eAdj, ATEM_TP)
   table.insert(ATEM.effects, eAdj)
 end
 `;
+}
 
 export function isAtemTagAllowed(mode, cpuOpponent) {
   if (mode === "puzzle" || mode === "spectate" || !cpuOpponent) return false;
@@ -329,6 +335,10 @@ export class AtemTagController {
     this._gritAnnouncedTurn = -1;
   }
 
+  _coreP0() {
+    return this.engine?.toCoreSide ? this.engine.toCoreSide(0) : 0;
+  }
+
   _runLua(tag, luaCode) {
     if (!this.engine?.handle || !this.engine?.lib?.loadScript) return false;
     return this.engine.lib.loadScript(this.engine.handle, `${tag}_${++this.cmdSeq}.lua`, luaCode);
@@ -349,10 +359,7 @@ export class AtemTagController {
     this.prevP0Lp = this.engine.players[0].lp;
     this.engine.atemActive = true;
 
-    const hookLua = LUA_ATEM_MILLENNIUM_HOOK.replace(
-      `ATEM.maxFatalSaves = ${ATEM_MAX_FATAL_ROUNDS}`,
-      `ATEM.maxFatalSaves = ${this.maxFatalRounds}`
-    );
+    const hookLua = buildAtemMillenniumHookLua(this._coreP0(), this.maxFatalRounds);
     this.hookInstalled = this._runLua("atem_millennium", hookLua);
     this.maybeQueueDefenseHandtrap();
     this.refreshPendingDraw();
@@ -366,9 +373,10 @@ export class AtemTagController {
     this.active = false;
     this.queuedDrawMeta = null;
     if (this.engine) this.engine.atemActive = false;
+    const cp0 = this._coreP0();
     this._runLua(
       "atem_shatter",
-      `if ATEM and ATEM.shatter then ATEM.shatter(); if Duel.GetLP(0) <= 0 then Duel.Win(1, 0x1) end end`
+      `if ATEM and ATEM.shatter then ATEM.shatter(); if Duel.GetLP(${cp0}) <= 0 then Duel.Win(${1 - cp0}, 0x1) end end`
     );
     this._emitBanner(
       "MILLENNIUM PUZZLE SHATTERS",
@@ -696,9 +704,10 @@ export class AtemTagController {
         this.active = false;
         this.queuedDrawMeta = null;
         if (this.engine) this.engine.atemActive = false;
+        const cp0 = this._coreP0();
         this._runLua(
           "atem_shatter",
-          `if ATEM and ATEM.shatter then ATEM.shatter(); if Duel.GetLP(0) <= 0 then Duel.Win(1, 0x1) end end`
+          `if ATEM and ATEM.shatter then ATEM.shatter(); if Duel.GetLP(${cp0}) <= 0 then Duel.Win(${1 - cp0}, 0x1) end end`
         );
         this._emitBanner(
           "MILLENNIUM PUZZLE SHATTERS",

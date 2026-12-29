@@ -22,11 +22,14 @@ import { matchBossToDeck } from "./data/boss_match.js";
 import { artCropUrl, artFullUrl, createGlitchAvatarHtml, createHdCard, escapeHtml, SVG_ICONS } from "./ui/card_render.js";
 import { loadOcgRuntime } from "./engine/ocg_engine.js";
 import { inferBossNativeEra, formatRulesetShort } from "./engine/boss_profiles.js";
+import { synthesizeBossSideDeck, createBanLimitLookup } from "./engine/match_side_ai.js";
 import { ATEM_MIRACLE_CODES, isAtemTagAllowed } from "./engine/atem_tag.js";
 import { startDuelScreen } from "./ui/board_ui.js";
 import { renderPackShop } from "./ui/pack_shop.js";
 import { renderDeckBuilder } from "./ui/deck_builder.js";
 import { renderCardGallery } from "./ui/card_gallery.js";
+import { renderTournamentScreen } from "./ui/tournament_ui.js";
+import { openGameModal, openEquipDeckModal } from "./ui/ui_kit.js";
 
 const state = {
   cards: [],
@@ -174,7 +177,9 @@ function getActiveDeck() {
   const id = state.profile.activeDeckId || STARTER_DECKS[0].id;
   if (state.profile.customDecks?.[id]) {
     const cd = state.profile.customDecks[id];
-    if ((cd.mainIds || []).length >= 40) return { id, ...cd };
+    if ((cd.mainIds || []).length >= 40) {
+      return { id, ...cd, sideIds: [...(cd.sideIds || [])] };
+    }
   }
   const st = STARTER_DECKS.find((d) => d.id === id) || STARTER_DECKS[0];
   return {
@@ -183,6 +188,7 @@ function getActiveDeck() {
     coverCardName: st.coverCardName,
     mainIds: resolveNamesToCards(state.byName, st.mainNames).map((c) => c.id),
     fusionIds: resolveNamesToCards(state.byName, st.fusionNames || []).map((c) => c.id),
+    sideIds: [],
   };
 }
 
@@ -203,21 +209,62 @@ async function prepareDuelBundle(extra) {
     if (!c) return;
     codeSet.add(Number(c.id || c));
   };
-  for (const id of extra?.playerDeck?.mainIds || []) addId(id);
-  for (const id of extra?.playerDeck?.fusionIds || []) addId(id);
+  const p0MainCards = [];
+  const p0FusCards = [];
+  for (const id of extra?.playerDeck?.mainIds || []) {
+    addId(id);
+    const c = state.byId.get(id);
+    if (c) p0MainCards.push(c);
+  }
+  for (const id of extra?.playerDeck?.fusionIds || []) {
+    addId(id);
+    const c = state.byId.get(id);
+    if (c) p0FusCards.push(c);
+  }
+  for (const id of extra?.playerDeck?.sideIds || []) addId(id);
+
+  const isBo3 = extra?.isTournament || extra?.matchFormat === "bo3";
+  const getBanLimit = createBanLimitLookup(state.banlist, state.profile?.settings?.banlist || "TCG");
+  if (isBo3 && extra?.mode === "spectate" && !(extra?.playerDeck?.sideIds?.length)) {
+    for (const c of synthesizeBossSideDeck(extra.playerDeck, p0MainCards, p0FusCards, state.byName, getBanLimit)) addId(c);
+  }
+
   if (extra?.cpuOpponent) {
+    const p1MainCards = [];
+    const p1FusCards = [];
     if (Array.isArray(extra.cpuOpponent.mainIds)) {
-      for (const id of extra.cpuOpponent.mainIds) addId(id);
+      for (const id of extra.cpuOpponent.mainIds) {
+        addId(id);
+        const c = state.byId.get(id);
+        if (c) p1MainCards.push(c);
+      }
     } else {
-      for (const c of resolveNamesToCards(state.byName, extra.cpuOpponent.mainNames)) addId(c);
+      for (const c of resolveNamesToCards(state.byName, extra.cpuOpponent.mainNames)) {
+        addId(c);
+        p1MainCards.push(c);
+      }
     }
     if (Array.isArray(extra.cpuOpponent.fusionIds)) {
-      for (const id of extra.cpuOpponent.fusionIds) addId(id);
+      for (const id of extra.cpuOpponent.fusionIds) {
+        addId(id);
+        const c = state.byId.get(id);
+        if (c) p1FusCards.push(c);
+      }
     } else {
-      for (const c of resolveNamesToCards(state.byName, extra.cpuOpponent.fusionNames || [])) addId(c);
+      for (const c of resolveNamesToCards(state.byName, extra.cpuOpponent.fusionNames || [])) {
+        addId(c);
+        p1FusCards.push(c);
+      }
+    }
+    if (Array.isArray(extra.cpuOpponent.sideIds)) {
+      for (const id of extra.cpuOpponent.sideIds) addId(id);
+    } else if (Array.isArray(extra.cpuOpponent.sideNames)) {
+      for (const c of resolveNamesToCards(state.byName, extra.cpuOpponent.sideNames)) addId(c);
+    } else if (isBo3) {
+      for (const c of synthesizeBossSideDeck(extra.cpuOpponent, p1MainCards, p1FusCards, state.byName, getBanLimit)) addId(c);
     }
   }
-  if (isAtemTagAllowed(extra?.mode, extra?.cpuOpponent)) {
+  if (!extra?.isTournament && isAtemTagAllowed(extra?.mode, extra?.cpuOpponent)) {
     for (const id of ATEM_MIRACLE_CODES) addId(id);
   }
   const resp = await fetch("/api/ocg/duel-bundle", {
@@ -257,6 +304,8 @@ async function navigate(screenName, extra = null) {
     bgm.enterMenuScreen(screenName);
   }
   const root = document.getElementById("screen-root");
+  const returnTarget = extra?.returnTo || "hub";
+  const backLabel = extra?.backLabel || (returnTarget === "tournament" ? "TOURNAMENT" : "MENU");
   const ctx = {
     cards: state.cards,
     packs: state.packs,
@@ -273,11 +322,16 @@ async function navigate(screenName, extra = null) {
     saveProfile,
     reloadBootstrap,
     notify,
-    onBack: () => navigate("hub"),
+    navigate,
+    getActiveDeck,
+    backLabel,
+    returnTo: returnTarget,
+    onBack: () => navigate(returnTarget),
   };
 
   if (screenName === "hub") renderTitleMenu(root, ctx);
   else if (screenName === "campaign") renderCampaign(root, ctx, extra?.bossId);
+  else if (screenName === "tournament") renderTournamentScreen(root, ctx);
   else if (screenName === "arena") renderAiArena(root, ctx);
   else if (screenName === "shop") renderPackShop(root, ctx);
   else if (screenName === "deck") state.cleanupScreen = renderDeckBuilder(root, ctx);
@@ -305,6 +359,7 @@ async function navigate(screenName, extra = null) {
 
 const TITLE_ACTIONS = [
   ["campaign", "Campaign Duel", '<g fill="currentColor" stroke-width="1.8"><path d="m2 2 4 1 12 13-2 2L3 6zM13 19l6-6m-2 4 5 5M22 2l-4 1-5 6 2 2 6-5zM9 13l-3 3 2 2 3-3M5 13l6 6m-4-2-5 5"/></g>'],
+  ["tournament", "Tournament", '<path d="M6 3h12v4a6 6 0 0 1-12 0V3zm0 2H3v2a3 3 0 0 0 3 3m12-5h3v2a3 3 0 0 1-3 3M12 13v4m-4 4h8m-6-4h4l1 4H9l1-4z"/>'],
   ["deck", "Deck Studio", '<path d="m7 19-5-1 2-15 11 1-.4 2M10 21H7V6h11v2"/><path d="m14 7 9 3-4 13-9-3z"/>'],
   ["shop", "Card Shop", '<path d="M1 3h3l3 13h12l3-10H5m2 6h13"/><circle cx="9" cy="20" r="1.6"/><circle cx="18" cy="20" r="1.6"/>'],
   ["gallery", "Card Gallery", '<path d="M12 6Q8 3 1.5 4v15q6-1 10.5 2 4.5-3 10.5-2V4Q16 3 12 6v15"/>'],
@@ -325,10 +380,15 @@ function renderTitleMenu(root, ctx) {
       <img class="title-duelist" src="/assets/title_duelist.png" alt="" draggable="false" />
       <!-- Top-Right Duelist License & System Buttons -->
       <div class="title-top-hud">
-        <a href="/vfx.html" class="dx-entry" style="display:flex;align-items:center;padding:0 20px;color:#ffda87;font:bold 13px Segoe UI;text-decoration:none;pointer-events:auto">DX · VFX TEST ROOM</a>
+        <a href="/ui-kit.html" class="dx-entry">DX · UI KIT</a>
+        <a href="/vfx.html" class="dx-entry">DX · VFX TEST ROOM</a>
         <div class="license-plate">
           <span>${escapeHtml(ctx.profile.duelistName || "WCT Challenger")}</span>
-          <strong>${ctx.profile.wins}W - ${ctx.profile.losses}L</strong>
+          <strong>${ctx.profile.wins}W - ${ctx.profile.losses}L${
+            ctx.profile.tournamentsWon > 0
+              ? ` <span class="license-trophy" title="Championships Won"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h12v4a6 6 0 0 1-12 0V3zm0 2H3v2a3 3 0 0 0 3 3m12-5h3v2a3 3 0 0 1-3 3M12 13v4m-4 4h8"/></svg>×${ctx.profile.tournamentsWon}</span>`
+              : ""
+          }</strong>
         </div>
         <div class="dp-crest">${SVG_ICONS.dp} ${ctx.profile.dp.toLocaleString()} DP</div>
         <button id="title-btn-mute" class="game-icon-btn" title="Toggle Audio">${sfx.muted ? SVG_ICONS.soundOff : SVG_ICONS.soundOn}</button>
@@ -365,7 +425,7 @@ function renderTitleMenu(root, ctx) {
         <div class="active-deck-plaque">
           <div class="adp-tag">EQUIPPED DECK</div>
           <div class="adp-name">${escapeHtml(activeDeck.name)}</div>
-          <div class="adp-counts">${activeDeck.mainIds.length} Main • ${(activeDeck.fusionIds || []).length} Extra</div>
+          <div class="adp-counts">${activeDeck.mainIds.length} Main • ${(activeDeck.fusionIds || []).length} Extra${(activeDeck.sideIds || []).length ? ` • ${activeDeck.sideIds.length} Side` : ""}</div>
           <button id="btn-swap-deck" class="blade-btn blade-gold btn-xs">CHANGE DECK</button>
         </div>
       </div>
@@ -394,51 +454,27 @@ function renderTitleMenu(root, ctx) {
 
   root.querySelector("#btn-swap-deck").addEventListener("click", () => {
     sfx.click();
-    const modalRoot = document.getElementById("modal-root");
-    const customKeys = Object.keys(ctx.profile.customDecks || {});
-    modalRoot.innerHTML = `
-      <div class="modal-backdrop">
-        <div class="game-modal">
-          <div class="modal-tag">EQUIP DECK</div>
-          <h3>CHOOSE YOUR DUEL DECK</h3>
-          <div class="deck-picker-grid" id="hub-deck-list"></div>
-          <div class="modal-footer"><button id="btn-close-hdp" class="blade-btn blade-dark">CANCEL</button></div>
-        </div>
-      </div>
-    `;
-    const list = modalRoot.querySelector("#hub-deck-list");
-    const addDeck = (id, name, sub, coverCard) => {
-      const b = document.createElement("button");
-      b.className = `deck-pick-option with-thumb ${activeDeck.id === id ? "active" : ""}`;
-      b.innerHTML = `
-        ${coverCard ? `<img class="deck-pick-thumb" src="${artCropUrl(coverCard)}" alt="" loading="lazy" />` : ""}
-        <span class="deck-pick-meta">
-          <strong>${escapeHtml(name)}</strong>
-          <span>${escapeHtml(sub)}</span>
-        </span>
-      `;
-      b.addEventListener("click", async () => {
-        sfx.activateSpell();
+    openEquipDeckModal({
+      profile: ctx.profile,
+      byId: state.byId,
+      byName: state.byName,
+      activeDeckId: activeDeck.id,
+      tag: "EQUIP DECK",
+      title: "CHOOSE YOUR DUEL DECK",
+      onPick: async ({ id, name, isDraft }) => {
         ctx.profile.activeDeckId = id;
         await saveProfile();
-        modalRoot.innerHTML = "";
+        if (isDraft) {
+          sfx.click();
+          notify(`"${name}" has under 40 Main cards — opening Deck Studio to finish it.`, "info");
+          navigate("deck");
+          return;
+        }
+        sfx.activateSpell();
         renderTitleMenu(root, ctx);
         notify(`Equipped "${name}"!`, "success");
-      });
-      list.appendChild(b);
-    };
-    for (const s of STARTER_DECKS) {
-      const stCover = resolveCardByName(state.byName, s.coverCardName) || resolveNamesToCards(state.byName, s.mainNames)[0];
-      addDeck(s.id, s.name, s.tagline, stCover);
-    }
-    for (const cid of customKeys) {
-      const cd = ctx.profile.customDecks[cid];
-      if (!cd) continue;
-      const cdCover = resolveDeckCoverCard(cd, state.byId, state.byName);
-      const validNote = (cd.mainIds || []).length < 40 ? " • Draft (<40)" : "";
-      addDeck(cid, cd.name, `Custom (${(cd.mainIds || []).length} Main / ${(cd.fusionIds || []).length} Extra)${validNote}`, cdCover);
-    }
-    modalRoot.querySelector("#btn-close-hdp").addEventListener("click", () => (modalRoot.innerHTML = ""));
+      },
+    });
   });
 }
 
@@ -494,58 +530,58 @@ function renderCampaign(root, ctx, bossId) {
       ? { mainIds: [...current.mainIds], fusionIds: [...(current.fusionIds || [])] }
       : null;
 
-    modalRoot.innerHTML = `
-      <div class="modal-backdrop">
-        <div class="game-modal import-modal glitch-import-modal">
-          <div class="modal-tag">ANOMALY // CUSTOM OPPONENT DECK</div>
-          <h3>LOAD DECK FOR UNKNOWN // GLITCH</h3>
-          <p class="import-hint">
-            Paste a <code>.ydk</code> file, <code>ydke://</code> link, or YGOPro / MasterDuelMeta text decklist, load a local <code>.ydk</code> file, or copy one of your own decks below.
-          </p>
+    const modal = openGameModal({
+      modalRoot,
+      tag: "ANOMALY // CUSTOM OPPONENT DECK",
+      tagTone: "cyan",
+      title: "LOAD DECK FOR UNKNOWN // GLITCH",
+      size: "md",
+      extraClass: "import-modal glitch-import-modal",
+      closeOnBackdrop: true,
+      bodyHtml: `
+        <p class="import-hint">
+          Paste a <code>.ydk</code> file, <code>ydke://</code> link, or YGOPro / MasterDuelMeta text decklist, load a local <code>.ydk</code> file, or copy one of your own decks below.
+        </p>
 
-          <div class="import-row">
-            <input id="glitch-deck-name" class="game-input" type="text" maxlength="40"
-              placeholder="Boss Deck Name (e.g. Tearlaments)"
-              value="${escapeHtml(current?.name || "")}" />
-            <input id="glitch-ydk-file" type="file" accept=".ydk,.txt" style="display:none" />
-            <button id="btn-glitch-load-file" class="blade-btn blade-dark btn-xs">LOAD .YDK FILE</button>
-          </div>
+        <div class="import-row">
+          <input id="glitch-deck-name" class="game-input" type="text" maxlength="40"
+            placeholder="Boss Deck Name (e.g. Tearlaments)"
+            value="${escapeHtml(current?.name || "")}" />
+          <input id="glitch-ydk-file" type="file" accept=".ydk,.txt" style="display:none" />
+          <button id="btn-glitch-load-file" class="blade-btn blade-dark btn-xs">LOAD .YDK FILE</button>
+        </div>
 
-          <div class="glitch-copy-section">
-            <span class="glitch-copy-label">COPY FROM MY DECKS:</span>
-            <div class="glitch-deck-pills" id="glitch-deck-pills">
-              ${playerDecks
-                .map(
-                  (d, idx) =>
-                    `<button type="button" class="glitch-deck-pill" data-idx="${idx}">${escapeHtml(d.name)} (${d.mainIds.length}/${d.fusionIds.length})</button>`
-                )
-                .join("")}
-            </div>
-          </div>
-
-          <textarea id="glitch-deck-input" class="game-input glitch-deck-textarea" rows="8"
-            placeholder="#main&#10;89631139&#10;...&#10;or plain text like:&#10;3x Blue-Eyes White Dragon&#10;or ydke://..."></textarea>
-
-          <div class="glitch-parse-status" id="glitch-parse-status">
-            ${
-              stagedDeckIds
-                ? `Active custom deck: <strong>${escapeHtml(current.name || "Custom")}</strong> (Main ${stagedDeckIds.mainIds.length} / Extra ${stagedDeckIds.fusionIds.length})`
-                : "No custom deck loaded yet (currently using Default Apex Chaos)."
-            }
-          </div>
-
-          <div class="modal-footer">
-            <button id="btn-glitch-save" class="blade-btn blade-gold">SAVE TO GLITCH BOSS</button>
-            <button id="btn-glitch-reset" class="blade-btn blade-dark">RESET DEFAULT</button>
-            <button id="btn-glitch-cancel" class="blade-btn blade-dark">CANCEL</button>
+        <div class="glitch-copy-section">
+          <span class="glitch-copy-label">COPY FROM MY DECKS:</span>
+          <div class="glitch-deck-pills" id="glitch-deck-pills">
+            ${playerDecks
+              .map(
+                (d, idx) =>
+                  `<button type="button" class="glitch-deck-pill" data-idx="${idx}">${escapeHtml(d.name)} (${d.mainIds.length}/${d.fusionIds.length})</button>`
+              )
+              .join("")}
           </div>
         </div>
-      </div>
-    `;
 
-    const closeModal = () => {
-      modalRoot.innerHTML = "";
-    };
+        <textarea id="glitch-deck-input" class="game-input glitch-deck-textarea" rows="8"
+          placeholder="#main&#10;89631139&#10;...&#10;or plain text like:&#10;3x Blue-Eyes White Dragon&#10;or ydke://..."></textarea>
+
+        <div class="glitch-parse-status" id="glitch-parse-status">
+          ${
+            stagedDeckIds
+              ? `Active custom deck: <strong>${escapeHtml(current.name || "Custom")}</strong> (Main ${stagedDeckIds.mainIds.length} / Extra ${stagedDeckIds.fusionIds.length})`
+              : "No custom deck loaded yet (currently using Default Apex Chaos)."
+          }
+        </div>
+      `,
+      footerHtml: `
+        <button id="btn-glitch-save" class="blade-btn blade-gold">SAVE TO GLITCH BOSS</button>
+        <button id="btn-glitch-reset" class="blade-btn blade-dark">RESET DEFAULT</button>
+        <button id="btn-glitch-cancel" class="blade-btn blade-dark">CANCEL</button>
+      `,
+    });
+    if (!modal) return;
+    const closeModal = () => modal.close();
 
     const nameInput = modalRoot.querySelector("#glitch-deck-name");
     const textarea = modalRoot.querySelector("#glitch-deck-input");
@@ -602,10 +638,14 @@ function renderCampaign(root, ctx, bossId) {
         if (!picked) return;
         modalRoot.querySelectorAll(".glitch-deck-pill").forEach((p) => p.classList.remove("active"));
         pill.classList.add("active");
-        stagedDeckIds = { mainIds: [...picked.mainIds], fusionIds: [...picked.fusionIds] };
+        stagedDeckIds = {
+          mainIds: [...picked.mainIds],
+          fusionIds: [...picked.fusionIds],
+          sideIds: [...(picked.sideIds || [])],
+        };
         nameInput.value = picked.name;
         textarea.value = "";
-        statusEl.innerHTML = `Selected Deck: <strong>${escapeHtml(picked.name)}</strong> (Main ${picked.mainIds.length} / Extra ${picked.fusionIds.length})`;
+        statusEl.innerHTML = `Selected Deck: <strong>${escapeHtml(picked.name)}</strong> (Main ${picked.mainIds.length} / Extra ${picked.fusionIds.length}${picked.sideIds?.length ? ` / Side ${picked.sideIds.length}` : ""})`;
       });
     });
 
@@ -615,7 +655,7 @@ function renderCampaign(root, ctx, bossId) {
       if (!finalIds && textarea.value.trim()) {
         const ocgMap = state.ocgRuntime?.cardsMap || cachedGlitchOcgMap || (await ensureGlitchOcgMap());
         const parsed = parseDeckInput(textarea.value, getResolver(), ocgMap);
-        finalIds = { mainIds: parsed.mainIds, fusionIds: parsed.fusionIds };
+        finalIds = { mainIds: parsed.mainIds, fusionIds: parsed.fusionIds, sideIds: parsed.sideIds || [] };
       }
       if (!finalIds || finalIds.mainIds.length < 20) {
         notify("Deck needs at least 20 valid Main Deck cards.", "error");
@@ -626,6 +666,7 @@ function renderCampaign(root, ctx, bossId) {
         name: deckName,
         mainIds: finalIds.mainIds.slice(0, 60),
         fusionIds: (finalIds.fusionIds || []).slice(0, 15),
+        sideIds: (finalIds.sideIds || []).slice(0, 15),
       };
       await saveProfile();
       notify(`Loaded "${deckName}" into UNKNOWN // GLITCH.`, "success");
@@ -645,10 +686,6 @@ function renderCampaign(root, ctx, bossId) {
     modalRoot.querySelector("#btn-glitch-cancel").addEventListener("click", () => {
       sfx.click();
       closeModal();
-    });
-
-    modalRoot.querySelector(".modal-backdrop").addEventListener("click", (ev) => {
-      if (ev.target === ev.currentTarget) closeModal();
     });
   }
 
@@ -790,6 +827,7 @@ function renderCampaign(root, ctx, bossId) {
       function duel() {
         if (!unlocked) return;
         sfx.click();
+        const matchFormat = ctx.profile.settings?.matchFormat === "bo3" ? "bo3" : "bo1";
         const activeCpu =
           cpu.isGlitchBoss && customGlitch?.mainIds?.length
             ? {
@@ -797,10 +835,12 @@ function renderCampaign(root, ctx, bossId) {
                 name: customGlitch.name ? `GLITCH // ${customGlitch.name}` : cpu.name,
                 mainIds: customGlitch.mainIds,
                 fusionIds: customGlitch.fusionIds || [],
+                sideIds: customGlitch.sideIds || [],
               }
             : cpu;
         navigate("duel", {
           mode: "cpu",
+          matchFormat,
           cpuOpponent: activeCpu,
           playerDeck: getActiveDeck(),
           returnTo: "campaign",
@@ -814,6 +854,9 @@ function renderCampaign(root, ctx, bossId) {
         grid.querySelector('[aria-pressed="true"]')?.setAttribute("aria-pressed", "false");
         cardEl.classList.add("selected");
         pick.setAttribute("aria-pressed", "true");
+        const curFmt = ctx.profile.settings?.matchFormat === "bo3" ? "bo3" : "bo1";
+        const fmtReward = curFmt === "bo3" ? reward(Math.round(cpu.rewardDp * 1.6)) : reward(cpu.rewardDp);
+        const fmtAction = unlocked ? `${curFmt === "bo3" ? "MATCH BO3" : "DUEL"} • ${fmtReward}` : "LOCKED";
         const figure = cpu.avatarId && !cpu.portraitOnly
           ? `<img class="camp-standee" src="/assets/avatars/standee/${escapeHtml(cpu.avatarId)}.png" alt="">`
           : portraitHtml;
@@ -828,8 +871,12 @@ function renderCampaign(root, ctx, bossId) {
             ${nameLabel}
             ${glitchMetaHtml}
             ${cpu.isGlitchBoss ? '<button class="camp-import">IMPORT DECK</button>' : ""}
+            <div class="match-fmt-toggle" role="group" aria-label="Match format">
+              <button type="button" class="mft-opt ${curFmt === "bo1" ? "active" : ""}" data-mfmt="bo1">SINGLE (Bo1)</button>
+              <button type="button" class="mft-opt ${curFmt === "bo3" ? "active" : ""}" data-mfmt="bo3">MATCH (Bo3)</button>
+            </div>
             <button class="camp-duel" ${unlocked ? "" : "disabled"}>
-              ${unlocked ? action : "LOCKED · WIN 2 IN PREV TIER"}
+              ${unlocked ? fmtAction : "LOCKED · WIN 2 IN PREV TIER"}
             </button>
           </div>`;
         if (!cpu.avatarId && !cpu.isGlitchBoss) {
@@ -837,6 +884,16 @@ function renderCampaign(root, ctx, bossId) {
         }
         const standee = preview.querySelector(".camp-standee");
         if (standee) standee.onerror = () => { standee.parentElement.innerHTML = portraitHtml; };
+        preview.querySelectorAll("[data-mfmt]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            sfx.click();
+            const nextFmt = btn.dataset.mfmt === "bo3" ? "bo3" : "bo1";
+            ctx.profile.settings ??= {};
+            ctx.profile.settings.matchFormat = nextFmt;
+            await saveProfile();
+            selectBoss();
+          });
+        });
         preview.querySelector(".camp-duel").onclick = duel;
         preview.querySelector(".camp-import")?.addEventListener("click", () => {
           sfx.click();
@@ -874,11 +931,13 @@ function renderAiArena(root, ctx) {
         name: active.name,
         mainIds: [...(active.mainIds || [])],
         fusionIds: [...(active.fusionIds || [])],
+        sideIds: [...(active.sideIds || [])],
       },
       {
         name: defaultBoss.name,
         mainIds: bossMain,
         fusionIds: bossExtra,
+        sideIds: [],
         bossId: defaultBoss.id,
       },
     ];
@@ -889,14 +948,16 @@ function renderAiArena(root, ctx) {
       const cover = resolveDeckCoverCard(d, state.byId, state.byName, null) || state.byId.get(d.mainIds?.[0]);
       const mainIds = [...(d.mainIds || [])];
       const fusionIds = [...(d.fusionIds || [])];
+      const sideIds = [...(d.sideIds || [])];
       return {
         group: "MY DECKS",
         badge: "MY",
         name: d.name || "Custom Deck",
-        desc: `${mainIds.length} Main • ${fusionIds.length} Extra`,
+        desc: `${mainIds.length} Main • ${fusionIds.length} Extra${sideIds.length ? ` • ${sideIds.length} Side` : ""}`,
         thumbUrl: cover ? artCropUrl(cover) : "",
         mainIds,
         fusionIds,
+        sideIds,
       };
     });
     const starters = STARTER_DECKS.map((sd) => {
@@ -957,33 +1018,33 @@ function renderAiArena(root, ctx) {
     let activeGroup = "ALL";
     let selectedPresetIdx = presets.findIndex((p) => current?.bossId ? p.bossId === current.bossId : !p.bossId && p.name === current?.name);
 
-    modalRoot.innerHTML = `
-      <div class="modal-backdrop">
-        <div class="game-modal arena-picker-modal">
-          <header>
-            <h3>${arenaLabels[slotIdx]} &bull; CHOOSE A DECK</h3>
-            <p class="arena-picker-hint">Import and save decks in <strong>Deck Studio</strong> to find them under <strong>MY DECKS</strong>.</p>
-          </header>
-          <div class="arena-picker-toolbar">
-            <input id="arena-deck-search" class="game-input arena-search-input" type="text" placeholder="Search deck name..." />
-            <div class="arena-filter-tabs" id="arena-filter-tabs">
-              <button type="button" class="gtab active" data-grp="ALL">ALL</button>
-              <button type="button" class="gtab" data-grp="MY DECKS">MY DECKS</button>
-              <button type="button" class="gtab" data-grp="STARTERS">STARTER</button>
-              <button type="button" class="gtab" data-grp="BOSSES">BOSS</button>
-            </div>
-          </div>
-          <div class="arena-picker-grid" id="arena-picker-grid"></div>
-
-          <div class="modal-footer">
-            <button id="btn-arena-save" class="blade-btn blade-gold">LOAD DECK &bull; ${arenaLabels[slotIdx]}</button>
-            <button id="btn-arena-cancel" class="blade-btn blade-dark">CANCEL</button>
+    const arenaModal = openGameModal({
+      modalRoot,
+      tag: `AUTO ARENA • ${arenaLabels[slotIdx]}`,
+      title: `${arenaLabels[slotIdx]} • CHOOSE A DECK`,
+      size: "xl",
+      extraClass: "arena-picker-modal",
+      closeOnBackdrop: true,
+      bodyHtml: `
+        <p class="arena-picker-hint">Import and save decks in <strong>Deck Studio</strong> to find them under <strong>MY DECKS</strong>.</p>
+        <div class="arena-picker-toolbar">
+          <input id="arena-deck-search" class="game-input arena-search-input" type="text" placeholder="Search deck name..." />
+          <div class="arena-filter-tabs" id="arena-filter-tabs">
+            <button type="button" class="gtab active" data-grp="ALL">ALL</button>
+            <button type="button" class="gtab" data-grp="MY DECKS">MY DECKS</button>
+            <button type="button" class="gtab" data-grp="STARTERS">STARTER</button>
+            <button type="button" class="gtab" data-grp="BOSSES">BOSS</button>
           </div>
         </div>
-      </div>
-    `;
-
-    const close = () => { modalRoot.innerHTML = ""; };
+        <div class="arena-picker-grid" id="arena-picker-grid"></div>
+      `,
+      footerHtml: `
+        <button id="btn-arena-save" class="blade-btn blade-gold">LOAD DECK &bull; ${arenaLabels[slotIdx]}</button>
+        <button id="btn-arena-cancel" class="blade-btn blade-dark">CANCEL</button>
+      `,
+    });
+    if (!arenaModal) return;
+    const close = () => arenaModal.close();
     const searchInput = modalRoot.querySelector("#arena-deck-search");
     const gridEl = modalRoot.querySelector("#arena-picker-grid");
 
@@ -1052,6 +1113,7 @@ function renderAiArena(root, ctx) {
         name: finalIds.name || `${arenaLabels[slotIdx]} Deck`,
         mainIds: finalIds.mainIds.slice(0, 60),
         fusionIds: (finalIds.fusionIds || []).slice(0, 15),
+        sideIds: (finalIds.sideIds || []).slice(0, 15),
         bossId: finalIds.bossId || null,
         isGlitchBoss: Boolean(finalIds.isGlitchBoss),
       };
@@ -1120,6 +1182,10 @@ function renderAiArena(root, ctx) {
         </div>
 
         <div class="arena-launch-bar">
+          <div class="match-fmt-toggle arena-fmt-toggle" role="group" aria-label="Arena match format">
+            <button type="button" class="mft-opt ${ctx.profile.settings?.matchFormat !== "bo3" ? "active" : ""}" data-afmt="bo1">SINGLE (Bo1)</button>
+            <button type="button" class="mft-opt ${ctx.profile.settings?.matchFormat === "bo3" ? "active" : ""}" data-afmt="bo3">MATCH (Bo3)</button>
+          </div>
           <button type="button" id="btn-arena-start" class="blade-btn blade-gold btn-arena-start">START DUEL</button>
           <span class="arena-note">Pause or adjust the speed during the duel.</span>
         </div>
@@ -1151,6 +1217,16 @@ function renderAiArena(root, ctx) {
     state.aiArenaDecks = [state.aiArenaDecks[1], state.aiArenaDecks[0]];
     renderAiArena(root, ctx);
   });
+  root.querySelectorAll("[data-afmt]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      sfx.click();
+      const nextFmt = btn.dataset.afmt === "bo3" ? "bo3" : "bo1";
+      ctx.profile.settings ??= {};
+      ctx.profile.settings.matchFormat = nextFmt;
+      root.querySelectorAll("[data-afmt]").forEach((b) => b.classList.toggle("active", b.dataset.afmt === nextFmt));
+      await saveProfile();
+    });
+  });
   root.querySelector("#btn-arena-start").addEventListener("click", () => {
     sfx.click();
     const [ai1, ai2] = state.aiArenaDecks;
@@ -1160,8 +1236,10 @@ function renderAiArena(root, ctx) {
     }
     const ai1Boss = resolveSlotBoss(ai1);
     const ai2Boss = resolveSlotBoss(ai2);
+    const arenaFmt = ctx.profile.settings?.matchFormat === "bo3" ? "bo3" : "bo1";
     navigate("duel", {
       mode: "spectate",
+      matchFormat: arenaFmt,
       arenaSamples: reports.map(r=>r.sample),
       playerDeck: {
         id: "arena_ai1",
@@ -1169,6 +1247,7 @@ function renderAiArena(root, ctx) {
         name: ai1.name,
         mainIds: ai1.mainIds,
         fusionIds: ai1.fusionIds || [],
+        sideIds: ai1.sideIds || [],
         avatarId: ai1Boss.avatarId || null,
         isGlitchBoss: Boolean(ai1Boss.isGlitchBoss),
       },
@@ -1182,6 +1261,7 @@ function renderAiArena(root, ctx) {
         avatarCardName: ai2Boss.avatarCardName,
         mainIds: ai2.mainIds,
         fusionIds: ai2.fusionIds || [],
+        sideIds: ai2.sideIds || [],
       },
       returnTo: "arena",
     });

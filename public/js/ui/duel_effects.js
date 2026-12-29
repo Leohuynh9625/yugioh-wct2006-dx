@@ -180,6 +180,41 @@ export class DuelEffects {
     return {key,pos,entry:this.arena.cardMeshes.get(key)};
   }
 
+  declareCard(card, ms) {
+    const art = card?.artId || card?.id;
+    if (!art) return;
+    const {scene, camera} = this.arena;
+    const mesh = this.arena._makeCardMesh(art);
+    mesh.castShadow = false;
+    scene.add(mesh);
+    this.play(ms, elapsed => {
+      const t = elapsed / ms;
+      const lift = smooth(t / .22) * smooth((1 - t) / .22);
+      mesh.position.set(0, .2 + 2.1 * lift, 0);
+      mesh.quaternion.copy(camera.quaternion);
+      mesh.rotateX(Math.PI / 2);
+      mesh.rotateZ(-.75 * (1 - lift));
+      mesh.scale.setScalar(1.65 * lift);
+      mesh.visible = lift > 0;
+    }, [mesh]);
+  }
+
+  directCharge(ev, ms) {
+    const {scene, cardMeshes} = this.arena;
+    const key = ev.attackerOwner + "-monsters-" + ev.attackerZone;
+    const entry = cardMeshes.get(key);
+    if (!entry) return;
+    const seal = sprite(scene, "seal", tint(ev.attackerCard, 0xff593c), 4.6);
+    seal.position.copy(entry.targetPos);
+    seal.position.y += .04;
+    this.play(ms, elapsed => {
+      if (cardMeshes.get(key) !== entry) return false;
+      const t = elapsed / ms;
+      seal.scale.setScalar((1.2 - .6 * t) * smooth(t / .16) * smooth((1 - t) / .18));
+      seal.material.uniforms.time.value = t * 2;
+    }, [seal]);
+  }
+
   activate(ev,kind,ms) {
     const {scene,cardMeshes} = this.arena;
     const trap = kind === "trap", monster = kind === "monster";
@@ -224,7 +259,7 @@ export class DuelEffects {
       const turn = flip ? smooth((u-.035)/(impact-.035)) : 1;
       if (onBoard && cardMeshes.get(field.key)!==entry) return false;
       mesh.position.copy(base);
-      mesh.position.y += (monster ? .3 : .81)*lift + .8*Math.sin(Math.PI*turn);
+      mesh.position.y += (monster ? .3 : .81)*lift + (turn < 1 ? .8*Math.sin(Math.PI*turn) : 0);
       mesh.rotation.set((monster ? .18 : .39)*lift,yaw,Math.PI*(1-turn));
       if (!onBoard) mesh.scale.setScalar(field ? 1 : Math.min(1,lift*2));
       edge.position.copy(mesh.position);
@@ -384,8 +419,7 @@ export class DuelEffects {
     const {scene,cardMeshes}=this.arena;
     const entry=cardMeshes.get(key);
     if(!entry) return false;
-    const gate=summonGate(scene,kind,entry.targetPos);
-    if(!gate) return false;
+    const gate=summonGate(scene,kind,entry.targetPos) ?? summonGate(scene,"SPECIAL",entry.targetPos);
     const drop=entry.drop;
     const impact=drop ? drop.start-startedAt+drop.duration : beatMs*.62;
     const lead=Math.min(520,impact*.6);
@@ -393,7 +427,7 @@ export class DuelEffects {
     if(!drop) entry.spawnDelay=0;
     this.play(beatMs,ms=>{
       if(cardMeshes.get(key)!==entry) return false;
-      // Keep the portal active under the cut-in, then flare on the physical landing.
+      // Flare when the card physically lands, including scheduled boss drops.
       const t=!drop ? ms/beatMs : ms<lead ? .31*ms/lead :
         ms<impact ? .31+.31*(ms-lead)/(impact-lead) :
         .62+.38*(ms-impact)/Math.max(1,beatMs-impact);

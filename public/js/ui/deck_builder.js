@@ -10,6 +10,7 @@ import { STARTER_DECKS, resolveNamesToCards, resolveDeckCoverCard } from "../dat
 import { buildDeckResolver, parseDeckInput, exportDeckToYdk } from "../data/deck_import.js";
 import { createHdCard, renderCardInspector, createInspectorHover, openZoomCardModal, scrollInspectorDescription, artCropUrl, escapeHtml } from "./card_render.js";
 import { RARITIES, defaultRarityIndex, resolveCardSkin, randomizeDeckSkins, createInspectorFoilHost } from "./card_foil.js";
+import { openGameModal, openConfirmModal } from "./ui_kit.js";
 
 const STUDIO_ICONS = {
   imp: `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3v12"/><polyline points="7 10 12 15 17 10"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>`,
@@ -69,6 +70,7 @@ export function renderDeckBuilder(root, ctx) {
         name: cd.name,
         mainIds: [...cd.mainIds],
         fusionIds: [...(cd.fusionIds || [])],
+        sideIds: [...(cd.sideIds || [])],
         coverCardId: cd.coverCardId || null,
         deckSkin: cd.deckSkin ?? null,
         deckCardSkins: cd.deckCardSkins ? { ...cd.deckCardSkins } : {},
@@ -82,6 +84,7 @@ export function renderDeckBuilder(root, ctx) {
       coverCardName: st.coverCardName,
       mainIds: resolveNamesToCards(byName, st.mainNames).map((c) => c.id),
       fusionIds: resolveNamesToCards(byName, st.fusionNames || []).map((c) => c.id),
+      sideIds: [],
       coverCardId: null,
       deckSkin: null,
       deckCardSkins: {},
@@ -90,6 +93,7 @@ export function renderDeckBuilder(root, ctx) {
   };
 
   let working = getDeckData(currentDeckId);
+  let activePanelTab = "main"; // "main" | "side"
   const deckResolver = buildDeckResolver(cards, ctx.passcodeAliases);
   let filterQuery = "";
   let filterFrame = "ALL";
@@ -111,7 +115,7 @@ export function renderDeckBuilder(root, ctx) {
 
   root.innerHTML = `
     <div class="vault-screen-bg">
-      ${gameHeader("deck", `DECK STUDIO • ${cards.length.toLocaleString()} CARD TRUNK`, profile.dp)}
+      ${gameHeader("deck", `DECK STUDIO • ${cards.length.toLocaleString()} CARD TRUNK`, profile.dp, ctx.backLabel || "MENU")}
 
       <div class="deck-studio-layout">
         <aside class="studio-inspector" id="studio-inspector"></aside>
@@ -203,9 +207,73 @@ export function renderDeckBuilder(root, ctx) {
     </div>
   `;
 
+  async function persistWorkingDeck({ equip = true } = {}) {
+    if (!working.isStarter) {
+      const coverCardId = working.coverCardId || resolveDeckCoverCard(working, byId, byName)?.id || null;
+      working.coverCardId = coverCardId;
+      profile.customDecks[working.id] = {
+        name: working.name,
+        mainIds: [...working.mainIds],
+        fusionIds: [...working.fusionIds],
+        sideIds: [...(working.sideIds || [])],
+        coverCardId,
+        deckSkin: working.deckSkin ?? null,
+        deckCardSkins: { ...(working.deckCardSkins || {}) },
+      };
+    }
+    if (equip && working.mainIds.length >= 40) {
+      profile.activeDeckId = working.id;
+    }
+    await saveProfile();
+  }
+
   root.querySelector("#deck-btn-back").addEventListener("click", () => {
+    closeCardSkinPopover();
+    if (!hasUnsavedChanges()) {
+      sfx.click();
+      onBack();
+      return;
+    }
     sfx.click();
-    onBack();
+    const isLegal = working.mainIds.length >= 40;
+    const destLabel = ctx.backLabel === "TOURNAMENT" ? "Tournament" : "Main Menu";
+    openConfirmModal({
+      tag: "UNSAVED DECK CHANGES",
+      title: "SAVE CHANGES BEFORE LEAVING?",
+      descHtml: `You have unsaved edits in <strong>${escapeHtml(working.name)}</strong> (${working.mainIds.length} Main / ${working.fusionIds.length} Extra / ${(working.sideIds || []).length} Side).`,
+      noteHtml: !isLegal ? "Deck has under 40 Main cards — saving will keep it as a Draft without replacing your equipped deck." : "",
+      size: "sm",
+      actions: [
+        {
+          id: "btn-unsaved-save",
+          label: isLegal ? "SAVE, EQUIP & RETURN" : "SAVE DRAFT & RETURN",
+          variant: "gold",
+          onClick: async (api) => {
+            await persistWorkingDeck({ equip: isLegal });
+            sfx.activateSpell();
+            api.close({ restoreFocus: false });
+            notify(
+              isLegal
+                ? `Saved & equipped "${working.name}"! Returning to ${destLabel}.`
+                : `Saved draft "${working.name}" (<40 Main cards).`,
+              isLegal ? "success" : "info",
+            );
+            onBack();
+          },
+        },
+        {
+          id: "btn-unsaved-discard",
+          label: "DISCARD & LEAVE",
+          variant: "danger",
+          onClick: (api) => {
+            sfx.click();
+            api.close({ restoreFocus: false });
+            onBack();
+          },
+        },
+        { id: "btn-unsaved-stay", label: "STAY", variant: "dark" },
+      ],
+    });
   });
 
   const inspEl = root.querySelector("#studio-inspector");
@@ -312,7 +380,7 @@ export function renderDeckBuilder(root, ctx) {
         if (!working.isStarter && working.deckSkin !== null && working.deckSkin !== undefined) {
           const oldUniform = Number(working.deckSkin);
           const nextMap = { ...(working.deckCardSkins || {}) };
-          for (const cid of [...working.mainIds, ...working.fusionIds]) {
+          for (const cid of [...working.mainIds, ...working.fusionIds, ...(working.sideIds || [])]) {
             if (nextMap[cid] === undefined) nextMap[cid] = oldUniform;
           }
           working.deckCardSkins = nextMap;
@@ -395,6 +463,7 @@ export function renderDeckBuilder(root, ctx) {
       name: `${working.name} (Custom)`,
       mainIds: [...working.mainIds],
       fusionIds: [...working.fusionIds],
+      sideIds: [...(working.sideIds || [])],
       coverCardId: stCover?.id || null,
       deckSkin: working.deckSkin ?? null,
       deckCardSkins: { ...(working.deckCardSkins || {}) },
@@ -404,6 +473,7 @@ export function renderDeckBuilder(root, ctx) {
       name: working.name,
       mainIds: [...working.mainIds],
       fusionIds: [...working.fusionIds],
+      sideIds: [...(working.sideIds || [])],
       coverCardId: working.coverCardId,
       deckSkin: working.deckSkin,
       deckCardSkins: { ...working.deckCardSkins },
@@ -413,7 +483,11 @@ export function renderDeckBuilder(root, ctx) {
   }
 
   function countInDeck(cardId) {
-    return working.mainIds.filter((x) => x === cardId).length + working.fusionIds.filter((x) => x === cardId).length;
+    return (
+      working.mainIds.filter((x) => x === cardId).length +
+      working.fusionIds.filter((x) => x === cardId).length +
+      (working.sideIds || []).filter((x) => x === cardId).length
+    );
   }
 
   function getOwnedCount(cardId) {
@@ -435,7 +509,11 @@ export function renderDeckBuilder(root, ctx) {
 
   function hasUnsavedChanges() {
     const saved = getDeckData(working.id);
-    return !sameCardMultiset(working.mainIds, saved.mainIds) || !sameCardMultiset(working.fusionIds, saved.fusionIds);
+    return (
+      !sameCardMultiset(working.mainIds, saved.mainIds) ||
+      !sameCardMultiset(working.fusionIds, saved.fusionIds) ||
+      !sameCardMultiset(working.sideIds || [], saved.sideIds || [])
+    );
   }
 
   function resetDeckToLastSaved() {
@@ -455,7 +533,7 @@ export function renderDeckBuilder(root, ctx) {
     return Boolean(card?.isExtra) || ["fusion", "synchro", "xyz", "link"].includes(ft);
   }
 
-  function addCardToDeck(card) {
+  function addCardToDeck(card, { forceSide = false } = {}) {
     const owned = getOwnedCount(card.id);
     const cur = countInDeck(card.id);
     const activeBan = getActiveBanlist();
@@ -465,11 +543,11 @@ export function renderDeckBuilder(root, ctx) {
       return;
     }
     if (cur >= banLimit) {
-      notify(`"${card.name}" is Limited to ${banLimit} under ${activeBan.name}.`, "error");
+      notify(`"${card.name}" is Limited to ${banLimit} under ${activeBan.name} (Main + Extra + Side combined).`, "error");
       return;
     }
     if (cur >= 3) {
-      notify("Maximum 3 copies allowed per deck.", "error");
+      notify("Maximum 3 copies allowed across Main, Extra & Side Deck.", "error");
       return;
     }
     if (!profile.sandboxUnlockAll && cur >= owned) {
@@ -480,41 +558,101 @@ export function renderDeckBuilder(root, ctx) {
       cloneStarterToCustom();
     }
 
-    const isExtraCard = isExtraDeckCard(card);
-    if (isExtraCard) {
-      if (working.fusionIds.length >= 15) {
-        notify("Extra Deck limit is 15 cards.", "error");
+    const toSide = forceSide || activePanelTab === "side";
+    if (toSide) {
+      working.sideIds ??= [];
+      if (working.sideIds.length >= 15) {
+        notify("Side Deck limit is 15 cards.", "error");
         return;
       }
-      working.fusionIds.push(card.id);
+      working.sideIds.push(card.id);
+      if (forceSide && activePanelTab !== "side") {
+        notify(`Added "${card.name}" to Side Deck (${working.sideIds.length}/15).`, "info");
+      }
     } else {
-      if (working.mainIds.length >= 60) {
-        notify("Main Deck limit is 60 cards.", "error");
-        return;
+      const isExtraCard = isExtraDeckCard(card);
+      if (isExtraCard) {
+        if (working.fusionIds.length >= 15) {
+          notify("Extra Deck limit is 15 cards.", "error");
+          return;
+        }
+        working.fusionIds.push(card.id);
+      } else {
+        if (working.mainIds.length >= 60) {
+          notify("Main Deck limit is 60 cards.", "error");
+          return;
+        }
+        working.mainIds.push(card.id);
       }
-      working.mainIds.push(card.id);
     }
     sfx.click();
     renderDeckPanel();
     renderGrid();
   }
 
-  function removeCardFromDeck(cardId, isFusion) {
-    const primaryArr = isFusion ? working.fusionIds : working.mainIds;
-    const secondaryArr = isFusion ? working.mainIds : working.fusionIds;
-    let targetArr = primaryArr;
-    let idx = targetArr.lastIndexOf(cardId);
-    if (idx === -1) {
-      targetArr = secondaryArr;
-      idx = targetArr.lastIndexOf(cardId);
+  function removeCardFromDeck(cardId, isFusion, fromSide = false) {
+    working.sideIds ??= [];
+    const order = fromSide
+      ? [working.sideIds, isFusion ? working.fusionIds : working.mainIds]
+      : [isFusion ? working.fusionIds : working.mainIds, isFusion ? working.mainIds : working.fusionIds, working.sideIds];
+    let targetArr = null;
+    let idx = -1;
+    for (const arr of order) {
+      const found = arr.lastIndexOf(cardId);
+      if (found !== -1) {
+        targetArr = arr;
+        idx = found;
+        break;
+      }
     }
-    if (idx === -1) return;
+    if (idx === -1 || !targetArr) return;
 
     if (working.isStarter) {
       notify("Structure Decks are preset. Click '+ NEW' or add a card to customize a copy!", "info");
       return;
     }
     targetArr.splice(idx, 1);
+    sfx.click();
+    renderDeckPanel();
+    renderGrid();
+  }
+
+  function moveCardBetweenMainAndSide(card, fromSide) {
+    if (!card) return;
+    if (working.isStarter) {
+      cloneStarterToCustom();
+    }
+    working.sideIds ??= [];
+    const isEx = isExtraDeckCard(card);
+    if (fromSide) {
+      const idx = working.sideIds.lastIndexOf(card.id);
+      if (idx === -1) return;
+      if (isEx) {
+        if (working.fusionIds.length >= 15) {
+          notify("Extra Deck limit is 15 cards.", "error");
+          return;
+        }
+        working.sideIds.splice(idx, 1);
+        working.fusionIds.push(card.id);
+      } else {
+        if (working.mainIds.length >= 60) {
+          notify("Main Deck limit is 60 cards.", "error");
+          return;
+        }
+        working.sideIds.splice(idx, 1);
+        working.mainIds.push(card.id);
+      }
+    } else {
+      const srcArr = isEx ? working.fusionIds : working.mainIds;
+      const idx = srcArr.lastIndexOf(card.id);
+      if (idx === -1) return;
+      if (working.sideIds.length >= 15) {
+        notify("Side Deck limit is 15 cards.", "error");
+        return;
+      }
+      srcArr.splice(idx, 1);
+      working.sideIds.push(card.id);
+    }
     sfx.click();
     renderDeckPanel();
     renderGrid();
@@ -582,10 +720,10 @@ export function renderDeckBuilder(root, ctx) {
         }
         hd.appendChild(bEl);
       }
-      hd.addEventListener("click", () => addCardToDeck(c));
+      hd.addEventListener("click", (ev) => addCardToDeck(c, { forceSide: ev.shiftKey }));
       hd.addEventListener("contextmenu", (ev) => {
         ev.preventDefault();
-        removeCardFromDeck(c.id, isExtraDeckCard(c));
+        removeCardFromDeck(c.id, isExtraDeckCard(c), activePanelTab === "side");
       });
       gridEl.appendChild(hd);
     }
@@ -612,11 +750,13 @@ export function renderDeckBuilder(root, ctx) {
 
     const mainCards = working.mainIds.map((id) => byId.get(id)).filter(Boolean);
     const fusionCards = working.fusionIds.map((id) => byId.get(id)).filter(Boolean);
+    const sideCards = (working.sideIds || []).map((id) => byId.get(id)).filter(Boolean);
     const monCount = mainCards.filter((c) => c.atk !== null && c.atk !== undefined).length;
     const spellCount = mainCards.filter((c) => c.frameType === "spell").length;
     const trapCount = mainCards.filter((c) => c.frameType === "trap").length;
     const totalMain = Math.max(1, monCount + spellCount + trapCount);
     const valid = mainCards.length >= 40 && mainCards.length <= 60;
+    const sideValid = sideCards.length <= 15;
     const stMatch = working.isStarter ? STARTER_DECKS.find((d) => d.id === working.id) : null;
     const coverCard = resolveDeckCoverCard(working, byId, byName, stMatch);
     const activeCoverId = coverCard?.id || null;
@@ -639,9 +779,24 @@ export function renderDeckBuilder(root, ctx) {
       return [...map.entries()].map(([id, cnt]) => ({ card: byId.get(id), cnt, isFusion })).filter((x) => x.card);
     };
 
-    const rows = [...groupCounts(working.mainIds, false), ...groupCounts(working.fusionIds, true)];
+    const mainRows = [...groupCounts(working.mainIds, false), ...groupCounts(working.fusionIds, true)];
+    const sideRows = groupCounts(working.sideIds || [], false).map((r) => ({
+      ...r,
+      isFusion: isExtraDeckCard(r.card),
+    }));
+    const rows = activePanelTab === "side" ? sideRows : mainRows;
+
+    // Evaluate banlist violations across Main + Extra + Side combined
     const activeBan = getActiveBanlist();
-    const violations = activeBan ? rows.filter((r) => r.cnt > getCardBanLimit(r.card)) : [];
+    const combinedTotals = new Map();
+    for (const id of [...working.mainIds, ...working.fusionIds, ...(working.sideIds || [])]) {
+      combinedTotals.set(id, (combinedTotals.get(id) || 0) + 1);
+    }
+    const violations = activeBan
+      ? [...combinedTotals.entries()]
+          .map(([id, cnt]) => ({ card: byId.get(id), cnt }))
+          .filter((r) => r.card && r.cnt > getCardBanLimit(r.card))
+      : [];
     const banPillHtml = activeBan
       ? `<div class="deck-ban-pill ${violations.length ? "illegal" : "legal"}" title="${
           violations.length
@@ -653,8 +808,13 @@ export function renderDeckBuilder(root, ctx) {
     const dirty = hasUnsavedChanges();
     summaryEl.innerHTML = `
       <div class="deck-summary-top">
-        <div class="deck-count-pill ${valid ? "valid" : "invalid"}">
-          MAIN <strong>${mainCards.length}</strong>/40–60 • EXTRA <strong>${fusionCards.length}</strong>
+        <div class="deck-zone-tabs" role="tablist" aria-label="Deck zones">
+          <button type="button" class="deck-zone-tab ${activePanelTab === "main" ? "active" : ""} ${valid ? "valid" : "invalid"}" data-dtab="main" role="tab" aria-selected="${activePanelTab === "main"}">
+            MAIN <strong>${mainCards.length}</strong> &bull; EX <strong>${fusionCards.length}</strong>
+          </button>
+          <button type="button" class="deck-zone-tab ${activePanelTab === "side" ? "active" : ""} ${sideValid ? "valid" : "invalid"}" data-dtab="side" role="tab" aria-selected="${activePanelTab === "side"}">
+            SIDE <strong>${sideCards.length}</strong>/15
+          </button>
         </div>
         <button type="button" id="btn-reset-deck" class="deck-reset-btn" ${dirty ? "" : "disabled"} title="Revert deck to last saved state">↺ RESET</button>
       </div>
@@ -666,16 +826,27 @@ export function renderDeckBuilder(root, ctx) {
       </div>
       <div class="deck-ratio"><span class="dr-mon">MON <strong>${monCount}</strong></span> • <span class="dr-spl">SPL <strong>${spellCount}</strong></span> • <span class="dr-trp">TRP <strong>${trapCount}</strong></span>${coverCard ? ` • <span class="dr-key">★ ${escapeHtml(coverCard.name)}</span>` : ""}</div>
     `;
+    summaryEl.querySelectorAll("[data-dtab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        sfx.click();
+        activePanelTab = btn.dataset.dtab === "side" ? "side" : "main";
+        renderDeckPanel();
+      });
+    });
     summaryEl.querySelector("#btn-reset-deck").addEventListener("click", resetDeckToLastSaved);
 
     listEl.innerHTML = "";
+    if (activePanelTab === "side" && rows.length === 0) {
+      listEl.innerHTML = `<div class="deck-side-empty">Side Deck is empty (0/15).<br>Click cards in Trunk on this tab, <strong>Shift+Click</strong> anytime, or click <strong>⇄</strong> on Main/Extra cards.</div>`;
+    }
     for (const row of rows) {
       const item = document.createElement("div");
       const frame = row.card.frameType || "normal";
       const isCover = row.card.id === activeCoverId;
       const skinIdx = resolveCardSkin(row.card, { profile, deck: working, side: 0 });
       const banLimit = getCardBanLimit(row.card);
-      const isViolation = activeBan && row.cnt > banLimit;
+      const combinedCnt = combinedTotals.get(row.card.id) || row.cnt;
+      const isViolation = activeBan && combinedCnt > banLimit;
       item.className = `deck-strip-row frame-${frame}${isViolation ? " ban-violation" : ""}`;
       item.innerHTML = `
         <button type="button" class="strip-cover-btn ${isCover ? "is-cover" : ""}" title="${working.isStarter ? "Key Card (Starter preset)" : "Pin as Deck Key Card"}">★</button>
@@ -684,6 +855,7 @@ export function renderDeckBuilder(root, ctx) {
         ${banLimit === 0
           ? `<span class="strip-ban-badge ban-0" title="Forbidden (Banned)">${BAN_FORBIDDEN_SVG}</span>`
           : (banLimit < 3 ? `<span class="strip-ban-badge ban-${banLimit}" title="Limited: max ${banLimit}">${banLimit}</span>` : "")}
+        <button type="button" class="strip-swap-btn" title="${activePanelTab === "side" ? "Move 1 copy to Main/Extra Deck" : "Move 1 copy to Side Deck"}">⇄</button>
         <button type="button" class="strip-skin-pill skin-pill-${skinIdx}" title="Click to change foil skin (${escapeHtml(RARITIES[skinIdx]?.name || "Common")})">${RARITIES[skinIdx]?.short || "C"}</button>
         <span class="strip-cnt">×${row.cnt}</span>
       `;
@@ -702,16 +874,20 @@ export function renderDeckBuilder(root, ctx) {
         await saveProfile();
         notify(`Key Card set to "${row.card.name}"!`, "success");
       });
+      item.querySelector(".strip-swap-btn").addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        moveCardBetweenMainAndSide(row.card, activePanelTab === "side");
+      });
       item.querySelector(".strip-skin-pill").addEventListener("click", (ev) => {
         ev.stopPropagation();
         sfx.click();
         openCardSkinPopover(row.card, ev.currentTarget);
       });
       item.addEventListener("mouseenter", () => hover.enter(item, () => inspectStudioCard(row.card)));
-      item.addEventListener("click", () => removeCardFromDeck(row.card.id, row.isFusion));
+      item.addEventListener("click", () => removeCardFromDeck(row.card.id, row.isFusion, activePanelTab === "side"));
       item.addEventListener("contextmenu", (ev) => {
         ev.preventDefault();
-        removeCardFromDeck(row.card.id, row.isFusion);
+        removeCardFromDeck(row.card.id, row.isFusion, activePanelTab === "side");
       });
       listEl.appendChild(item);
     }
@@ -723,21 +899,18 @@ export function renderDeckBuilder(root, ctx) {
       notify("Structure Decks cannot be renamed.", "info");
       return;
     }
-    const modalRoot = document.getElementById("modal-root");
-    modalRoot.innerHTML = `
-      <div class="modal-backdrop">
-        <div class="game-modal" style="max-width:460px;">
-          <div class="modal-tag">RENAME DECK</div>
-          <h3>ENTER NEW DECK NAME</h3>
-          <input id="rename-deck-input" class="game-input" type="text" value="${escapeHtml(cd.name)}" maxlength="48" style="width:100%;margin:12px 0;" />
-          <div class="modal-footer">
-            <button id="btn-rename-confirm" class="blade-btn blade-gold">SAVE NAME</button>
-            <button id="btn-rename-cancel" class="blade-btn blade-dark">CANCEL</button>
-          </div>
-        </div>
-      </div>
-    `;
-    const input = modalRoot.querySelector("#rename-deck-input");
+    const modal = openGameModal({
+      tag: "RENAME DECK",
+      title: "ENTER NEW DECK NAME",
+      size: "sm",
+      bodyHtml: `<input id="rename-deck-input" class="game-input" type="text" value="${escapeHtml(cd.name)}" maxlength="48" style="width:100%;margin:4px 0 6px;" />`,
+      footerHtml: `
+        <button type="button" id="btn-rename-confirm" class="blade-btn blade-gold">SAVE NAME</button>
+        <button type="button" id="btn-rename-cancel" class="blade-btn blade-dark">CANCEL</button>
+      `,
+    });
+    if (!modal) return;
+    const input = modal.dialog.querySelector("#rename-deck-input");
     input.focus();
     input.select();
     const doSave = async () => {
@@ -748,7 +921,7 @@ export function renderDeckBuilder(root, ctx) {
       }
       cd.name = nextName;
       if (working.id === targetId) working.name = nextName;
-      modalRoot.innerHTML = "";
+      modal.close();
       renderDeckPanel();
       await saveProfile();
       sfx.activateSpell();
@@ -757,10 +930,10 @@ export function renderDeckBuilder(root, ctx) {
     input.addEventListener("keydown", (e) => {
       if (e.key === "Enter") doSave();
     });
-    modalRoot.querySelector("#btn-rename-confirm").addEventListener("click", doSave);
-    modalRoot.querySelector("#btn-rename-cancel").addEventListener("click", () => {
+    modal.dialog.querySelector("#btn-rename-confirm").addEventListener("click", doSave);
+    modal.dialog.querySelector("#btn-rename-cancel").addEventListener("click", () => {
       sfx.click();
-      modalRoot.innerHTML = "";
+      modal.close();
     });
   }
 
@@ -770,34 +943,50 @@ export function renderDeckBuilder(root, ctx) {
     if (!ids.length) return;
     const names = ids.map(id => profile.customDecks[id].name);
     const modalRoot = document.getElementById("modal-root");
-    const previous = document.activeElement;
     const picker = modalRoot.querySelector(".studio-picker")?.parentElement;
     if (picker) picker.inert = true;
-    const overlay = document.createElement("div");
-    overlay.className = "modal-backdrop";
-    overlay.innerHTML = `
-      <div class="game-modal deck-delete-dialog" role="alertdialog" aria-modal="true" aria-labelledby="delete-heading">
-        <div class="modal-tag">CONFIRM DELETE</div>
-        <h3 id="delete-heading">DELETE ${ids.length === 1 ? "THIS DECK" : ids.length + " DECKS"}?</h3>
+    const releasePicker = () => {
+      if (picker) picker.inert = false;
+    };
+    const modal = openGameModal({
+      modalRoot,
+      append: true,
+      role: "alertdialog",
+      headingId: "delete-heading",
+      tag: "CONFIRM DELETE",
+      tagTone: "danger",
+      title: `DELETE ${ids.length === 1 ? "THIS DECK" : ids.length + " DECKS"}?`,
+      size: "sm",
+      extraClass: "deck-delete-dialog",
+      bodyHtml: `
         <ul>${names.map(name => `<li>${escapeHtml(name)}</li>`).join("")}</ul>
         <p>This action is permanent. Cards in your Trunk will stay safe.</p>
-        <div class="modal-footer">
-          <button id="btn-del-confirm" class="blade-btn blade-danger">DELETE${ids.length > 1 ? " (" + ids.length + ")" : ""}</button>
-          <button id="btn-del-cancel" class="blade-btn blade-dark">CANCEL</button>
-        </div>
-      </div>`;
-    modalRoot.append(overlay);
-    const cancel = overlay.querySelector("#btn-del-cancel");
-    const confirm = overlay.querySelector("#btn-del-confirm");
+      `,
+      footerHtml: `
+        <button type="button" id="btn-del-confirm" class="blade-btn blade-danger">DELETE${ids.length > 1 ? " (" + ids.length + ")" : ""}</button>
+        <button type="button" id="btn-del-cancel" class="blade-btn blade-dark">CANCEL</button>
+      `,
+      onCancel: (api) => {
+        releasePicker();
+        api.close();
+      },
+    });
+    if (!modal) {
+      releasePicker();
+      return;
+    }
+    const cancel = modal.dialog.querySelector("#btn-del-cancel");
+    const confirm = modal.dialog.querySelector("#btn-del-confirm");
     const close = () => {
-      overlay.remove();
-      if (picker) picker.inert = false;
-      previous?.focus({ preventScroll: true });
+      releasePicker();
+      modal.close();
     };
     cancel.focus();
-    cancel.onclick = close;
-    overlay.onkeydown = e => {
-      if (e.key === "Escape") cancel.click();
+    cancel.onclick = () => {
+      sfx.click();
+      close();
+    };
+    modal.overlay.onkeydown = e => {
       if (e.key === "Tab") {
         e.preventDefault();
         (document.activeElement === cancel ? confirm : cancel).focus();
@@ -836,28 +1025,39 @@ export function renderDeckBuilder(root, ctx) {
   }
 
   function openDeckPickerModal() {
-    const modalRoot = document.getElementById("modal-root");
-    modalRoot.innerHTML = `
-      <div class="modal-backdrop">
-        <div class="game-modal studio-picker" role="dialog" aria-modal="true" aria-label="Select deck">
-          <div class="modal-tag">SELECT DECK</div>
-          <h3>STRUCTURE &amp; CUSTOM DECKS</h3>
-          <input id="dp-search" class="game-input" type="text" placeholder="Search decks by name..." aria-label="Search decks by name" autocomplete="off">
-          <div class="deck-picker-grid" id="deck-picker-list"></div>
-          <div class="modal-footer">
-            <button id="dp-bulk" class="blade-btn blade-danger" hidden></button>
-            <button id="dp-select" class="blade-btn blade-gold">SELECT</button>
-            <button id="btn-close-dpick" class="blade-btn blade-dark">CANCEL</button>
-          </div>
-        </div>
-      </div>`;
-    const picker = modalRoot.querySelector(".studio-picker");
+    let multi = false;
+    let selectBtn = null;
+    const modal = openGameModal({
+      tag: "SELECT DECK",
+      title: "STRUCTURE & CUSTOM DECKS",
+      size: "lg",
+      extraClass: "studio-picker",
+      ariaLabel: "Select deck",
+      closeOnBackdrop: true,
+      onCancel: (api) => {
+        if (multi && selectBtn) {
+          selectBtn.click();
+          return;
+        }
+        api.close();
+      },
+      bodyHtml: `
+        <input id="dp-search" class="game-input" type="text" placeholder="Search decks by name..." aria-label="Search decks by name" autocomplete="off">
+        <div class="deck-picker-grid" id="deck-picker-list"></div>
+      `,
+      footerHtml: `
+        <button type="button" id="dp-bulk" class="blade-btn blade-danger" hidden></button>
+        <button type="button" id="dp-select" class="blade-btn blade-gold">SELECT</button>
+        <button type="button" id="btn-close-dpick" class="blade-btn blade-dark">CANCEL</button>
+      `,
+    });
+    if (!modal) return;
+    const picker = modal.dialog;
     const list = picker.querySelector("#deck-picker-list");
     const search = picker.querySelector("#dp-search");
-    const select = picker.querySelector("#dp-select");
+    const select = (selectBtn = picker.querySelector("#dp-select"));
     const bulk = picker.querySelector("#dp-bulk");
     const selected = new Set();
-    let multi = false;
     function syncButtons() {
       select.textContent = multi ? "DONE" : "SELECT";
       select.disabled = !Object.keys(profile.customDecks).length;
@@ -872,7 +1072,7 @@ export function renderDeckBuilder(root, ctx) {
       function add(id, deck, custom) {
         if (!deck.name.toLowerCase().includes(query)) return;
         const cover = custom ? resolveDeckCoverCard(deck, byId, byName) : resolveDeckCoverCard(null, byId, byName, deck);
-        const sub = custom ? `Custom (${deck.mainIds?.length || 0} Main / ${deck.fusionIds?.length || 0} Extra)`
+        const sub = custom ? `Custom (${deck.mainIds?.length || 0} Main / ${deck.fusionIds?.length || 0} Extra / ${deck.sideIds?.length || 0} Side)`
           : `Structure Deck (${deck.mainNames.length} Main)`;
         const row = document.createElement("div");
         row.className = "deck-pick-option with-thumb";
@@ -897,7 +1097,7 @@ export function renderDeckBuilder(root, ctx) {
           }
           currentDeckId = id;
           working = getDeckData(id);
-          modalRoot.replaceChildren();
+          modal.close();
           renderDeckPanel();
           renderGrid();
           inspectStudioCard(inspectedCard);
@@ -929,9 +1129,9 @@ export function renderDeckBuilder(root, ctx) {
     };
     bulk.onclick = () => openDeleteDeckModal([...selected], afterDelete);
     const cancel = picker.querySelector("#btn-close-dpick");
-    cancel.onclick = () => modalRoot.replaceChildren();
-    picker.onkeydown = e => {
-      if (e.key === "Escape") (multi ? select : cancel).click();
+    cancel.onclick = () => {
+      sfx.click();
+      modal.close();
     };
     refresh();
     search.focus();
@@ -961,39 +1161,39 @@ export function renderDeckBuilder(root, ctx) {
       },
     };
 
-    modalRoot.innerHTML = `
-      <div class="modal-backdrop">
-        <div class="game-modal wide-modal import-modal">
-          <div class="modal-tag">IMPORT DECK</div>
-          <h3>IMPORT FROM .YDK, YDKE:// OR TEXT LIST</h3>
-
-          <div class="game-tab-strip import-tabs" id="imp-tabs">
-            <button type="button" class="gtab active" data-itab="ydk">.YDK / FILE</button>
-            <button type="button" class="gtab" data-itab="ydke">YDKE://</button>
-            <button type="button" class="gtab" data-itab="text">TEXT LIST</button>
-          </div>
-
-          <p class="import-hint" id="imp-tab-hint">${tabHints.ydk.desc}</p>
-
-          <div class="import-row">
-            <input id="imp-deck-name" class="game-input" type="text" value="${escapeHtml(defaultName)}" placeholder="Deck name..." />
-            <button id="btn-imp-file" class="blade-btn blade-dark btn-xs" type="button">CHOOSE .YDK / .TXT</button>
-            <input id="imp-file-input" type="file" accept=".ydk,.txt,.ydke" hidden />
-          </div>
-
-          <div class="import-input-stage">
-            <textarea id="imp-raw-text" class="import-textarea" placeholder="${escapeHtml(tabHints.ydk.placeholder)}"></textarea>
-          </div>
-
-          <div id="imp-preview" class="import-preview-box hidden"></div>
-
-          <div class="modal-footer">
-            <button id="btn-imp-confirm" class="blade-btn blade-gold" disabled>IMPORT &amp; EQUIP</button>
-            <button id="btn-imp-cancel" class="blade-btn blade-dark">CANCEL</button>
-          </div>
+    const impModal = openGameModal({
+      modalRoot,
+      tag: "IMPORT DECK",
+      title: "IMPORT FROM .YDK, YDKE:// OR TEXT LIST",
+      size: "lg",
+      extraClass: "wide-modal import-modal",
+      bodyHtml: `
+        <div class="game-tab-strip import-tabs" id="imp-tabs">
+          <button type="button" class="gtab active" data-itab="ydk">.YDK / FILE</button>
+          <button type="button" class="gtab" data-itab="ydke">YDKE://</button>
+          <button type="button" class="gtab" data-itab="text">TEXT LIST</button>
         </div>
-      </div>
-    `;
+
+        <p class="import-hint" id="imp-tab-hint">${tabHints.ydk.desc}</p>
+
+        <div class="import-row">
+          <input id="imp-deck-name" class="game-input" type="text" value="${escapeHtml(defaultName)}" placeholder="Deck name..." />
+          <button id="btn-imp-file" class="blade-btn blade-dark btn-xs" type="button">CHOOSE .YDK / .TXT</button>
+          <input id="imp-file-input" type="file" accept=".ydk,.txt,.ydke" hidden />
+        </div>
+
+        <div class="import-input-stage">
+          <textarea id="imp-raw-text" class="import-textarea" placeholder="${escapeHtml(tabHints.ydk.placeholder)}"></textarea>
+        </div>
+
+        <div id="imp-preview" class="import-preview-box hidden"></div>
+      `,
+      footerHtml: `
+        <button type="button" id="btn-imp-confirm" class="blade-btn blade-gold" disabled>IMPORT &amp; EQUIP</button>
+        <button type="button" id="btn-imp-cancel" class="blade-btn blade-dark">CANCEL</button>
+      `,
+    });
+    if (!impModal) return;
 
     const nameInput = modalRoot.querySelector("#imp-deck-name");
     const fileBtn = modalRoot.querySelector("#btn-imp-file");
@@ -1067,7 +1267,7 @@ export function renderDeckBuilder(root, ctx) {
 
       const mainOk = res.mainCount >= 40 && res.mainCount <= 60;
       const notes = [];
-      if (res.sideSkipped > 0) notes.push(`Side Deck skipped (${res.sideSkipped})`);
+      if (res.trimmedSide > 0) notes.push(`${res.trimmedSide} over 15 Side limit trimmed`);
       if (res.cappedCopies > 0) notes.push(`${res.cappedCopies} over 3-copy limit trimmed`);
       if (res.trimmedMain > 0) notes.push(`${res.trimmedMain} over 60 Main limit trimmed`);
       if (res.trimmedExtra > 0) notes.push(`${res.trimmedExtra} over 15 Extra limit trimmed`);
@@ -1082,6 +1282,7 @@ export function renderDeckBuilder(root, ctx) {
           <span class="imp-fmt-pill">${escapeHtml(res.format)}</span>
           <span class="${mainOk ? "imp-ok" : "imp-warn"}">Main: <strong>${res.mainCount}</strong>/40–60</span>
           <span class="imp-ok">Extra: <strong>${res.extraCount}</strong>/15</span>
+          <span class="imp-ok">Side: <strong>${res.sideCount || 0}</strong>/15</span>
           ${res.notFound.length === 0 && total > 0 ? `<span class="imp-ok">All cards matched!</span>` : ""}
         </div>
         ${notes.length ? `<div class="imp-notes">${escapeHtml(notes.join(" • "))}</div>` : ""}
@@ -1144,6 +1345,7 @@ export function renderDeckBuilder(root, ctx) {
         name: deckName,
         mainIds: [...lastParsed.mainIds],
         fusionIds: [...lastParsed.fusionIds],
+        sideIds: [...(lastParsed.sideIds || [])],
         coverCardId: autoCover?.id || null,
       };
       if (lastParsed.mainIds.length >= 40) {
@@ -1151,21 +1353,22 @@ export function renderDeckBuilder(root, ctx) {
       }
       currentDeckId = newId;
       working = getDeckData(newId);
-      modalRoot.innerHTML = "";
+      impModal.close();
       renderDeckPanel();
       renderGrid();
       await saveProfile();
       sfx.activateSpell();
+      const sideLabel = lastParsed.sideCount > 0 ? `, ${lastParsed.sideCount} Side` : "";
       if (lastParsed.mainIds.length >= 40) {
-        notify(`Imported & equipped "${deckName}" (${lastParsed.mainCount} Main, ${lastParsed.extraCount} Extra)!`, "success");
+        notify(`Imported & equipped "${deckName}" (${lastParsed.mainCount} Main, ${lastParsed.extraCount} Extra${sideLabel})!`, "success");
       } else {
-        notify(`Saved draft "${deckName}" (${lastParsed.mainCount}/40 Main). Add ${40 - lastParsed.mainCount} more cards to equip.`, "info");
+        notify(`Saved draft "${deckName}" (${lastParsed.mainCount}/40 Main${sideLabel}). Add ${40 - lastParsed.mainCount} more cards to equip.`, "info");
       }
     });
 
     modalRoot.querySelector("#btn-imp-cancel").addEventListener("click", () => {
       sfx.click();
-      modalRoot.innerHTML = "";
+      impModal.close();
     });
   }
 
@@ -1388,36 +1591,34 @@ export function renderDeckBuilder(root, ctx) {
     openDeleteDeckModal(working.id);
   });
   function openDeckSkinModal() {
-    const modalRoot = document.getElementById("modal-root");
     const isRand = (working.deckSkin === null || working.deckSkin === undefined) && Object.keys(working.deckCardSkins || {}).length > 0;
     const isDef = (working.deckSkin === null || working.deckSkin === undefined) && !isRand;
 
-    modalRoot.innerHTML = `
-      <div class="modal-backdrop">
-        <div class="game-modal" style="max-width:520px;">
-          <div class="modal-tag">DECK FOIL SKIN</div>
-          <h3>CHOOSE DECK SKIN FOR "${escapeHtml(working.name)}"</h3>
-          <p style="color:var(--text-muted);font-size:12px;margin:6px 0 12px;">Apply one foil style to every card in this deck, or use Default (per-card skins / original rarity).</p>
-          <div class="skin-picker-grid" id="deck-skin-options">
-            <button type="button" class="skin-pick-opt ${isDef ? "active" : ""}" data-dskin="default">
-              <strong>DEFAULT</strong>
-              <span>Per-card / Original Rarity</span>
+    const skinModal = openGameModal({
+      tag: "DECK FOIL SKIN",
+      title: `CHOOSE DECK SKIN FOR "${working.name}"`,
+      size: "sm",
+      closeOnBackdrop: true,
+      bodyHtml: `
+        <p class="dx-modal-desc" style="font-size:12.5px;">Apply one foil style to every card in this deck, or use Default (per-card skins / original rarity).</p>
+        <div class="skin-picker-grid" id="deck-skin-options">
+          <button type="button" class="skin-pick-opt ${isDef ? "active" : ""}" data-dskin="default">
+            <strong>DEFAULT</strong>
+            <span>Per-card / Original Rarity</span>
+          </button>
+          ${RARITIES.map((r) => `
+            <button type="button" class="skin-pick-opt ${working.deckSkin === r.id ? "active" : ""}" data-dskin="${r.id}">
+              <strong>${r.label}</strong>
+              <span>${r.short} • ${escapeHtml(r.name)}</span>
             </button>
-            ${RARITIES.map((r) => `
-              <button type="button" class="skin-pick-opt ${working.deckSkin === r.id ? "active" : ""}" data-dskin="${r.id}">
-                <strong>${r.label}</strong>
-                <span>${r.short} • ${escapeHtml(r.name)}</span>
-              </button>
-            `).join("")}
-          </div>
-          <div class="modal-footer">
-            <button id="btn-close-dskin" class="blade-btn blade-dark">CLOSE</button>
-          </div>
+          `).join("")}
         </div>
-      </div>
-    `;
+      `,
+      footerHtml: `<button type="button" id="btn-close-dskin" class="blade-btn blade-dark">CLOSE</button>`,
+    });
+    if (!skinModal) return;
 
-    modalRoot.querySelectorAll("[data-dskin]").forEach((btn) => {
+    skinModal.dialog.querySelectorAll("[data-dskin]").forEach((btn) => {
       btn.addEventListener("click", async () => {
         sfx.click();
         const val = btn.dataset.dskin;
@@ -1432,7 +1633,7 @@ export function renderDeckBuilder(root, ctx) {
           profile.customDecks[working.id].deckSkin = working.deckSkin;
           profile.customDecks[working.id].deckCardSkins = { ...(working.deckCardSkins || {}) };
         }
-        modalRoot.innerHTML = "";
+        skinModal.close();
         renderDeckPanel();
         renderGrid();
         inspectStudioCard(inspectedCard);
@@ -1446,9 +1647,9 @@ export function renderDeckBuilder(root, ctx) {
       });
     });
 
-    modalRoot.querySelector("#btn-close-dskin").addEventListener("click", () => {
+    skinModal.dialog.querySelector("#btn-close-dskin").addEventListener("click", () => {
       sfx.click();
-      modalRoot.innerHTML = "";
+      skinModal.close();
     });
   }
 
@@ -1485,6 +1686,7 @@ export function renderDeckBuilder(root, ctx) {
       name,
       mainIds: [...working.mainIds],
       fusionIds: [...working.fusionIds],
+      sideIds: [...(working.sideIds || [])],
       coverCardId,
       deckSkin: working.deckSkin ?? null,
       deckCardSkins: { ...(working.deckCardSkins || {}) },
@@ -1500,20 +1702,7 @@ export function renderDeckBuilder(root, ctx) {
       notify(`Deck needs at least 40 Main cards (${working.mainIds.length}/40).`, "error");
       return;
     }
-    if (!working.isStarter) {
-      const coverCardId = working.coverCardId || resolveDeckCoverCard(working, byId, byName)?.id || null;
-      working.coverCardId = coverCardId;
-      profile.customDecks[working.id] = {
-        name: working.name,
-        mainIds: [...working.mainIds],
-        fusionIds: [...working.fusionIds],
-        coverCardId,
-        deckSkin: working.deckSkin ?? null,
-        deckCardSkins: { ...(working.deckCardSkins || {}) },
-      };
-    }
-    profile.activeDeckId = working.id;
-    await saveProfile();
+    await persistWorkingDeck({ equip: true });
     renderDeckPanel();
     sfx.activateSpell();
     notify(`Active Deck set to "${working.name}"!`, "success");

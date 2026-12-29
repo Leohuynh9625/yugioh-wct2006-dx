@@ -2,6 +2,7 @@ import { analyzeDeck } from "../engine/ai_deck_plan.js";
 import { analyzeArena } from "../engine/arena_strategy.js";
 import { resolveMatchRuleset } from "../engine/boss_profiles.js";
 import { escapeHtml as esc } from "./card_render.js";
+import { openGameModal } from "./ui_kit.js";
 
 const storeKey = "wct.arena.openings.v3";
 const cache = new Map();
@@ -92,34 +93,41 @@ export function mountArenaReports(root, reports) {
   function show(i) {
     const report = reports[i],
       a = report.analysis;
-    modal.innerHTML = `<div class="modal-backdrop"><section class="game-modal arena-analysis" role="dialog" aria-label="Deck analysis">
-      <small>${i === 0 ? "YOU" : "OPPS"} &nbsp; / &nbsp; DECK ANALYSIS &nbsp; / &nbsp; ${report.ruleset}</small>
-      <h2>${esc(report.name || "Deck")}</h2>
-      <strong>${esc(a.goal)} · ${a.preferSecond ? "Favors going second" : "No second-turn preference"}</strong>
-      <div class="arena-bars">${a.rank.map((k) => `<div>${k}<span><i style="width:${a.scores[k]}%"></i></span>${a.scores[k]}</div>`).join("")}</div>
-      <p>Scores reflect card effects and synergy, not win rates.</p>
-      <h4>Potential routes</h4>
-      ${
-        a.routes
-          .slice(0, 3)
-          .map((line) => `<div>${esc(line.join(" → "))}</div>`)
-          .join("") || "No direct search routes found."
-      }
-      <h4>Mirror trials · opening averages &amp; sample plays</h4>
-      <div id="arena-trials"></div>
-      <button class="blade-btn blade-gold btn-xs">CLOSE</button>
-    </section></div>`;
-    active = modal.querySelector("#arena-trials");
+    const modalApi = openGameModal({
+      modalRoot: modal,
+      tag: `${i === 0 ? "YOU" : "OPPS"} • DECK ANALYSIS • ${report.ruleset}`,
+      tagTone: "cyan",
+      title: report.name || "Deck",
+      size: "md",
+      extraClass: "arena-analysis",
+      closeOnBackdrop: true,
+      onCancel: (api) => {
+        api.close();
+        active = null;
+      },
+      bodyHtml: `
+        <div class="dx-modal-scroll">
+          <strong>${esc(a.goal)} · ${a.preferSecond ? "Favors going second" : "No second-turn preference"}</strong>
+          <div class="arena-bars">${a.rank.map((k) => `<div>${k}<span><i style="width:${a.scores[k]}%"></i></span>${a.scores[k]}</div>`).join("")}</div>
+          <p>Scores reflect card effects and synergy, not win rates.</p>
+          <h4>Potential routes</h4>
+          ${
+            a.routes
+              .slice(0, 3)
+              .map((line) => `<div>${esc(line.join(" → "))}</div>`)
+              .join("") || "No direct search routes found."
+          }
+          <h4>Mirror trials · opening averages &amp; sample plays</h4>
+          <div id="arena-trials"></div>
+        </div>
+      `,
+      footerHtml: `<button type="button" id="btn-arena-rep-close" class="blade-btn blade-gold btn-xs">CLOSE</button>`,
+    });
+    if (!modalApi) return;
+    active = modalApi.dialog.querySelector("#arena-trials");
     active.dataset.slot = i;
     active.innerHTML = sampleHtml(report);
-    const close = () => {
-      modal.innerHTML = "";
-      active = null;
-    };
-    modal.querySelector("button").onclick = close;
-    modal.querySelector(".modal-backdrop").onclick = (e) => {
-      if (e.target === e.currentTarget) close();
-    };
+    modalApi.dialog.querySelector("#btn-arena-rep-close").onclick = () => modalApi.cancel();
   }
   function refresh() {
     reports.forEach((r, i) => {

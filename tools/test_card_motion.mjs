@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import * as THREE from "../public/js/vendor/three.module.min.js";
 import { ThreeArena, computeZoneCoords } from "../public/js/ui/three_arena.js";
+import { DuelEffects } from "../public/js/ui/duel_effects.js";
 
 // Exercise real Three.js meshes and transforms without a WebGL context.
 const arena = Object.create(ThreeArena.prototype);
@@ -17,19 +18,22 @@ for (const info of computeZoneCoords()) {
 const cards = () => arena.scene.children.filter(m => m.userData.frontMat);
 const card = { id: 41418852, frameType: "spell" };
 const slot = { uid: "field1", card, faceDown: false, pos: "ATK" };
-arena.triggerSpellTrapStandup(0, "FIELD", card);
+const fx = arena.duelEffects = new DuelEffects(arena);
+const activateField = () => fx.activate({owner:0,card,source:{owner:0,row:"field",zone:"FIELD"}}, "spell", 400);
+activateField();
 const field = arena.cardMeshes.get("0-field-FIELD");
 const mesh = field.mesh;
 arena.syncSingleSlot(0, "field", "FIELD", slot);
 assert.equal(field.uid, slot.uid);
+fx.tick(performance.now()+401);
 for (let i = 0; i < 2; i++) {
-  arena.triggerSpellTrapStandup(0, "FIELD", card, false, 400);
-  const start = field.lift.start;
+  activateField();
+  const start = [...fx.jobs][0].start;
   for (const ms of [0, 80, 200, 340, 401]) {
-    arena._animateCardLift(field, start + ms);
+    fx.tick(start + ms);
     assert.equal(cards().length, 1);
     assert.equal(cards()[0], mesh);
-    if (ms === 200) assert.ok(mesh.position.y > 1);
+    if (ms === 200) assert.ok(mesh.position.y > field.targetPos.y + .8);
   }
   assert.ok(mesh.position.equals(field.targetPos));
   assert.equal(mesh.rotation.x, 0);
@@ -37,8 +41,11 @@ for (let i = 0; i < 2; i++) {
 }
 arena.triggerCardDestruction3D(0, "field", "FIELD", card);
 assert.equal(arena.cardMeshes.size, 0);
-assert.equal(arena.fxObjects.find(f => f.type === "dyingDestroy").mesh, mesh);
-arena.scene.remove(mesh);
+assert.ok([...fx.jobs][0].objects.includes(mesh));
+arena.camera = new THREE.PerspectiveCamera();
+fx.tick(performance.now()+1000);
+fx.tick(performance.now()+2000);
+assert.equal(mesh.parent,null);
 
 arena.syncSingleSlot(1, "backrow", 0, { ...slot, uid: "set", faceDown: true });
 const set = arena.cardMeshes.get("1-backrow-0");
@@ -46,15 +53,17 @@ arena.triggerFlipReveal3D(1, "backrow", 0, card);
 arena._animateCardLift(set, set.lift.start + 700);
 assert.equal(set.mesh.rotation.z, Math.PI);
 assert.equal(set.mesh.userData.frontMat.map, arena.cardBackTex);
-arena.triggerSpellTrapStandup(1, 0, card, true);
+fx.activate({owner:1,card,fromSet:true,source:{owner:1,row:"backrow",zone:0}}, "trap", 820);
 arena.syncSingleSlot(1, "backrow", 0, { ...slot, uid: "set" });
-arena._animateCardLift(set, set.lift.start + 830);
+fx.tick(performance.now()+830);
 assert.equal(set.mesh.rotation.z, 0);
 assert.equal(cards().length, 1);
 assert.equal(cards()[0], set.mesh);
 arena.triggerCardDestruction3D(1, "backrow", 0, card, true);
-assert.equal(arena.fxObjects.find(f => f.type === "dyingBanish").mesh, set.mesh);
+assert.ok([...fx.jobs][0].objects.includes(set.mesh));
 assert.equal(cards().length, 1);
+fx.tick(performance.now()+2000);
+assert.equal(set.mesh.parent,null);
 console.log("PASS: single mesh across activation, repeated lift, reveal, destroy and banish");
 
 // Summon handoff: no board copy during cut-in or exit, even with Xyz materials.

@@ -122,6 +122,9 @@ def default_profile() -> dict:
         "wins": 0,
         "losses": 0,
         "streak": 0,
+        "tournamentsWon": 0,
+        "tournamentBestRound": 0,
+        "activeTournament": None,
         "unlockedTier": 2,
         "defeatedCpuIds": [],
         "solvedPuzzles": [],
@@ -142,6 +145,7 @@ def default_profile() -> dict:
             "ruleset": "AUTO",
             "banlist": "TCG",
             "includeUnreleased": True,
+            "matchFormat": "bo1",
         },
     }
 

@@ -44,6 +44,28 @@ for (const side of [0,1]) for (const speed of [.65,1,1.35]) {
   }
   drain();
   const a=slot(0), b=slot(1), c=slot(2,"backrow");
+  arena.camera = new T.PerspectiveCamera();
+  arena.camera.position.set(0,12,8);
+  arena.camera.lookAt(0,0,0);
+  arena._loadTexture = () => new T.Texture();
+  fx.declareCard({id:123},1250*speed);
+  const declaration = [...fx.jobs][0];
+  declaration.update(declaration.duration/2);
+  const shown = declaration.objects[0];
+  const front = new T.Vector3(0,1,0).applyQuaternion(shown.quaternion);
+  assert.ok(front.dot(arena.camera.getWorldDirection(new T.Vector3())) < -.99);
+  drain();
+  arena._loadTexture = () => { throw Error("Hidden card art was requested"); };
+  fx.directCharge({attackerOwner:side,attackerZone:0},760*speed);
+  const charge = [...fx.jobs][0];
+  charge.update(charge.duration/2);
+  assert.ok(charge.objects[0].scale.x > 0);
+  const key = side+"-monsters-0";
+  cardMeshes.delete(key);
+  fx.tick(charge.start+charge.duration*.6);
+  assert.equal(fx.jobs.size,0);
+  cardMeshes.set(key,a);
+  drain();
   for(const [zone,row,entry] of [[0,"monsters",a],[2,"backrow",c]]) {
     fx.placeCard("Set",side,row,zone,420*speed);
     drain();

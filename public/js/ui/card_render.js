@@ -53,9 +53,11 @@ export function attachTilt3D(el, maxDeg = 13) {
   });
 }
 
+export const VALID_CARD_SIZES = Object.freeze(["hand", "grid", "showcase"]);
+
 export function createHdCard(card, opts = {}) {
   const {
-    size = "normal", // hand | grid | showcase
+    size = "grid", // hand | grid | showcase
     faceDown = false,
     playable = false,
     canAttack = false,
@@ -65,10 +67,15 @@ export function createHdCard(card, opts = {}) {
     onInspect = null,
   } = opts;
 
+  const safeSize = VALID_CARD_SIZES.includes(size) ? size : "grid";
+  if (!VALID_CARD_SIZES.includes(size) && size !== "normal") {
+    console.warn(`[DesignSystem] Unknown card size "${size}", falling back to "grid".`);
+  }
+
   const el = document.createElement("div");
 
   if (faceDown) {
-    el.className = `ygo-scan-card size-${size} is-facedown`;
+    el.className = `ygo-scan-card size-${safeSize} is-facedown`;
     el.innerHTML = `
       <img class="scan-img" src="/assets/card_back.png" alt="Card Back" draggable="false" />
       ${badge ? `<div class="card-corner-badge">${escapeHtml(badge)}</div>` : ""}
@@ -78,7 +85,7 @@ export function createHdCard(card, opts = {}) {
 
   const rarCls = getRarityClass(card.rarity);
   const skinCls = skin !== null && skin !== undefined ? `skin-${skin}` : "";
-  el.className = `ygo-scan-card size-${size} ${rarCls} ${skinCls} ${playable ? "is-playable" : ""} ${canAttack ? "can-attack" : ""}`;
+  el.className = `ygo-scan-card size-${safeSize} ${rarCls} ${skinCls} ${playable ? "is-playable" : ""} ${canAttack ? "can-attack" : ""}`;
   el.innerHTML = `
     <img class="scan-img" src="${artFullUrl(card)}" alt="${escapeHtml(card.name)}" loading="lazy" draggable="false" />
     <div class="card-foil"></div>

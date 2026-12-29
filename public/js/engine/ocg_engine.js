@@ -645,6 +645,89 @@ function fieldSource({controller:owner, location, sequence:zone}) {
   return null;
 }
 
+function flipPlayerIndex(p) {
+  return p === 0 ? 1 : p === 1 ? 0 : p;
+}
+
+function flipCardController(obj) {
+  if (obj && typeof obj === "object" && typeof obj.controller === "number") {
+    obj.controller = flipPlayerIndex(obj.controller);
+  }
+}
+
+function remapCoreMessage(m) {
+  if (!m || typeof m !== "object") return m;
+  if (typeof m.player === "number") m.player = flipPlayerIndex(m.player);
+  if (typeof m.controller === "number") m.controller = flipPlayerIndex(m.controller);
+  if (typeof m.triggering_controller === "number") {
+    m.triggering_controller = flipPlayerIndex(m.triggering_controller);
+  }
+
+  // SELECT_PLACE & SELECT_DISFIELD field_mask is already relative to m.player.
+  // Only FIELD_DISABLED (56) carries a core-absolute 32-bit mask (low 16 = team 0, high 16 = team 1).
+  if (m.type === OcgMessageType.FIELD_DISABLED && typeof m.field_mask === "number") {
+    m.field_mask = (((m.field_mask & 0xffff) << 16) | ((m.field_mask >>> 16) & 0xffff)) >>> 0;
+  }
+  if (m.type === OcgMessageType.HAND_RES && Array.isArray(m.results) && m.results.length === 2) {
+    m.results = [m.results[1], m.results[0]];
+  }
+  if (m.type === OcgMessageType.RELOAD_FIELD) {
+    if (Array.isArray(m.players) && m.players.length === 2) {
+      m.players = [m.players[1], m.players[0]];
+    }
+    if (Array.isArray(m.chain)) {
+      for (const c of m.chain) {
+        flipCardController(c);
+        if (typeof c?.triggering_controller === "number") {
+          c.triggering_controller = flipPlayerIndex(c.triggering_controller);
+        }
+      }
+    }
+  }
+
+  for (const key of ["from", "to", "card1", "card2", "card", "target"]) {
+    const sub = m[key];
+    if (sub && typeof sub === "object") flipCardController(sub);
+  }
+
+  for (const listKey of [
+    "chains",
+    "attacks",
+    "summons",
+    "special_summons",
+    "pos_changes",
+    "monster_sets",
+    "spell_sets",
+    "activates",
+    "selects",
+    "selects_must",
+    "select_cards",
+    "unselect_cards",
+    "cards",
+  ]) {
+    const arr = m[listKey];
+    if (!Array.isArray(arr)) continue;
+    for (const item of arr) {
+      if (!item || typeof item !== "object") continue;
+      flipCardController(item);
+      if (item.from && typeof item.from === "object") flipCardController(item.from);
+      if (item.to && typeof item.to === "object") flipCardController(item.to);
+    }
+  }
+  return m;
+}
+
+function remapCoreQuery(q) {
+  if (!q || typeof q !== "object") return q;
+  if (typeof q.owner === "number") q.owner = flipPlayerIndex(q.owner);
+  if (q.reasonCard) flipCardController(q.reasonCard);
+  if (q.equipCard) flipCardController(q.equipCard);
+  if (Array.isArray(q.targetCards)) {
+    for (const tc of q.targetCards) flipCardController(tc);
+  }
+  return q;
+}
+
 export class OcgDuelEngine {
   constructor(runtime, options = {}) {
     if (!runtime?.lib) {
@@ -708,6 +791,15 @@ export class OcgDuelEngine {
     this._cardHintsByUid = new Map();
     this._lastPromptPlayer = null;
     this.disabledZones = [];
+    this._sideFlip = 0;
+  }
+
+  toCoreSide(uiSide) {
+    return this._sideFlip ? flipPlayerIndex(uiSide) : uiSide;
+  }
+
+  fromCoreSide(coreSide) {
+    return this._sideFlip ? flipPlayerIndex(coreSide) : coreSide;
   }
 
   _emptyPlayer(name) {
@@ -821,13 +913,14 @@ export class OcgDuelEngine {
     return targets;
   }
 
-  _initDuelHandle({ flags, team1Lp = 8000, team2Lp = 8000, team1Draw = 5, team2Draw = 5, seed = null }) {
+  _initDuelHandle({ flags, team1Lp = 8000, team2Lp = 8000, team1Draw = 5, team2Draw = 5, seed = null, sideFlip = 0 }) {
     this.destroy();
     this.coreErrors = [];
     this.logs = [];
     this.turn = 1;
     this._firstTurnSeen = false;
-    this.turnPlayer = 0;
+    this._sideFlip = sideFlip ? 1 : 0;
+    this.turnPlayer = this._sideFlip ? 1 : 0;
     this.phase = "DRAW";
     this.winner = null;
     this.winReason = "";
@@ -874,8 +967,8 @@ export class OcgDuelEngine {
       throw new Error("Failed to create OCGCore duel instance.");
     }
     this.handle = handle;
-    this.players[0].lp = team1Lp;
-    this.players[1].lp = team2Lp;
+    this.players[0].lp = this._sideFlip ? team2Lp : team1Lp;
+    this.players[1].lp = this._sideFlip ? team1Lp : team2Lp;
 
     this.lib.loadScript(handle, "constant.lua", this.runtime.readScript("constant.lua"));
     this.lib.loadScript(handle, "utility.lua", this.runtime.readScript("utility.lua"));
@@ -908,18 +1001,20 @@ export class OcgDuelEngine {
     const team2Lp = 8000;
     const team1Draw = 5;
     const team2Draw = 5;
-    this._initDuelHandle({ flags, team1Lp, team2Lp, team1Draw, team2Draw, seed });
+    const sideFlip = Number(startingPlayer) === 1 ? 1 : 0;
+    this._initDuelHandle({ flags, team1Lp, team2Lp, team1Draw, team2Draw, seed, sideFlip });
 
     const placements = [];
-    const addList = (team, cards, loc) => {
+    const addList = (uiSide, cards, loc) => {
+      const coreTeam = this.toCoreSide(uiSide);
       for (const c of cards || []) {
         const code = this.runtime.resolveCode(c);
         if (!code) continue;
         const cardSpec = {
-          team,
+          team: coreTeam,
           duelist: 0,
           code,
-          controller: team,
+          controller: coreTeam,
           location: loc,
           sequence: 2, // shuffle in deck / add to extra
           position: OcgPosition.FACEDOWN_DEFENSE,
@@ -929,9 +1024,6 @@ export class OcgDuelEngine {
       }
     };
 
-    // Reserve turnPlayer = startingPlayer cleanly: team 0 always goes first in createDuel unless swapped;
-    // keep P0=Bottom(Human), P1=Top(CPU); if startingPlayer === 1 we pass P1 first via flags or swap?
-    // Wait: in OCGCore team 0 ALWAYS takes Turn 1! Let's ensure Human vs CPU works cleanly:
     const p0Shuffled = shuffleDeck(p0Main, seed);
     const p1Shuffled = shuffleDeck(p1Main, seed ? seed.map((x, i) => Number(x) ^ (0x9e3779b9 + i)) : null);
     addList(0, p0Shuffled, OcgLocation.DECK);
@@ -946,6 +1038,7 @@ export class OcgDuelEngine {
       team1Draw,
       team2Draw,
       seed: this._activeSeed,
+      sideFlip,
       placements,
     };
 
@@ -1064,10 +1157,22 @@ export class OcgDuelEngine {
   }
 
   _sendResponseToCore(resp) {
-    if (!this._replaying) {
-      this._responseHistory.push(resp);
+    let coreResp = resp;
+    if (
+      this._sideFlip &&
+      resp &&
+      (resp.type === OcgResponseType.SELECT_PLACE || resp.type === OcgResponseType.SELECT_DISFIELD) &&
+      Array.isArray(resp.places)
+    ) {
+      coreResp = {
+        ...resp,
+        places: resp.places.map((p) => ({ ...p, player: flipPlayerIndex(p.player) })),
+      };
     }
-    this.lib.duelSetResponse(this.handle, resp);
+    if (!this._replaying) {
+      this._responseHistory.push(coreResp);
+    }
+    this.lib.duelSetResponse(this.handle, coreResp);
   }
 
   _rebuildFromInitSpec(spec) {
@@ -1401,6 +1506,9 @@ export class OcgDuelEngine {
       safety++;
       const status = this.lib.duelProcess(this.handle);
       const msgs = this.lib.duelGetMessage(this.handle);
+      if (this._sideFlip) {
+        for (const m of msgs) remapCoreMessage(m);
+      }
       let promptMsg = null;
 
       for (const m of msgs) {
@@ -1496,8 +1604,17 @@ export class OcgDuelEngine {
 
   _syncBoardFromCore() {
     if (!this.handle) return;
-    const syncPlayerLoc = (side, loc, flags = PILE_QUERY_FLAGS) =>
-      this.lib.duelQueryLocation(this.handle, { flags, controller: side, location: loc });
+    const syncPlayerLoc = (side, loc, flags = PILE_QUERY_FLAGS) => {
+      const list = this.lib.duelQueryLocation(this.handle, {
+        flags,
+        controller: this.toCoreSide(side),
+        location: loc,
+      });
+      if (this._sideFlip && Array.isArray(list)) {
+        for (const q of list) if (q) remapCoreQuery(q);
+      }
+      return list;
+    };
 
     for (const side of [0, 1]) {
       const p = this.players[side];
@@ -1670,7 +1787,7 @@ export class OcgDuelEngine {
   _handleMessage(m) {
     switch (m.type) {
       case OcgMessageType.NEW_TURN: {
-        this.turn = this.turn === 1 && m.player === 0 && !this._firstTurnSeen ? 1 : this.turn + 1;
+        this.turn = !this._firstTurnSeen ? 1 : this.turn + 1;
         this._firstTurnSeen = true;
         this.turnPlayer = m.player;
         this.arenaInterrupted?.forEach(names => names.clear());
@@ -2357,7 +2474,7 @@ export class OcgDuelEngine {
       try {
         const q = this.lib.duelQuery(this.handle, {
           flags: OcgQueryFlags.CODE,
-          controller: side,
+          controller: this.toCoreSide(side),
           location: loc,
           sequence: seq,
         });

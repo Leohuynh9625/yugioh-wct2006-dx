@@ -21,12 +21,18 @@ const ydke = "ydke://" + [main, extra, [13068112]].map(encode).join("!") + "!";
 for (const input of [ydk, ydke]) {
   const parsed = parseDeckInput(input, resolver);
   assert.deepEqual(parsed.notFound, []);
-  assert.equal(parsed.sideSkipped, 1);
+  assert.equal(parsed.sideSkipped, 0);
+  assert.equal(parsed.sideCount, 1);
+  assert.equal(parsed.sideIds.length, 1);
   assert.equal(parsed.mainCount, 5);
   assert.equal(parsed.extraCount, 2);
   const out = exportDeckToYdk(parsed, resolver.byId);
-  assert.deepEqual(out.split("\n").filter(s=>/^\d+$/.test(s)).map(Number), [...main,...extra]);
+  assert.deepEqual(out.split("\n").filter(s=>/^\d+$/.test(s)).map(Number), [...main,...extra, 13068112]);
 }
+const sideCap = parseDeckInput("#main\n13068112\n13068112\n13068112\n!side\n13068112", resolver);
+assert.equal(sideCap.mainCount, 3);
+assert.equal(sideCap.sideCount, 0);
+assert.equal(sideCap.cappedCopies, 1);
 const mixed = parseDeckInput("#main\n13068112\n101402092\n13068112\n101402092\n999999999",resolver);
 assert.equal(mixed.mainCount,3);
 assert.equal(mixed.cappedCopies,1);

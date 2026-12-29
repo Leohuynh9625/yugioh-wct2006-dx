@@ -1,4 +1,4 @@
-export function gameHeader(screen, title, dp) {
+export function gameHeader(screen, title, dp, backLabel = "MENU") {
   const balance = screen === "arena" ? "EXHIBITION • 0 DP" : `
     <span class="vault-coin" aria-hidden="true">
       <svg viewBox="0 0 24 24" fill="currentColor">
@@ -9,13 +9,14 @@ export function gameHeader(screen, title, dp) {
     </span>
     <span><span${screen === "shop" ? ' id="shop-dp"' : ""}>${dp.toLocaleString()}</span> DP</span>`;
 
+  const backAria = `Back to ${String(backLabel || "MENU").toLowerCase()}`;
   return `
     <header class="game-top-bar" aria-label="${title}" title="${title}">
-      <button type="button" class="vault-menu" id="${screen}-btn-back" aria-label="Back to main menu" title="Back to main menu">
+      <button type="button" class="vault-menu" id="${screen}-btn-back" aria-label="${backAria}" title="${backAria}">
         <svg aria-hidden="true" viewBox="0 0 24 36" fill="currentColor">
           <path d="M18 1L2 18l16 17 4-2L8 18 22 3z"/>
         </svg>
-        MENU
+        ${backLabel}
       </button>
       <div class="dp-crest">${balance}</div>
     </header>`;

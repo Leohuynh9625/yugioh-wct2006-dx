@@ -168,16 +168,17 @@ export function parseDeckInput(rawText, resolver, ocgCardsMap = null) {
   const raw = String(rawText || "").trim();
   const mainIds = [];
   const fusionIds = [];
+  const sideIds = [];
   const copyCounts = new Map();
   const notFound = [];
   const notFoundSeen = new Set();
   const unresolvedCodes = [];
   const unresolvedSeen = new Set();
 
-  let sideSkipped = 0;
   let cappedCopies = 0;
   let trimmedMain = 0;
   let trimmedExtra = 0;
+  let trimmedSide = 0;
 
   const pushCard = (card, qty = 1) => {
     const ft = (card.frameType || "").toLowerCase();
@@ -205,6 +206,22 @@ export function parseDeckInput(rawText, resolver, ocgCardsMap = null) {
     }
   };
 
+  const pushSideCard = (card, qty = 1) => {
+    for (let i = 0; i < qty; i++) {
+      const cur = copyCounts.get(card.id) || 0;
+      if (cur >= 3) {
+        cappedCopies++;
+        continue;
+      }
+      if (sideIds.length >= 15) {
+        trimmedSide++;
+        continue;
+      }
+      sideIds.push(card.id);
+      copyCounts.set(card.id, cur + 1);
+    }
+  };
+
   const recordNotFound = (label, codeNum = null) => {
     const key = String(label).trim();
     if (key && !notFoundSeen.has(key)) {
@@ -217,20 +234,25 @@ export function parseDeckInput(rawText, resolver, ocgCardsMap = null) {
     }
   };
 
+  const buildResult = (format) => ({
+    format,
+    mainIds,
+    fusionIds,
+    sideIds,
+    mainCount: mainIds.length,
+    extraCount: fusionIds.length,
+    sideCount: sideIds.length,
+    sideSkipped: trimmedSide,
+    trimmedSide,
+    notFound,
+    unresolvedCodes,
+    cappedCopies,
+    trimmedMain,
+    trimmedExtra,
+  });
+
   if (!raw) {
-    return {
-      format: "TEXT",
-      mainIds,
-      fusionIds,
-      mainCount: 0,
-      extraCount: 0,
-      sideSkipped: 0,
-      notFound,
-      unresolvedCodes,
-      cappedCopies: 0,
-      trimmedMain: 0,
-      trimmedExtra: 0,
-    };
+    return buildResult("TEXT");
   }
 
   // 1. Check for YDKE URI
@@ -238,25 +260,17 @@ export function parseDeckInput(rawText, resolver, ocgCardsMap = null) {
   if (ydkeMatch) {
     const decoded = decodeYdkeUri(ydkeMatch[0]);
     if (decoded) {
-      sideSkipped = decoded.sideCodes.length;
       for (const code of [...decoded.mainCodes, ...decoded.extraCodes]) {
         const card = resolver.resolveByCode(code, ocgCardsMap);
         if (card) pushCard(card, 1);
         else recordNotFound(`#${code}`, code);
       }
-      return {
-        format: "YDKE",
-        mainIds,
-        fusionIds,
-        mainCount: mainIds.length,
-        extraCount: fusionIds.length,
-        sideSkipped,
-        notFound,
-        unresolvedCodes,
-        cappedCopies,
-        trimmedMain,
-        trimmedExtra,
-      };
+      for (const code of decoded.sideCodes || []) {
+        const card = resolver.resolveByCode(code, ocgCardsMap);
+        if (card) pushSideCard(card, 1);
+        else recordNotFound(`#${code}`, code);
+      }
+      return buildResult("YDKE");
     }
   }
 
@@ -275,28 +289,16 @@ export function parseDeckInput(rawText, resolver, ocgCardsMap = null) {
       if (/^!side\b/i.test(line)) { section = "side"; continue; }
       if (line.startsWith("#") || line.startsWith("//")) continue;
       if (!/^\d{4,10}$/.test(line)) continue;
-      if (section === "side") {
-        sideSkipped++;
-        continue;
-      }
       const code = Number(line);
       const card = resolver.resolveByCode(code, ocgCardsMap);
-      if (card) pushCard(card, 1);
-      else recordNotFound(`#${code}`, code);
+      if (card) {
+        if (section === "side") pushSideCard(card, 1);
+        else pushCard(card, 1);
+      } else {
+        recordNotFound(`#${code}`, code);
+      }
     }
-    return {
-      format: "YDK",
-      mainIds,
-      fusionIds,
-      mainCount: mainIds.length,
-      extraCount: fusionIds.length,
-      sideSkipped,
-      notFound,
-      unresolvedCodes,
-      cappedCopies,
-      trimmedMain,
-      trimmedExtra,
-    };
+    return buildResult("YDK");
   }
 
   // 3. Plain-Text Decklist Format
@@ -325,16 +327,15 @@ export function parseDeckInput(rawText, resolver, ocgCardsMap = null) {
       continue;
     }
 
-    if (inSide) {
-      sideSkipped++;
-      continue;
-    }
-
     if (/^\d{4,10}$/.test(line)) {
       const code = Number(line);
       const card = resolver.resolveByCode(code, ocgCardsMap);
-      if (card) pushCard(card, 1);
-      else recordNotFound(`#${code}`, code);
+      if (card) {
+        if (inSide) pushSideCard(card, 1);
+        else pushCard(card, 1);
+      } else {
+        recordNotFound(`#${code}`, code);
+      }
       continue;
     }
 
@@ -373,23 +374,15 @@ export function parseDeckInput(rawText, resolver, ocgCardsMap = null) {
       if (stripped !== namePart) card = resolver.resolveByName(stripped);
     }
 
-    if (card) pushCard(card, qty);
-    else recordNotFound(namePart);
+    if (card) {
+      if (inSide) pushSideCard(card, qty);
+      else pushCard(card, qty);
+    } else {
+      recordNotFound(namePart);
+    }
   }
 
-  return {
-    format: "TEXT",
-    mainIds,
-    fusionIds,
-    mainCount: mainIds.length,
-    extraCount: fusionIds.length,
-    sideSkipped,
-    notFound,
-    unresolvedCodes,
-    cappedCopies,
-    trimmedMain,
-    trimmedExtra,
-  };
+  return buildResult("TEXT");
 }
 
 export function exportDeckToYdk(deck, byId) {
@@ -405,6 +398,10 @@ export function exportDeckToYdk(deck, byId) {
   for (const id of deck?.fusionIds || []) {
     lines.push(String(toCode(id)));
   }
-  lines.push("!side", "");
+  lines.push("!side");
+  for (const id of deck?.sideIds || []) {
+    lines.push(String(toCode(id)));
+  }
+  lines.push("");
   return lines.join("\n");
 }

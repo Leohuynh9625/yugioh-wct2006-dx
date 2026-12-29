@@ -23,7 +23,12 @@ import {
   parseFieldPlaceMask,
 } from "../engine/ocg_engine.js";
 import { chooseOcgAiResponse, describeAiResponse } from "../engine/ocg_ai.js";
-import { resolveMatchRuleset } from "../engine/boss_profiles.js";
+import { resolveMatchRuleset, createSideTelemetry } from "../engine/boss_profiles.js";
+import { analyzeDeck } from "../engine/ai_deck_plan.js";
+import { analyzeArena } from "../engine/arena_strategy.js";
+import { synthesizeBossSideDeck, computeAiSideSwap, decideAiTurnOrder, createBanLimitLookup } from "../engine/match_side_ai.js";
+import { runCoinTossAndTurnChoiceOverlay, runSideDeckOverlay } from "./match_overlays.js";
+import { openGameModal, openConfirmModal } from "./ui_kit.js";
 import { AtemTagController, checkAtemAwakening, isAtemTagAllowed } from "../engine/atem_tag.js";
 import { ThreeArena, summonForce } from "./three_arena.js";
 import { createHdCard, renderCardInspector, createInspectorHover, scrollInspectorDescription, artCropUrl, artFullUrl, escapeHtml, createGlitchAvatarHtml, SVG_ICONS } from "./card_render.js";
@@ -57,7 +62,243 @@ const HIGH_IMPACT_CARDS = new Set([
   "Megamorph",
 ]);
 
+function mergeSideTelemetry(dst, src) {
+  if (!dst || !src) return;
+  for (const key of Object.keys(dst)) {
+    dst[key] = (Number(dst[key]) || 0) + (Number(src[key]) || 0);
+  }
+}
+
 export function startDuelScreen(root, ctx, config) {
+  const { byId, byName, resolveList, profile, banlist, onExit } = ctx;
+  const { mode, cpuOpponent, playerDeck } = config;
+  const isSpectate = mode === "spectate";
+  const format = config.isTournament || config.matchFormat === "bo3" ? "bo3" : "bo1";
+
+  let outerDestroyed = false;
+  let activeCleanup = null;
+
+  const getBanLimit = createBanLimitLookup(banlist, profile.settings?.banlist || "TCG");
+
+  const buildFreshSeries = () => {
+    if (mode === "puzzle") {
+      return {
+        format: "bo1",
+        targetWins: 1,
+        gameNumber: 1,
+        wins: [0, 0],
+        lastLoser: null,
+        matchRule: resolveMatchRuleset({ mode: "puzzle" }),
+        origP0: { main: [], extra: [], side: [] },
+        origP1: { main: [], extra: [], side: [] },
+        curP0: { main: [], extra: [], side: [] },
+        curP1: { main: [], extra: [], side: [] },
+        cumTelemetry: [createSideTelemetry(), createSideTelemetry()],
+      };
+    }
+
+    const p0Main = (playerDeck.mainIds || []).map((id) => byId.get(id)).filter(Boolean);
+    const p0Fus = (playerDeck.fusionIds || []).map((id) => byId.get(id)).filter(Boolean);
+    let p0Side = (playerDeck.sideIds || []).map((id) => byId.get(id)).filter(Boolean);
+    if (isSpectate && format === "bo3" && p0Side.length === 0) {
+      p0Side = synthesizeBossSideDeck(playerDeck, p0Main, p0Fus, byName, getBanLimit);
+    }
+
+    const p1Main = Array.isArray(cpuOpponent.mainIds)
+      ? cpuOpponent.mainIds.map((id) => byId.get(id)).filter(Boolean)
+      : resolveList(cpuOpponent.mainNames);
+    const p1Fus = Array.isArray(cpuOpponent.fusionIds)
+      ? cpuOpponent.fusionIds.map((id) => byId.get(id)).filter(Boolean)
+      : resolveList(cpuOpponent.fusionNames || []);
+    let p1Side = Array.isArray(cpuOpponent.sideIds)
+      ? cpuOpponent.sideIds.map((id) => byId.get(id)).filter(Boolean)
+      : Array.isArray(cpuOpponent.sideNames)
+        ? resolveList(cpuOpponent.sideNames)
+        : [];
+    if (format === "bo3" && p1Side.length === 0) {
+      p1Side = synthesizeBossSideDeck(cpuOpponent, p1Main, p1Fus, byName, getBanLimit);
+    }
+
+    const matchRule = resolveMatchRuleset({
+      requestedMode: config.ruleset || profile.settings?.ruleset || "AUTO",
+      mode,
+      playerCards: [...p0Main, ...p0Fus, ...p0Side],
+      oppCards: [...p1Main, ...p1Fus, ...p1Side],
+      playerSpec: playerDeck,
+      cpuOpponent,
+    });
+
+    return {
+      format,
+      targetWins: format === "bo3" ? 2 : 1,
+      gameNumber: 1,
+      wins: [0, 0],
+      lastLoser: null,
+      matchRule,
+      origP0: { main: [...p0Main], extra: [...p0Fus], side: [...p0Side] },
+      origP1: { main: [...p1Main], extra: [...p1Fus], side: [...p1Side] },
+      curP0: { main: [...p0Main], extra: [...p0Fus], side: [...p0Side] },
+      curP1: { main: [...p1Main], extra: [...p1Fus], side: [...p1Side] },
+      cumTelemetry: [createSideTelemetry(), createSideTelemetry()],
+    };
+  };
+
+  let series = buildFreshSeries();
+
+  const p0DisplayName = isSpectate ? (playerDeck?.name || "YOU") : (profile.duelistName || "WCT Challenger");
+  const p1DisplayName = mode === "puzzle" ? config.puzzle?.title : cpuOpponent?.name || "CPU";
+
+  const computePlans = () => {
+    const p0Plan = analyzeDeck(series.curP0.main, series.curP0.extra);
+    const p1Plan = analyzeDeck(series.curP1.main, series.curP1.extra);
+    if (isSpectate) {
+      p0Plan.arena = analyzeArena(p0Plan, series.curP0.main, series.curP0.extra, config.arenaSamples?.[0]);
+      p1Plan.arena = analyzeArena(p1Plan, series.curP1.main, series.curP1.extra, config.arenaSamples?.[1]);
+    }
+    return { p0Plan, p1Plan };
+  };
+
+  const launchNextGame = async () => {
+    if (outerDestroyed) return;
+    if (mode === "puzzle") {
+      activeCleanup = mountSingleDuelGame(root, ctx, config, series, 0, callbacks);
+      return;
+    }
+
+    const { p0Plan, p1Plan } = computePlans();
+    const p0PreferSecond = decideAiTurnOrder(p0Plan) === "second";
+    const p1PreferSecond = decideAiTurnOrder(p1Plan) === "second";
+
+    const toss = runCoinTossAndTurnChoiceOverlay(root, {
+      isSpectate,
+      p0Name: p0DisplayName,
+      p1Name: p1DisplayName,
+      chooserSide: series.lastLoser,
+      p0PreferSecond,
+      p1PreferSecond,
+      gameNumber: series.gameNumber,
+      score: [...series.wins],
+      matchFormat: series.format,
+      tournamentRoundLabel: config.tournamentRoundLabel || "",
+      rulesetBadge: series.matchRule.badgeLabel,
+    });
+    activeCleanup = () => toss.cancel();
+    const tossRes = await toss.promise;
+    if (outerDestroyed) return;
+    if (tossRes?.cancelled) {
+      onExit?.();
+      return;
+    }
+    const startingPlayer = tossRes?.startingPlayer === 1 ? 1 : 0;
+    activeCleanup = mountSingleDuelGame(root, ctx, config, series, startingPlayer, callbacks);
+  };
+
+  const callbacks = {
+    onStartNextBo3Game: async () => {
+      if (outerDestroyed) return;
+      activeCleanup?.();
+      activeCleanup = null;
+
+      const { p0Plan, p1Plan } = computePlans();
+      const cpuGoingFirstNext =
+        series.lastLoser === 1
+          ? decideAiTurnOrder(p1Plan) === "first"
+          : false;
+      const cpuSwap = computeAiSideSwap({
+        mainCards: series.curP1.main,
+        extraCards: series.curP1.extra,
+        sideCards: series.curP1.side,
+        oppTelemetry: series.cumTelemetry[0],
+        goingFirstNext: cpuGoingFirstNext,
+        deckPlan: p1Plan,
+        aceCardName: cpuOpponent?.avatarCardName || "",
+      });
+      series.curP1 = {
+        main: cpuSwap.mainCards,
+        extra: cpuSwap.extraCards,
+        side: cpuSwap.sideCards,
+      };
+
+      if (isSpectate) {
+        const p0GoingFirstNext =
+          series.lastLoser === 0
+            ? decideAiTurnOrder(p0Plan) === "first"
+            : false;
+        const p0Swap = computeAiSideSwap({
+          mainCards: series.curP0.main,
+          extraCards: series.curP0.extra,
+          sideCards: series.curP0.side,
+          oppTelemetry: series.cumTelemetry[1],
+          goingFirstNext: p0GoingFirstNext,
+          deckPlan: p0Plan,
+          aceCardName: playerDeck?.coverCardName || "",
+        });
+        series.curP0 = {
+          main: p0Swap.mainCards,
+          extra: p0Swap.extraCards,
+          side: p0Swap.sideCards,
+        };
+        if (p0Swap.swapCount > 0 || cpuSwap.swapCount > 0) {
+          ctx.notify?.(
+            `Auto Siding: ${p0DisplayName} (${p0Swap.swapCount}) • ${p1DisplayName} (${cpuSwap.swapCount})`,
+            "info",
+          );
+        }
+        launchNextGame();
+        return;
+      }
+
+      const siding = runSideDeckOverlay(root, ctx, {
+        gameNumber: series.gameNumber,
+        origCounts: {
+          main: series.origP0.main.length,
+          extra: series.origP0.extra.length,
+          side: series.origP0.side.length,
+        },
+        currentDeck: series.curP0,
+        deckSkinSource: playerDeck,
+      });
+      activeCleanup = () => siding.cancel();
+      const sideRes = await siding.promise;
+      if (outerDestroyed) return;
+      if (sideRes?.cancelled) {
+        if (config.isTournament && typeof config.onTournamentMatchEnd === "function") {
+          await config.onTournamentMatchEnd({
+            won: false,
+            forfeited: true,
+            score: [series.wins[0], Math.max(series.wins[1], 2)],
+            atemTagged: false,
+          });
+        }
+        onExit?.();
+        return;
+      }
+      series.curP0 = {
+        main: sideRes.main,
+        extra: sideRes.extra,
+        side: sideRes.side,
+      };
+      launchNextGame();
+    },
+    onRematchSeries: () => {
+      if (outerDestroyed) return;
+      activeCleanup?.();
+      activeCleanup = null;
+      series = buildFreshSeries();
+      launchNextGame();
+    },
+  };
+
+  launchNextGame();
+
+  return function masterCleanup() {
+    outerDestroyed = true;
+    activeCleanup?.();
+    activeCleanup = null;
+  };
+}
+
+function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCallbacks) {
   const { byId, resolveCard, resolveList, profile, saveProfile, onExit } = ctx;
   const { mode, cpuOpponent, puzzle, playerDeck } = config;
 
@@ -161,7 +402,7 @@ export function startDuelScreen(root, ctx, config) {
     onEvent: handleEngineEvent,
   });
 
-  const atemAllowed = isAtemTagAllowed(mode, cpuOpponent);
+  const atemAllowed = !config.isTournament && isAtemTagAllowed(mode, cpuOpponent);
   let atemAwakened = atemAllowed;
   let atemAwakenReason = atemAllowed ? "READY" : "";
   let atemCrisisAnnounced = false;
@@ -237,30 +478,21 @@ export function startDuelScreen(root, ctx, config) {
     maybeScheduleAi();
   }
 
-  let matchRule = null;
+  let matchRule = series.matchRule;
   if (mode === "puzzle") {
-    matchRule = resolveMatchRuleset({ mode: "puzzle" });
     engine.loadPuzzleState(puzzle, resolveCard, resolveList);
     dispLp[0] = engine.players[0].lp;
     dispLp[1] = engine.players[1].lp;
   } else {
-    const p0Main = playerDeck.mainIds.map((id) => byId.get(id)).filter(Boolean);
-    const p0Fus = (playerDeck.fusionIds || []).map((id) => byId.get(id)).filter(Boolean);
-    const p1Main = Array.isArray(cpuOpponent.mainIds)
-      ? cpuOpponent.mainIds.map((id) => byId.get(id)).filter(Boolean)
-      : resolveList(cpuOpponent.mainNames);
-    const p1Fus = Array.isArray(cpuOpponent.fusionIds)
-      ? cpuOpponent.fusionIds.map((id) => byId.get(id)).filter(Boolean)
-      : resolveList(cpuOpponent.fusionNames || []);
-    matchRule = resolveMatchRuleset({
-      requestedMode: config.ruleset || profile.settings?.ruleset || "AUTO",
-      mode,
-      playerCards: [...p0Main, ...p0Fus],
-      oppCards: [...p1Main, ...p1Fus],
-      playerSpec: playerDeck,
-      cpuOpponent,
-    });
-    engine.startMatch(p0Main, p0Fus, p1Main, p1Fus, 0, null, matchRule.effectiveRuleset);
+    engine.startMatch(
+      series.curP0.main,
+      series.curP0.extra,
+      series.curP1.main,
+      series.curP1.extra,
+      startingPlayer,
+      null,
+      matchRule.effectiveRuleset,
+    );
   }
   const activeRuleset = matchRule.effectiveRuleset;
   suppressInitEvents = false;
@@ -320,7 +552,6 @@ export function startDuelScreen(root, ctx, config) {
     }));
   }
 
-
   root.innerHTML = `
     <div class="duel-viewport" id="duel-viewport">
       <!-- Opponent Standee & Fanned Hand tucked physically behind the transparent 3D duel table -->
@@ -374,6 +605,13 @@ export function startDuelScreen(root, ctx, config) {
 
       <!-- Top-Right Utility Controls -->
       <div class="duel-top-utils">
+        ${
+          series.format === "bo3"
+            ? `<span class="duel-match-pill" title="Best-of-3 Match Progress">${
+                config.tournamentRoundLabel ? `${escapeHtml(config.tournamentRoundLabel)} • ` : ""
+              }BO3 G${series.gameNumber} &bull; <strong>${series.wins[0]} – ${series.wins[1]}</strong></span>`
+            : ""
+        }
         <button id="btn-duel-bgm" type="button" class="blade-btn blade-dark btn-xs" aria-label="Background music"></button>
         ${isSpectate ? `<button id="btn-camera" class="blade-btn blade-dark btn-xs" aria-pressed="${cinema}" title="Follow summons and attacks or keep the full board in view">CAM: ${cinema ? "CINEMA" : "BOARD"}</button>
         <button id="btn-ai-pause" class="blade-btn blade-dark btn-xs" title="Pause / Resume AI Duel">PAUSE</button>` : ""}
@@ -928,6 +1166,58 @@ export function startDuelScreen(root, ctx, config) {
   });
 
   root.querySelector("#btn-surrender").addEventListener("click", () => {
+    if (series.format === "bo3" && !isSpectate && engine.winner === null) {
+      sfx.click();
+      const matchPoint = series.wins[1] + 1 >= series.targetWins;
+      openConfirmModal({
+        tag: `BEST OF 3 • GAME ${series.gameNumber} (${series.wins[0]} – ${series.wins[1]})`,
+        tagTone: "cyan",
+        title: "CONCEDE GAME OR EXIT MATCH?",
+        descHtml: matchPoint
+          ? "Your opponent is one win away. Conceding this game ends the match."
+          : `Concede Game ${series.gameNumber} to side deck for the next game, or leave the entire match.`,
+        warningText: config.isTournament
+          ? `${matchPoint ? "Conceding this game or forfeiting the match" : "Forfeiting the match"} will eliminate you from the tournament.`
+          : "",
+        size: "md",
+        extraClass: "match-exit-card",
+        backdropClass: "match-exit-stage",
+        actions: [
+          {
+            id: "btn-concede-game",
+            label: `CONCEDE GAME ${series.gameNumber}`,
+            variant: "gold",
+            onClick: (api) => {
+              sfx.click();
+              api.close({ restoreFocus: false });
+              engine.winner = 1;
+              handleGameOver(1, "Game Conceded");
+            },
+          },
+          {
+            id: "btn-forfeit-match",
+            label: config.isTournament ? "FORFEIT MATCH" : "EXIT MATCH",
+            variant: "danger",
+            onClick: async (api) => {
+              sfx.click();
+              api.close({ restoreFocus: false });
+              if (config.isTournament && typeof config.onTournamentMatchEnd === "function") {
+                await config.onTournamentMatchEnd({
+                  won: false,
+                  forfeited: true,
+                  score: [series.wins[0], Math.max(series.wins[1], 2)],
+                  atemTagged,
+                });
+              }
+              cleanup();
+              onExit();
+            },
+          },
+          { id: "btn-concede-cancel", label: "CANCEL", variant: "dark" },
+        ],
+      });
+      return;
+    }
     cleanup();
     onExit();
   });
@@ -1783,341 +2073,8 @@ export function startDuelScreen(root, ctx, config) {
     });
   }
 
-  function triggerMasterDuelFusionAndBoss({ card, materials = [], isFusion = false }) {
-    if (destroyed || !card) return 0;
-    const layer = root.querySelector("#md-cinematic-layer");
-    if (!layer) return 0;
-    const cutLayer = root.querySelector("#cutin-layer");
-    if (cutLayer) cutLayer.innerHTML = "";
-    const mySeq = ++cinematicSeq;
-    const hasVortex = Boolean(isFusion && Array.isArray(materials) && materials.length >= 1);
-    const bossDelayMs = hasVortex ? 900 : 0;
-    const totalDurMs = bossDelayMs + 1350;
-
-    const attrKey = (card.attribute || (isFusion ? "DARK" : "LIGHT")).toUpperCase();
-    const attrCls = ["DARK", "LIGHT", "FIRE", "WATER", "EARTH", "WIND"].includes(attrKey)
-      ? `attr-${attrKey.toLowerCase()}`
-      : "attr-light";
-    const starsCount = Math.min(12, Math.max(0, Number(card.level) || 0));
-    const starsHtml = Array.from({ length: starsCount }, (_, i) =>
-      `<span class="md-star-orb" style="--star-i:${i}"></span>`
-    ).join("");
-
-    const showBossStage = () => {
-      if (destroyed || cinematicSeq !== mySeq) return;
-      sfx.bossCutIn();
-      layer.innerHTML = `
-        <div class="md-boss-cutin ${attrCls} ${isFusion ? "is-fusion" : ""}">
-          <div class="md-boss-rays"></div>
-          <div class="md-boss-lightning"></div>
-          <div class="md-boss-art-wrap">
-            <img class="md-boss-art" src="${artCropUrl(card)}" alt="${escapeHtml(card.name)}" />
-          </div>
-          <div class="md-boss-nameplate">
-            ${starsHtml ? `<div class="md-stars-row">${starsHtml}</div>` : ""}
-            <div class="md-boss-title">${escapeHtml(card.name)}</div>
-            ${card.atk !== null && card.atk !== undefined ? `<div class="md-boss-stats">ATK ${card.atk < 0 ? "?" : card.atk} &nbsp; DEF ${card.def === null || card.def === undefined || card.def < 0 ? (card.frameType === "link" ? "-" : "?") : card.def}</div>` : ""}
-          </div>
-        </div>
-      `;
-      const endTid = setTimeout(() => {
-        calloutTimers.delete(endTid);
-        if (!destroyed && cinematicSeq === mySeq && layer) layer.innerHTML = "";
-      }, 1350);
-      calloutTimers.add(endTid);
-    };
-
-    if (hasVortex) {
-      sfx.fusionVortex();
-      const mats = materials.slice(0, 4);
-      const matsHtml = mats
-        .map((m, i) => {
-          const ang = (i - (mats.length - 1) / 2) * 32;
-          const tx = (i - (mats.length - 1) / 2) * 230;
-          return `
-            <div class="md-mat-card" style="--mat-x:${tx}px; --mat-rot:${ang}deg; --mat-i:${i};">
-              <img src="${artFullUrl(m)}" alt="${escapeHtml(m.name)}" />
-            </div>
-          `;
-        })
-        .join("");
-
-      layer.innerHTML = `
-        <div class="md-fusion-vortex-stage">
-          <div class="md-vortex-spiral outer"></div>
-          <div class="md-vortex-spiral inner"></div>
-          <div class="md-vortex-core"></div>
-          <div class="md-vortex-mats">${matsHtml}</div>
-        </div>
-      `;
-      const bTid = setTimeout(() => {
-        calloutTimers.delete(bTid);
-        showBossStage();
-      }, bossDelayMs);
-      calloutTimers.add(bTid);
-    } else {
-      showBossStage();
-    }
-
-    return totalDurMs;
-  }
-
-  function triggerMasterDuelChain(ev, totalDurMs = null) {
-    const rawLinks = Array.isArray(ev?.links) && ev.links.length >= 2
-      ? ev.links
-      : (ev?.link2Card
-        ? [
-            { chainSize: 1, card: ev.link1Card, owner: ev.link1Owner ?? 0, negated: Boolean(ev.isCounterNegate) },
-            { chainSize: 2, card: ev.link2Card, owner: ev.link2Owner ?? 1, negated: false },
-          ]
-        : []);
-    if (destroyed || rawLinks.length < 2) return;
-    const layer = root.querySelector("#md-cinematic-layer");
-    if (!layer) return;
-    const cutLayer = root.querySelector("#cutin-layer");
-    if (cutLayer) cutLayer.innerHTML = "";
-    const mySeq = ++cinematicSeq;
-    sfx.chainClank();
-
-    const n = rawLinks.length;
-    let coords;
-    let cardW;
-    if (n === 2) {
-      coords = [[-220, -52], [220, 52]];
-      cardW = 172;
-    } else if (n === 3) {
-      coords = [[-310, -46], [0, 46], [310, -46]];
-      cardW = 152;
-    } else if (n === 4) {
-      coords = [[-375, -44], [-125, 44], [125, -44], [375, 44]];
-      cardW = 134;
-    } else if (n <= 8) {
-      coords = Array.from({ length: n }, (_, i) => [
-        Math.round(-420 + (840 * i) / (n - 1)),
-        i % 2 === 0 ? -40 : 40,
-      ]);
-      cardW = 116;
-    } else {
-      // Serpentine 2-row layout for 9+ Chain Links so cards never overlap
-      const topCount = Math.ceil(n / 2);
-      const botCount = n - topCount;
-      const span = Math.min(920, Math.max(460, (topCount - 1) * 145));
-      const stepX = Math.round(span / Math.max(1, topCount - 1));
-      cardW = Math.max(74, Math.min(118, stepX - 16));
-      const halfSpan = span / 2;
-      coords = [];
-      for (let i = 0; i < topCount; i++) {
-        coords.push([Math.round(-halfSpan + (span * i) / Math.max(1, topCount - 1)), -112]);
-      }
-      for (let j = 0; j < botCount; j++) {
-        const revIdx = topCount - 1 - j;
-        coords.push([Math.round(-halfSpan + (span * revIdx) / Math.max(1, topCount - 1)), 112]);
-      }
-    }
-
-    const segmentsHtml = [];
-    for (let i = 0; i < n - 1; i++) {
-      const [x1, y1] = coords[i];
-      const [x2, y2] = coords[i + 1];
-      const dx = x2 - x1;
-      const dy = y2 - y1;
-      const len = Math.round(Math.hypot(dx, dy));
-      const deg = (Math.atan2(dy, dx) * 180 / Math.PI).toFixed(2);
-      const mx = ((x1 + x2) / 2).toFixed(1);
-      const my = ((y1 + y2) / 2).toFixed(1);
-      segmentsHtml.push(
-        `<div class="md-chain-seg" data-seg-idx="${i}" style="width:${len}px;--seg-x:${mx}px;--seg-y:${my}px;--seg-rot:${deg}deg;"></div>`
-      );
-    }
-
-    const cardsHtml = rawLinks.map((lnk, i) => {
-      const [cx, cy] = coords[i];
-      const card = lnk.card;
-      const cName = card?.name || `Chain Link ${lnk.chainSize || i + 1}`;
-      const num = lnk.chainSize || i + 1;
-      return `
-        <div class="md-chain-card${i === 0 ? " is-visible" : ""}" data-chain-idx="${i}" data-chain-size="${num}" data-negated="${lnk.negated ? "1" : "0"}" style="--cx:${cx}px;--cy:${cy}px;">
-          <img src="${card ? artFullUrl(card) : "/assets/card_back.png"}" alt="${escapeHtml(cName)}" />
-          <span class="md-chain-num">${num}</span>
-          <div class="md-chain-negated-stamp">NEGATED</div>
-        </div>
-      `;
-    }).join("");
-
-    layer.innerHTML = `
-      <div class="md-chain-clash" id="md-chain-stage" style="--chain-card-w:${cardW}px;">
-        ${segmentsHtml.join("")}
-        <div class="md-chain-word">${n >= 3 ? `CHAIN &times;${n}` : "CHAIN"}</div>
-        ${cardsHtml}
-      </div>
-    `;
-
-    const stage = layer.querySelector("#md-chain-stage");
-    const cardEls = Array.from(layer.querySelectorAll(".md-chain-card"));
-    const segEls = Array.from(layer.querySelectorAll(".md-chain-seg"));
-
-    const buildWindowMs = Math.min(920, 420 + (n - 1) * 190);
-    const stepBuildMs = Math.round(buildWindowMs / Math.max(1, n - 1));
-    for (let i = 1; i < n; i++) {
-      const tid = setTimeout(() => {
-        calloutTimers.delete(tid);
-        if (destroyed || cinematicSeq !== mySeq || !stage) return;
-        sfx.chainClank();
-        segEls[i - 1]?.classList.add("is-linked");
-        cardEls[i]?.classList.add("is-visible");
-        if (i === n - 1) stage.classList.add("is-linked-all");
-      }, i * stepBuildMs);
-      calloutTimers.add(tid);
-    }
-
-    const resolveStartMs = buildWindowMs + 220;
-    const stepResolveMs = 480;
-    for (let r = 0; r < n; r++) {
-      const k = n - 1 - r;
-      const tid = setTimeout(() => {
-        calloutTimers.delete(tid);
-        if (destroyed || cinematicSeq !== mySeq || !stage) return;
-        if (r === 0) sfx.reveal();
-        cardEls.forEach((el, idx) => {
-          if (idx > k) {
-            el.classList.remove("is-resolving");
-            el.classList.add("is-resolved");
-          } else if (idx === k) {
-            el.classList.add("is-resolving");
-          }
-        });
-        const elK = cardEls[k];
-        const isNeg = Boolean(rawLinks[k]?.negated || elK?.dataset.negated === "1");
-        if (k < n - 1 && segEls[k]) {
-          segEls[k].classList.add("is-linked", "is-spent");
-          if (isNeg) segEls[k].classList.add("is-negated-link");
-        }
-        if (isNeg && elK) elK.classList.add("is-negated");
-      }, resolveStartMs + r * stepResolveMs);
-      calloutTimers.add(tid);
-    }
-
-    const endDelay = totalDurMs ? Math.max(resolveStartMs + n * stepResolveMs + 160, totalDurMs - 40) : resolveStartMs + n * stepResolveMs + 220;
-    const tEnd = setTimeout(() => {
-      calloutTimers.delete(tEnd);
-      if (!destroyed && cinematicSeq === mySeq && layer) layer.innerHTML = "";
-    }, endDelay);
-    calloutTimers.add(tEnd);
-  }
-
-  function triggerAttackCinematics(ev, durMs) {
-    if (destroyed) return;
-    const layer = root.querySelector("#phase-slash-layer");
-    if (!layer || !ev.isDirect) return;
-
-    const totalMs = Math.max(420, durMs || 760);
-    const sideCls = ev.attackerOwner === 0 ? "is-player" : "is-opp";
-
-    layer.innerHTML = "";
-    const wrap = document.createElement("div");
-    wrap.className = "md-atk-cinematic-wrap";
-    wrap.innerHTML = `
-      ${
-        ev.isDirect
-          ? `<div class="direct-attack-motion ${sideCls}" style="--da-ms:${totalMs}ms">
-               <div class="da-band"></div>
-               <div class="da-streak top"></div>
-               <div class="da-streak bot"></div>
-               <div class="da-flash-bar"></div>
-               <div class="da-typo">
-                 <span class="da-flash">DIRECT ATTACK</span>
-                 <span class="da-main da-outline">DIRECT ATTACK</span>
-                 <span class="da-main da-fill">DIRECT ATTACK</span>
-               </div>
-             </div>`
-          : ""
-      }
-    `;
-    layer.appendChild(wrap);
-    const tid = setTimeout(() => {
-      calloutTimers.delete(tid);
-      if (!destroyed && wrap.parentNode === layer) wrap.remove();
-    }, totalMs + 40);
-    calloutTimers.add(tid);
-  }
-
-  function triggerLethalImpactDome() {
-    if (destroyed) return;
-    const layer = root.querySelector("#md-cinematic-layer");
-    if (!layer) return;
-    const slashLayer = root.querySelector("#phase-slash-layer");
-    if (slashLayer) slashLayer.innerHTML = "";
-    const mySeq = ++cinematicSeq;
-    sfx.finalBlow();
-    arena?.shake(0.62);
-    lethalHoldUntil = Math.max(lethalHoldUntil, performance.now() + 1150);
-
-    layer.innerHTML = `
-      <div class="md-lethal-dome">
-        <div class="md-fb-ribbon left"><span>FINAL BLOW ! &bull; FINAL BLOW ! &bull; FINAL BLOW ! &bull; FINAL BLOW !</span></div>
-        <div class="md-fb-ribbon right"><span>FINAL BLOW ! &bull; FINAL BLOW ! &bull; FINAL BLOW ! &bull; FINAL BLOW !</span></div>
-        <div class="md-dome-sphere"></div>
-        <div class="md-dome-lance"></div>
-        <div class="md-dome-rays"></div>
-      </div>
-    `;
-    const tid = setTimeout(() => {
-      calloutTimers.delete(tid);
-      if (!destroyed && cinematicSeq === mySeq && layer) layer.innerHTML = "";
-    }, 1120);
-    calloutTimers.add(tid);
-  }
-
   function getSpeedMode() {
     return profile.settings?.aiSpeed || "normal";
-  }
-
-  function triggerCardCutIn(card, subtitle, themeClass = "theme-gold", owner = null) {
-    if (destroyed || !card) return;
-    const layer = root.querySelector("#cutin-layer");
-    if (!layer) return;
-    sfx.cutIn();
-    const spd = getSpeedMode();
-    const durMs = spd === "slow" ? 1750 : spd === "fast" ? 820 : 1350;
-    layer.innerHTML = `
-      <div class="master-cutin ${themeClass}">
-        <svg class="cutin-wave" viewBox="0 0 600 120" preserveAspectRatio="none" aria-hidden="true">
-          <defs>
-            <linearGradient id="cutin-light">
-              <stop stop-color="currentColor" stop-opacity="0"/>
-              <stop offset=".68" stop-color="currentColor" stop-opacity=".48"/>
-              <stop offset="1" stop-color="currentColor" stop-opacity="0"/>
-            </linearGradient>
-          </defs>
-          <path fill="url(#cutin-light)" d="M0 32C250 0 310 145 600 5C342 93 260 35 0 32"/>
-          <path fill="url(#cutin-light)" opacity=".6" d="M0 90C244 122 401 10 600 33C420 8 240 155 0 90"/>
-          <path stroke="url(#cutin-light)" fill="none" d="M0 21Q150 18 270 75T600 2M0 94C244 115 401 5 600 41"/>
-        </svg>
-        <div class="cutin-card-wrap">
-          <img src="${artFullUrl(card)}" alt="${escapeHtml(card.name)}" />
-        </div>
-        <div class="cutin-text-block">
-          <div class="cutin-tag">
-            ${owner === 1 ? '<span class="cutin-opponent">OPPS</span>' : owner === 0 && isSpectate ? "YOU" : ""}
-            ${escapeHtml(subtitle)}
-          </div>
-          <div class="cutin-name">${escapeHtml(card.name)}</div>
-        </div>
-      </div>
-    `;
-    const banner = layer.querySelector(".master-cutin");
-    // Fit wrapped names between the rails, including short, wide windows.
-    const title = banner.querySelector(".cutin-name");
-    const available = banner.clientHeight - banner.querySelector(".cutin-tag").offsetHeight - 32;
-    if (title.offsetHeight > available) {
-      const size = parseFloat(getComputedStyle(title).fontSize);
-      title.style.fontSize = `${Math.max(18, Math.floor(size * available / title.offsetHeight))}px`;
-    }
-    const tid = setTimeout(() => {
-      calloutTimers.delete(tid);
-      banner.remove();
-    }, durMs);
-    calloutTimers.add(tid);
   }
 
   /**
@@ -2455,21 +2412,11 @@ export function startDuelScreen(root, ctx, config) {
         const card = ev.card || ev.slot?.card || null;
         const isBoss = !ev.isSet && Boolean(card && ((card.level || 1) >= 7 || isExtraType || (card.atk || 0) >= 2400));
 
-        const rawLv = Number(card?.level || card?.linkRating || 4);
-        const fxLv = isExtraType ? Math.max(5, rawLv) : (isBoss ? Math.max(5, rawLv) : rawLv);
         const force = ev.isSet ? 0 : summonForce(card, isBoss, sources.length);
-        const hasFxSummonCutIn = Boolean(!isTribute && !ev.isSet && card && duelFX && fxLv >= 5);
-        const dxSummon = !isTribute && !ev.isSet && !isSpecial && !hasFxSummonCutIn && !isBoss && !ev.fromDeck;
-        const isQuickFx = Boolean(!isTribute && !ev.isSet && card && duelFX && fxLv < 5);
-        const hasFallbackBossCutIn = Boolean(!isTribute && !duelFX && isBoss && card);
-        const hasFusionVortex = Boolean(isExtraType && Array.isArray(ev.materials) && ev.materials.length >= 1);
-        const timing = hasFxSummonCutIn ? duelFX.summonTiming : null;
-        const fallbackMs = hasFusionVortex ? 2250 : 1350;
-        const cutInDurMs = isTribute ? tributeMs + dropMs + Math.ceil(260 + 240 * force)
-          : timing ? Math.ceil(timing.end * 1000) + 40 : (hasFallbackBossCutIn ? fallbackMs + 400 : 0);
-        const beatMs = cutInDurMs > 0
-          ? cutInDurMs
-          : (isQuickFx ? Math.round(520 * mul) : Math.round((isSpecial ? 840 : ev.isSet ? 420 : 620) * mul));
+        // Level and ATK never turn a Normal Summon into a Special Summon.
+        const featured = isSpecial && !ev.isSet && (isBoss || card?.level >= 5);
+        const beatMs = isTribute ? tributeMs + dropMs + Math.ceil(260 + 240 * force)
+          : Math.round((ev.isSet ? 420 : featured ? 1120 : 520) * mul);
 
         const badgeLabel = ev.isSet
           ? "MONSTER SET"
@@ -2512,23 +2459,14 @@ export function startDuelScreen(root, ctx, config) {
             }
           }
 
-          let hasGate = false;
           if (arena) {
-            const typeColors = {
-              FUSION: 0xa855f7,
-              SYNCHRO: 0xf8fafc,
-              XYZ: 0xfacc15,
-              LINK: 0x3b82f6,
-              PENDULUM: 0x10b981,
-            };
-            const sumColor = typeColors[sType] || (isSpecial ? 0x00e5ff : (isBoss ? 0xf5c451 : 0x38bdf8));
-            const skip3dFx = isTribute || isSpecial || ev.isSet || dxSummon || hasFxSummonCutIn || isQuickFx;
-            const cutInOffsetSec = isTribute ? tributeMs / 1000 : timing?.drop ?? (hasFallbackBossCutIn ? fallbackMs / 1000 : 0);
+            const delayMs = isTribute ? tributeMs : featured ? Math.round(beatMs * .32) : 0;
             if (isSpectate && !ev.isSet) {
               const point = arena.zoneMap.get(ev.owner + "-monsters-" + ev.zone)?.group.position;
-              arena.director.summon(point, beatMs, cutInOffsetSec * 1000, isBoss || isSpecial, summonStartedAt);
+              arena.director.summon(point, beatMs, delayMs, isBoss || isSpecial, summonStartedAt);
             }
-            arena.triggerSummonEffect(ev.owner, "monsters", ev.zone, sumColor, isBoss, sType, Boolean(ev.fromDeck), cutInOffsetSec, skip3dFx);
+            // Register spawn timing only. DuelEffects owns the field visuals.
+            arena.triggerSummonEffect(ev.owner, "monsters", ev.zone, undefined, isBoss, sType, Boolean(ev.fromDeck), delayMs / 1000, true);
             const liveSlot = engine.players[ev.owner]?.monsters[ev.zone] || (card ? {
               uid: `tmp_${ev.owner}_${ev.zone}_${Date.now()}`,
               owner: ev.owner,
@@ -2540,54 +2478,26 @@ export function startDuelScreen(root, ctx, config) {
             hiddenVisualSlots.delete(`${ev.owner}-monsters-${ev.zone}`);
             if (liveSlot) {
               arena.syncSingleSlot(ev.owner, "monsters", ev.zone, liveSlot, true);
-              if (ev.isSet && !isTribute) {
-                arena.duelEffects.placeCard("Set",ev.owner,"monsters",ev.zone,beatMs);
-              } else if (dxSummon) {
-                arena.duelEffects.summon(`${ev.owner}-monsters-${ev.zone}`, card, beatMs);
-              } else if (cutInOffsetSec) {
-                arena.scheduleSummonDrop(ev.owner, ev.zone, summonStartedAt + cutInOffsetSec * 1000,
-                  isTribute ? dropMs : timing ? (timing.impact - timing.drop) * 1000 : 280,
-                  force, isTribute ? () => ev.isSet ? sfx.setCard() : sfx.summon(isBoss) : null, isTribute);
-                if (!isSpecial && !ev.isSet) arena.duelEffects.summonAttribute(ev.owner + "-monsters-" + ev.zone, card);
-              }
-              if (!ev.isSet && isSpecial) {
-                hasGate = arena.duelEffects.specialSummon(ev.owner + "-monsters-" + ev.zone, sType, beatMs, summonStartedAt);
+              const key = ev.owner + "-monsters-" + ev.zone;
+              if (isTribute) {
+                arena.scheduleSummonDrop(ev.owner, ev.zone, summonStartedAt + tributeMs, dropMs,
+                  force, () => ev.isSet ? sfx.setCard() : sfx.summon(isBoss), true);
+                if (!ev.isSet) arena.duelEffects.summonAttribute(key, card);
+              } else if (ev.isSet) {
+                arena.duelEffects.placeCard("Set", ev.owner, "monsters", ev.zone, beatMs);
+              } else if (isSpecial) {
+                if (featured) {
+                  arena.scheduleSummonDrop(ev.owner, ev.zone, summonStartedAt + delayMs,
+                    Math.round(beatMs * .62) - delayMs, force);
+                }
+                arena.duelEffects.specialSummon(key, sType, beatMs, summonStartedAt);
+              } else {
+                arena.duelEffects.summon(key, card, beatMs);
               }
               if (displayedBoard?.players?.[ev.owner]?.monsters && engine.players[ev.owner]?.monsters[ev.zone]) {
                 displayedBoard.players[ev.owner].monsters[ev.zone] = buildMonsterSnapEntry(ev.owner, ev.zone, liveSlot);
               }
             }
-          }
-
-          if (!isTribute && !dxSummon && !ev.isSet && card && duelFX && (!hasGate || hasFxSummonCutIn)) {
-            const scr = arena?.getZoneScreenCenter(ev.owner, "monsters", ev.zone);
-            const vw = window.innerWidth || 1280;
-            const vh = window.innerHeight || 800;
-            const zoneX = scr ? Math.max(0.15, Math.min(0.85, scr.x / vw)) : 0.5;
-            const zoneY = scr ? Math.max(0.2, Math.min(0.85, scr.y / vh)) : 0.58;
-            const fxType = isSpecial ? sType : "RITUAL";
-            if (fxLv >= 5) {
-              duelFX.playSummon({
-                type: fxType,
-                fieldGate: hasGate,
-                summonStartedAt,
-                level: fxLv,
-                artworkUrl: artFullUrl(card),
-                monsterName: card.name,
-                atk: card.atk,
-                def: card.def,
-                zoneX,
-                zoneY,
-              });
-            } else {
-              duelFX.playSummon({ level: fxLv, zoneX, zoneY });
-            }
-          } else if (hasFallbackBossCutIn) {
-            triggerMasterDuelFusionAndBoss({
-              card,
-              materials: ev.materials || [],
-              isFusion: isExtraType,
-            });
           }
 
           pushActionCallout({
@@ -2598,26 +2508,22 @@ export function startDuelScreen(root, ctx, config) {
             detail: ev.sourceName ? `via ${ev.sourceName}` : (ev.owner === 0 ? "Your Field" : "CPU Field"),
           });
           showBanner(`${ev.isSet ? "Monster Set" : (card?.name + (isSpecial ? ` (${badgeLabel})!` : " Summoned!"))}`);
-        }, { blockInput: cutInDurMs > 0 });
+        }, { blockInput: isTribute || featured });
         break;
       }
       case "activate": {
         const isTrap = engine.isTrapCard(ev.card);
         const isSpell = !isTrap && engine.isSpellCard(ev.card);
-        const themeCls = isTrap ? "theme-trap" : (isSpell ? "theme-spell" : "theme-gold");
+
         const actTag = isTrap ? "TRAP ACTIVATED" : (isSpell ? "SPELL ACTIVATED" : "EFFECT ACTIVATED");
-        const hasCutIn = ev.owner === 1 || HIGH_IMPACT_CARDS.has(ev.card?.name);
-        const spd = getSpeedMode();
-        const cutInHold = spd === "slow" ? 1650 : spd === "fast" ? 780 : 1200;
-        const beatMs = hasCutIn ? cutInHold : Math.round((ev.owner === 1 ? 1050 : 780) * mul);
+        const featured = ev.owner === 1 || HIGH_IMPACT_CARDS.has(ev.card?.name);
+        const beatMs = Math.round((featured ? 1050 : 780) * mul);
         scheduleVisualBeat(beatMs, () => {
           if (ev.owner === 0 || ev.owner === 1) syncHandAfterPlay(ev.owner);
           if (isTrap) sfx.activateTrap();
           else sfx.activateSpell();
           arena?.duelEffects.activate(ev, isTrap ? "trap" : isSpell ? "spell" : "monster", beatMs);
-          if (hasCutIn) {
-            triggerCardCutIn(ev.card, actTag, themeCls, ev.owner);
-          }
+
           pushActionCallout({
             tag: actTag,
             tagClass: isTrap ? "ac-trap" : (isSpell ? "ac-spell" : "ac-special"),
@@ -2625,7 +2531,7 @@ export function startDuelScreen(root, ctx, config) {
             detail: `${ev.owner === 0 ? "You" : "CPU"}${ev.fromSet ? " (From Set)" : ""}`,
           });
           showBanner(`${ev.owner === 1 ? "CPU: " : ""}${ev.card?.name} Activated!`);
-        }, { blockInput: hasCutIn });
+        }, { blockInput: featured });
         break;
       }
       case "set":
@@ -2816,11 +2722,10 @@ export function startDuelScreen(root, ctx, config) {
         const who = ev.player === 0 ? "YOU" : "CPU";
         const tag = ev.kind === "OPTION" ? `${who} CHOSE` : `${who} DECLARED`;
         const kindLabel = { CARD: "Card Name", TYPE: "Monster Type", ATTRIBUTE: "Attribute", NUMBER: "Number", OPTION: "Option" }[ev.kind] || "";
-        scheduleVisualBeat(Math.round((ev.card ? 1250 : 950) * mul), () => {
+        const beatMs = Math.round((ev.card ? 1250 : 950) * mul);
+        scheduleVisualBeat(beatMs, () => {
           sfx.reveal();
-          if (ev.card) {
-            triggerCardCutIn(ev.card, `${tag} • ${kindLabel}`, "theme-trap");
-          }
+          if (ev.card) arena?.duelEffects.declareCard(ev.card, beatMs);
           pushActionCallout({
             tag,
             tagClass: "ac-declare",
@@ -2908,7 +2813,7 @@ export function startDuelScreen(root, ctx, config) {
             };
           }
           showBanner(`${ev.attackerCard?.name || "Monster"} (${attackValue ?? "?"} ATK) → ${tgtName}`);
-          triggerAttackCinematics(ev, atkBeatMs);
+          if (ev.isDirect) arena?.duelEffects.directCharge(ev, atkBeatMs);
         }, { blockInput: ev.isDirect });
         break;
       }
@@ -2947,21 +2852,21 @@ export function startDuelScreen(root, ctx, config) {
         break;
       }
       case "chainLink": {
-        const nLinks = Math.max(2, ev.links?.length || 2);
-        const useStage = arena && ev.links?.length >= 2;
-        const chainMs = Math.round((1210 + nLinks * 480) * (useStage ? mul : 1));
+        const links = ev.links?.length >= 2 ? ev.links : ev.link2Card ? [
+          { chainSize: 1, card: ev.link1Card, owner: ev.link1Owner ?? 0, negated: Boolean(ev.isCounterNegate) },
+          { chainSize: 2, card: ev.link2Card, owner: ev.link2Owner ?? 1, negated: false },
+        ] : [];
+        if (!arena || links.length < 2) break;
+        const chainMs = Math.round((1210 + links.length * 480) * mul);
         scheduleVisualBeat(chainMs, () => {
-          if (!useStage) return triggerMasterDuelChain(ev, chainMs);
-          arena.showChain(ev.links, chainMs, (index,building) => {
+          arena.showChain(links, chainMs, (index, building) => {
             if (building) sfx.chainClank();
-            else if (index === ev.links.length - 1) sfx.reveal();
+            else if (index === links.length - 1) sfx.reveal();
           });
         }, { blockInput: true });
         break;
       }
       case "chainNegated": {
-        const negEl = root.querySelector(`#md-chain-stage [data-chain-size="${ev.chainSize}"]`);
-        if (negEl) negEl.dataset.negated = "1";
         const ms = Math.round(740 * mul);
         scheduleVisualBeat(ms, () => arena?.duelEffects.negate(ev, ms));
         break;
@@ -4857,15 +4762,156 @@ export function startDuelScreen(root, ctx, config) {
     const won = winnerSide === 0;
     sfx.victory(won);
 
+    // Accumulate public telemetry for Zero-Cheat AI counter-siding in Game 2/3
+    if (engine.opponentMemory) {
+      mergeSideTelemetry(series.cumTelemetry[0], engine.opponentMemory[0]);
+      mergeSideTelemetry(series.cumTelemetry[1], engine.opponentMemory[1]);
+    }
+
+    const finishedGameNum = series.gameNumber;
+    if (!isDraw) {
+      series.wins[winnerSide] = (series.wins[winnerSide] || 0) + 1;
+      series.lastLoser = 1 - winnerSide;
+    } else if (series.wins[0] === 0 && series.wins[1] === 0) {
+      series.lastLoser = null;
+    }
+
+    const isBo3 = series.format === "bo3";
+    const isMatchOver =
+      !isBo3 ||
+      series.wins[0] >= series.targetWins ||
+      series.wins[1] >= series.targetWins;
+
+    // Between games in a Bo3 Match: show game banner -> Side Decking -> next game!
+    if (!isMatchOver) {
+      // Warm the player's card scans while the result is visible, without delaying the next game.
+      if (!isSpectate) {
+        const { main, extra, side } = series.curP0;
+        for (const url of new Set([...main, ...extra, ...side].filter(Boolean).map(artFullUrl))) {
+          const scan = new Image();
+          scan.fetchPriority = "low";
+          scan.src = url;
+        }
+      }
+      const nextGameNum = isDraw ? finishedGameNum : finishedGameNum + 1;
+      series.gameNumber = nextGameNum;
+      bgm.duckForEnding();
+
+      const gameSub = isSpectate
+        ? `- GAME ${finishedGameNum}: ${isDraw ? "DRAW" : (won ? `${engine.players[0].name} WINS` : `${engine.players[1].name} WINS`)} · MATCH ${series.wins[0]} - ${series.wins[1]} -`
+        : `- GAME ${finishedGameNum} ${isDraw ? "DRAW (REPLAY)" : (won ? "WON" : "LOST")} · MATCH SCORE ${series.wins[0]} - ${series.wins[1]} -`;
+
+      if (duelFX && !destroyed) {
+        if (isDraw) {
+          duelFX.playDraw({ totalDp: 0, walletDp: profile.dp, subtitle: gameSub });
+        } else if (won) {
+          duelFX.playVictory({ totalDp: 0, walletDp: profile.dp, subtitle: gameSub });
+        } else {
+          duelFX.playDefeat({ totalDp: 0, walletDp: profile.dp, subtitle: gameSub });
+        }
+        await new Promise((r) => setTimeout(r, isSpectate ? 1200 : 1500));
+        if (destroyed) return;
+      }
+
+      const modalRoot = document.getElementById("modal-root");
+      let actionsHost;
+      const nextLabel = isSpectate
+        ? `NEXT GAME ${nextGameNum} (${series.wins[0]}–${series.wins[1]})`
+        : `SIDE DECK & GAME ${nextGameNum}`;
+      let goModalApi = null;
+      if (duelFX && duelViewport) {
+        actionsHost = document.createElement("div");
+        actionsHost.className = "go-inline-actions";
+        actionsHost.innerHTML = `
+          <button id="btn-go-next-bo3" class="blade-btn blade-gold">${escapeHtml(nextLabel)}</button>
+          <button id="btn-go-exit" class="blade-btn blade-dark">${config.isTournament ? "FORFEIT MATCH" : "EXIT MATCH"}</button>
+        `;
+        duelViewport.appendChild(actionsHost);
+      } else {
+        goModalApi = openGameModal({
+          modalRoot,
+          tag: `BEST OF 3 • GAME ${finishedGameNum}`,
+          size: "md",
+          extraClass: `gameover-modal ${won ? "is-win" : "is-loss"}`,
+          bodyHtml: `
+            <div class="go-banner">GAME ${finishedGameNum} ${isDraw ? "DRAW" : (won ? "WON" : "LOST")}</div>
+            <p class="go-reason">${escapeHtml(reason || "")}</p>
+            <div class="go-reward">MATCH SCORE: ${series.wins[0]} – ${series.wins[1]}</div>
+          `,
+          footerHtml: `
+            <button id="btn-go-next-bo3" class="blade-btn blade-gold">${escapeHtml(nextLabel)}</button>
+            <button id="btn-go-exit" class="blade-btn blade-dark">${config.isTournament ? "FORFEIT MATCH" : "EXIT MATCH"}</button>
+          `,
+        });
+        actionsHost = goModalApi?.dialog || modalRoot;
+      }
+
+      let autoAdvanceTimer = null;
+      const closeGameOverUi = () => {
+        if (autoAdvanceTimer) clearTimeout(autoAdvanceTimer);
+        duelFX?.stop();
+        if (goModalApi) goModalApi.close({ restoreFocus: false });
+        else if (actionsHost !== modalRoot) actionsHost.remove();
+        modalRoot.innerHTML = "";
+      };
+
+      const proceedNext = () => {
+        sfx.click();
+        closeGameOverUi();
+        seriesCallbacks?.onStartNextBo3Game?.();
+      };
+
+      actionsHost.querySelector("#btn-go-next-bo3").addEventListener("click", proceedNext);
+      actionsHost.querySelector("#btn-go-exit").addEventListener("click", async () => {
+        sfx.click();
+        closeGameOverUi();
+        if (config.isTournament && typeof config.onTournamentMatchEnd === "function") {
+          await config.onTournamentMatchEnd({
+            won: false,
+            forfeited: true,
+            score: [series.wins[0], Math.max(series.wins[1], 2)],
+            atemTagged,
+          });
+        }
+        cleanup();
+        onExit();
+      });
+
+      if (isSpectate && !spectatePaused) {
+        autoAdvanceTimer = setTimeout(() => {
+          if (!destroyed && !spectatePaused) proceedNext();
+        }, 1900);
+      }
+      return;
+    }
+
+    // Match Complete (Bo1 or final game of Bo3)
+    const matchWon = isBo3 ? series.wins[0] > series.wins[1] : won;
     let rewardDp = 0;
     let rewardText = "";
-    if (isSpectate) {
+    let tourneyOutcome = null;
+
+    if (config.isTournament && typeof config.onTournamentMatchEnd === "function") {
+      tourneyOutcome = await config.onTournamentMatchEnd({
+        won: matchWon,
+        score: [...series.wins],
+        atemTagged,
+      });
+      rewardDp = tourneyOutcome?.rewardDp || 0;
+      rewardText = tourneyOutcome?.becameChampion
+        ? `WORLD CHAMPION! +${rewardDp.toLocaleString()} DP + TROPHY`
+        : tourneyOutcome?.eliminated
+          ? `ELIMINATED (${series.wins[0]}–${series.wins[1]}) • +${rewardDp.toLocaleString()} DP`
+          : `ADVANCING TO NEXT ROUND (${series.wins[0]}–${series.wins[1]})!`;
+    } else if (isSpectate) {
       rewardDp = 0;
-      rewardText = "AUTO ARENA • EXHIBITION MATCH (0 DP)";
-    } else if (won && atemTagged) {
+      rewardText = isBo3
+        ? `AUTO ARENA BO3 • FINAL ${series.wins[0]}–${series.wins[1]} (0 DP)`
+        : "AUTO ARENA • EXHIBITION MATCH (0 DP)";
+    } else if (matchWon && atemTagged) {
       rewardDp = 0;
       rewardText = "PHARAOH ATEM ASSIST • EXHIBITION WIN (0 DP)";
-    } else if (won) {
+    } else if (matchWon) {
       profile.wins = (profile.wins || 0) + 1;
       profile.streak = (profile.streak || 0) + 1;
       if (mode === "puzzle") {
@@ -4880,7 +4926,7 @@ export function startDuelScreen(root, ctx, config) {
           rewardText = "+150 DP REPLAY";
         }
       } else {
-        const bonus = cpuOpponent.rewardDp;
+        const bonus = isBo3 ? Math.round(cpuOpponent.rewardDp * 1.6) : cpuOpponent.rewardDp;
         rewardDp = bonus;
         profile.dp += bonus;
         if (!profile.defeatedCpuIds.includes(cpuOpponent.id)) profile.defeatedCpuIds.push(cpuOpponent.id);
@@ -4889,40 +4935,43 @@ export function startDuelScreen(root, ctx, config) {
           profile.unlockedTier = Math.min(4, cpuOpponent.tier + 1);
           rewardText = `+${bonus} DP • TIER ${profile.unlockedTier} UNLOCKED`;
         } else {
-          rewardText = `+${bonus} DP EARNED`;
+          rewardText = isBo3 ? `+${bonus} DP BO3 MATCH WIN (${series.wins[0]}–${series.wins[1]})` : `+${bonus} DP EARNED`;
         }
       }
-    } else if (isDraw) {
+    } else if (isDraw && !isBo3) {
       rewardDp = 100;
       profile.dp += rewardDp;
       rewardText = "+100 DP DRAW";
     } else {
       profile.losses = (profile.losses || 0) + 1;
       profile.streak = 0;
-      rewardDp = 50;
+      rewardDp = isBo3 ? 100 : 50;
       profile.dp += rewardDp;
-      rewardText = "+50 DP CONSOLATION";
+      rewardText = isBo3 ? `+${rewardDp} DP CONSOLATION (${series.wins[0]}–${series.wins[1]})` : "+50 DP CONSOLATION";
     }
 
-    if (!isSpectate && !(won && atemTagged)) {
+    if (!config.isTournament && !isSpectate && !(matchWon && atemTagged)) {
       await saveProfile();
     }
     bgm.duckForEnding();
 
     if (duelFX && !destroyed) {
-      const atemFailed = !isSpectate && !isDraw && !won && atemTagged;
-      const subText = isSpectate
-        ? `- ${isDraw ? "DRAW" : (won ? `${engine.players[0].name} WINS` : `${engine.players[1].name} WINS`)} · ${String(reason || "EXHIBITION").toUpperCase()} -`
-        : (won && atemTagged)
-          ? "- PHARAOH ATEM TAKEOVER · EXHIBITION WIN -"
-          : atemFailed
-            ? "- THE MILLENNIUM PUZZLE SHATTERS -"
-            : `- ${String(reason || "DUEL FINISHED").toUpperCase()} -`;
-      if (isDraw) {
+      const atemFailed = !isSpectate && !isDraw && !matchWon && atemTagged;
+      const scoreTag = isBo3 ? ` · ${series.wins[0]}–${series.wins[1]}` : "";
+      const subText = config.isTournament
+        ? `- ${rewardText} -`
+        : isSpectate
+          ? `- ${isDraw && !isBo3 ? "DRAW" : (matchWon ? `${engine.players[0].name} WINS` : `${engine.players[1].name} WINS`)}${scoreTag} · ${String(reason || "EXHIBITION").toUpperCase()} -`
+          : (matchWon && atemTagged)
+            ? "- PHARAOH ATEM TAKEOVER · EXHIBITION WIN -"
+            : atemFailed
+              ? "- THE MILLENNIUM PUZZLE SHATTERS -"
+              : `- ${String(reason || "DUEL FINISHED").toUpperCase()}${scoreTag} -`;
+      if (isDraw && !isBo3) {
         duelFX.playDraw({ totalDp: rewardDp, walletDp: profile.dp, subtitle: subText });
-      } else if (won && /exodia|final countdown|destiny board|special|vennominaga/i.test(reason || "")) {
+      } else if (matchWon && (tourneyOutcome?.becameChampion || /exodia|final countdown|destiny board|special|vennominaga/i.test(reason || ""))) {
         duelFX.playSpecialWin({ totalDp: rewardDp, walletDp: profile.dp, subtitle: subText });
-      } else if (won) {
+      } else if (matchWon) {
         duelFX.playVictory({ totalDp: rewardDp, walletDp: profile.dp, subtitle: subText });
       } else if (atemFailed) {
         duelFX.playAtemFall({ totalDp: rewardDp, walletDp: profile.dp, subtitle: subText });
@@ -4935,44 +4984,45 @@ export function startDuelScreen(root, ctx, config) {
 
     const modalRoot = document.getElementById("modal-root");
     let actionsHost;
+    const primaryBtnHtml = config.isTournament
+      ? `<button id="btn-go-exit" class="blade-btn blade-gold">RETURN TO BRACKET</button>`
+      : `<button id="btn-go-rematch" class="blade-btn blade-gold">REMATCH${isBo3 ? " (BO3)" : ""}</button>
+         <button id="btn-go-exit" class="blade-btn blade-dark">RETURN</button>`;
+
+    let finalGoModalApi = null;
     if (duelFX && duelViewport) {
-      // Inline buttons right under the FX subtitle ("- LIFE POINTS REACHED 0 -"), no Victory panel
       actionsHost = document.createElement("div");
       actionsHost.className = "go-inline-actions";
-      actionsHost.innerHTML = `
-        <button id="btn-go-rematch" class="blade-btn blade-gold">REMATCH</button>
-        <button id="btn-go-exit" class="blade-btn blade-dark">RETURN</button>
-      `;
+      actionsHost.innerHTML = primaryBtnHtml;
       duelViewport.appendChild(actionsHost);
     } else {
-      const atemFailed = !isSpectate && !isDraw && !won && atemTagged;
-      modalRoot.innerHTML = `
-        <div class="modal-backdrop">
-          <div class="gameover-modal ${won ? "is-win" : "is-loss"}">
-            <div class="go-banner">${isDraw ? "DRAW" : (won ? "VICTORY" : "DEFEAT")}</div>
-            <p class="go-reason">${escapeHtml(atemFailed ? "Even Pharaoh Atem can't save you!" : reason)}</p>
-            <div class="go-reward">${escapeHtml(rewardText)}</div>
-            <div class="go-actions">
-              <button id="btn-go-rematch" class="blade-btn blade-gold">REMATCH</button>
-              <button id="btn-go-exit" class="blade-btn blade-dark">RETURN</button>
-            </div>
-          </div>
-        </div>
-      `;
-      actionsHost = modalRoot;
+      const atemFailed = !isSpectate && !isDraw && !matchWon && atemTagged;
+      finalGoModalApi = openGameModal({
+        modalRoot,
+        tag: config.isTournament ? "TOURNAMENT RESULT" : "DUEL RESULT",
+        size: "md",
+        extraClass: `gameover-modal ${matchWon ? "is-win" : "is-loss"}`,
+        bodyHtml: `
+          <div class="go-banner">${isDraw && !isBo3 ? "DRAW" : (matchWon ? (tourneyOutcome?.becameChampion ? "CHAMPION" : "VICTORY") : "DEFEAT")}</div>
+          <p class="go-reason">${escapeHtml(atemFailed ? "Even Pharaoh Atem can't save you!" : reason)}</p>
+          <div class="go-reward">${escapeHtml(rewardText)}</div>
+        `,
+        footerHtml: primaryBtnHtml,
+      });
+      actionsHost = finalGoModalApi?.dialog || modalRoot;
     }
     const closeGameOverUi = () => {
       duelFX?.stop();
-      if (actionsHost !== modalRoot) actionsHost.remove();
+      if (finalGoModalApi) finalGoModalApi.close({ restoreFocus: false });
+      else if (actionsHost !== modalRoot) actionsHost.remove();
       modalRoot.innerHTML = "";
     };
-    actionsHost.querySelector("#btn-go-rematch").addEventListener("click", () => {
+    actionsHost.querySelector("#btn-go-rematch")?.addEventListener("click", () => {
       sfx.click();
       closeGameOverUi();
-      cleanup();
-      startDuelScreen(root, ctx, config);
+      seriesCallbacks?.onRematchSeries?.();
     });
-    actionsHost.querySelector("#btn-go-exit").addEventListener("click", () => {
+    actionsHost.querySelector("#btn-go-exit")?.addEventListener("click", () => {
       sfx.click();
       closeGameOverUi();
       cleanup();
@@ -5389,7 +5439,7 @@ export function startDuelScreen(root, ctx, config) {
     duelFX.playDuelStart({
       subtitle: mode === "puzzle"
         ? `- ${puzzle.title.toUpperCase()} -`
-        : `- ${engine.players[1].name.toUpperCase()} · ${matchRule.badgeLabel} -`,
+        : `- ${engine.players[1].name.toUpperCase()}${series.format === "bo3" ? ` · GAME ${series.gameNumber} (${series.wins[0]}–${series.wins[1]})` : ""} · ${matchRule.badgeLabel} -`,
     });
   }
   if (mode !== "puzzle") {
@@ -5405,7 +5455,11 @@ export function startDuelScreen(root, ctx, config) {
     }, { gapMs: 40 });
 
     lastTurnSlashed = engine.turn;
-    triggerPhaseSlash("Your Turn", "slash-player", `TURN ${engine.turn}`);
+    const isP0Turn = engine.turnPlayer === 0;
+    const turnTitle = isSpectate
+      ? `${engine.players[engine.turnPlayer]?.name || (isP0Turn ? "YOU" : "OPPS")}'s Turn`
+      : (isP0Turn ? "Your Turn" : "Opponent's Turn");
+    triggerPhaseSlash(turnTitle, isP0Turn ? "slash-player" : "slash-cpu", `TURN ${engine.turn}`);
   }
   if (PHASE_TYPO_TITLES[engine.phase]) {
     lastPhaseTypoKey = `${engine.turn}-${engine.phase}`;

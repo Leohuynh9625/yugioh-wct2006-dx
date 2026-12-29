@@ -1,0 +1,234 @@
+/* Championship metalwork shared by the bracket, match prompts and side deck. */
+:is(.tournament-screen,.siding-screen,.match-pre-stage,.match-exit-stage) {
+  --steel: #7098ac;
+  --brass: #e6c583;
+  --panel: radial-gradient(ellipse at 48% 0%,#204056de,transparent 72%),linear-gradient(155deg,#142739ed,#091420ef);
+  --trim: linear-gradient(135deg,#ffefb5,#b59055 33%,#739eb4 65%,#efcf8a);
+}
+:is(.tournament-screen,.siding-screen,.match-pre-stage) {
+  background: radial-gradient(ellipse at 50% 0%,#3c718962,transparent 68%),
+    linear-gradient(#061321cd,#040c16da),url(/assets/shop_bg.png) center/cover;
+}
+.match-pre-stage,.match-exit-stage {
+  overflow:auto;
+  scrollbar-width:none;
+  padding: 4vh 2vw;
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  place-items:safe center;
+}
+.match-pre-stage::before,.match-exit-stage::before {
+  content:"";
+  position:absolute;
+  inset:3vh 2vw;
+  pointer-events:none;
+  border:1px solid #d8bf8050;
+  outline:1px solid #d8bf8036;
+  outline-offset:7px;
+  border-radius:34px 2px;
+}
+.match-pre-card,.game-modal.match-exit-card,.coin-call-card {
+  position:relative;
+  border:2px solid #789caf;
+  border-radius:16px;
+  background:var(--panel);
+  box-shadow:0 0 0 4px #101b26,0 0 0 5px #d0b67d,0 18px 45px #000a,inset 0 0 0 5px #0c1d2c,inset 0 0 0 6px #9f93716b;
+}
+:is(.match-pre-card,.match-exit-card,.coin-call-card,.tourney-bracket-main,.tourney-scout-panel,.tsc-figure)::before {
+  content:"";
+  pointer-events:none;
+  position:absolute;
+  inset:-5px;
+  border:4px solid;
+  border-image:var(--trim) 1;
+  --arm:min(13%,88px);
+  mask:linear-gradient(black 0 0) top left/var(--arm) var(--arm) no-repeat,
+       linear-gradient(black 0 0) top right/var(--arm) var(--arm) no-repeat,
+       linear-gradient(black 0 0) bottom left/var(--arm) var(--arm) no-repeat,
+       linear-gradient(black 0 0) bottom right/var(--arm) var(--arm) no-repeat;
+  clip-path:polygon(0 18px,18px 0,calc(100% - 18px) 0,100% 18px,100% calc(100% - 18px),calc(100% - 18px) 100%,18px 100%,0 calc(100% - 18px));
+}
+.match-pre-card,.game-modal.match-exit-card {
+  width:min(90%, 740px);
+  padding:36px 30px 28px;
+}
+.match-pre-tag {
+  position:absolute;
+  top:0;
+  left:50%;
+  transform:translate(-50%,-50%);
+  width:max-content;
+  max-width:96%;
+  padding:.48em 2.1em;
+  font:700 clamp(11px,1.85vh,15px)/1.2 var(--font-ui);
+  letter-spacing:.025em;
+  background:linear-gradient(180deg,#335267,#0d1d2e 85%);
+  color:#ffe3a3;
+  border-block:2px solid var(--brass);
+  clip-path:polygon(0 50%,1em 0,calc(100% - 1em) 0,100% 50%,calc(100% - 1em) 100%,1em 100%);
+  box-shadow:inset 0 0 13px #89dcff52;
+}
+.match-pre-tag::before,.match-pre-tag::after {content:"";position:absolute;inset:0 auto 0 0;width:1.5em;background:var(--trim);clip-path:polygon(0 50%,65% 0,100% 0,35% 50%,100% 100%,65% 100%)}
+.match-pre-tag::after {left:auto;right:0;transform:scaleX(-1)}
+.match-pre-vs,.match-exit-card h3 {
+  position:relative;
+  padding-bottom:18px;
+  margin:0 0 18px;
+  border:none;
+  background:linear-gradient(90deg,transparent,#f1d395,transparent) center bottom/100% 1px no-repeat;
+}
+.match-pre-vs::after,.match-exit-card h3::after {
+  content:"";position:absolute;bottom:0;left:50%;width:10px;height:10px;
+  transform:translate(-50%,50%) rotate(45deg);
+  background:#ffea9e;border:2px solid #be9553;outline:1px solid #edc681;outline-offset:4px;
+  box-shadow:0 0 18px #ffd574;
+}
+.match-pre-vs {display:flex;gap:18px}
+.mpv-name {font-size:clamp(16px,2.7vh,22px);text-transform:uppercase;text-shadow:0 3px 5px #000;overflow-wrap:anywhere}
+.mpv-name.is-p0 {text-align:right;color:#9fe7ff}
+.mpv-name.is-p1 {text-align:left;color:#ff9996}
+.mpv-vs {font:900 26px var(--font-display);letter-spacing:0;color:#ffdf93;text-shadow:0 3px 3px #130b01}
+.match-pre-body {gap:14px}
+.match-pre-title,.match-pre-title.is-gold,.game-modal.match-exit-card h3,.coin-call-card strong {
+  font:800 clamp(21px,3.7vh,30px)/1.12 var(--font-display);
+  letter-spacing:.012em;
+  color:#ffdc8d;
+  text-shadow:0 2px 1px #9e653c,0 4px 6px #000,0 0 22px #fab54833;
+}
+.match-pre-sub,.match-exit-desc {font-size:15px;color:#d8e4eb;line-height:1.4;text-wrap:balance}
+.coin-call-preview {gap:32px;margin:8px 0}
+.coin-call-card {width:clamp(155px,26vh,204px);padding:14px;gap:8px;justify-content:center;background:radial-gradient(ellipse at 50% 38%,#79593578,transparent 63%),linear-gradient(#1e374b,#0d1b29)}
+.coin-call-card img,.match-result-coin {width:auto;height:clamp(90px,16vh,130px);filter:drop-shadow(0 0 15px #ffbf5099)}
+.coin-call-card strong {font-size:21px}
+.coin-call-card:is(:hover,:focus-visible) {filter:brightness(1.2);border-color:#ffe195;box-shadow:0 0 25px #efb84573,inset 0 0 18px #f1ce7463}
+.match-result-coin {height:clamp(136px,22vh,182px);transform:rotate(-12deg)}
+.match-pre-actions {gap:18px}
+.match-pre-stage .blade-btn,.match-exit-card .blade-btn {font-size:16px;padding:.7em 1.6em}
+.match-pre-stage .match-choice-btn {min-width:178px;padding:13px 22px}
+.match-choice-btn strong {font-size:17px}
+.match-pre-decision {font-size:17px;background:linear-gradient(110deg,#283e51,#5c46294a);border-color:#bda572;padding:.6em 1.3em}
+.match-pre-decision span {color:#ffda86}
+.match-pre-card:has(.match-result-coin) {width:min(85%,570px)}
+.match-pre-stage .coin3d {width:clamp(128px,20vh,168px);height:clamp(128px,20vh,168px)}
+.match-exit-stage {background:#020b15ad}
+.match-exit-stage::before {display:none}
+.game-modal.match-exit-card {width:min(90%,660px)}
+.game-modal.match-exit-card h3 {font-size:clamp(20px,3.2vh,26px)}
+.match-exit-desc {margin:0}
+.match-exit-card .match-pre-tag {color:#8beaff}
+.match-warning {display:flex;align-items:center;text-align:left;gap:1em;background:#741d235e;border:1px solid #cd6861;color:#ffa9a1;padding:.7em 1em;font-size:15px;margin:18px 0;border-radius:8px}
+.match-warning::before {content:"⚠";font-size:1.8em}
+.match-exit-card .modal-footer {justify-content:center;flex-wrap:wrap;gap:12px;margin-top:18px}
+.match-exit-card .blade-btn {padding:.85em 1.25em;font-size:15px}
+
+/* Each slot spans the two feeder slots, so connectors follow the row centres. */
+.tourney-bracket-shell {grid-template-columns:minmax(0,1fr) clamp(205px,19vw,355px);padding:9px 14px 14px;gap:16px}
+.tourney-bracket-main,.tourney-scout-panel,.tourney-deck-box,.tourney-rule-card {
+  position:relative;background:var(--panel);border:1px solid #7290a388;box-shadow:inset 0 0 0 3px #08142199,0 6px 15px #01070f66;
+}
+:is(.tourney-bracket-main,.tourney-scout-panel,.tsc-figure)::before {--arm:26px;inset:-2px;border-width:3px;clip-path:none;border-radius:8px}
+.tourney-topbar {border-bottom:1px solid #8cbed33b;padding-bottom:7px;flex-wrap:nowrap}
+.tourney-locked-pill {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#ffe0a0;background:#765b2d2e}
+#tourney-wing-tabs {flex-shrink:0}
+.tourney-bracket-main {gap:4px;min-width:0}
+.tourney-tree {--gap:clamp(14px,1.5vw,30px);gap:var(--gap);grid-template-columns:repeat(4,minmax(165px,1fr));grid-template-rows:minmax(402px,1fr);padding:0 4px}
+.tourney-tree.is-finals {grid-template-columns:repeat(5,minmax(137px,1fr));grid-template-rows:minmax(300px,1fr)}
+.tb-col {gap:2px;min-width:0}
+.tb-col-title {height:28px;display:flex;align-items:center;justify-content:center;color:#a2dfef;font-size:clamp(10px,.82vw,15px);letter-spacing:.04em}
+.tb-col-list {position:relative;gap:0;min-height:0}
+.tb-slot {flex:1;position:relative;display:grid;align-items:center;grid-template-columns:minmax(0,1fr);min-height:0;--wire:#649eb7}
+.tb-slot.on-route {--wire:#ffe195}
+.tb-match {background:linear-gradient(120deg,#20394b,#122438);border-color:#507185;box-shadow:0 2px 6px #0006}
+.tb-match.is-live-match {border-color:#ffdf8d;box-shadow:0 0 10px #ffbc4066,inset 0 0 14px #f4b13e26}
+.tb-row {height:clamp(20px,calc(6.25vh - 16px),40px);padding:1px clamp(3px,.4vw,9px);gap:clamp(3px,.35vw,7px);font-size:clamp(10px,.83vw,15px)}
+.tb-av {height:clamp(16px,calc(6.25vh - 23px),30px);width:auto;aspect-ratio:1;border-radius:3px}
+.tb-row.is-loss {opacity:.68}
+.tb-row.is-tbd {color:#a2bacb;cursor:default}
+.tb-score {min-width:1em}
+.tb-tier {font-size:.83em}
+.tb-col-final .tb-match {border:2px solid var(--brass);background:linear-gradient(120deg,#4d3d26,#211d1a);box-shadow:0 0 18px #efbd5a36}
+.tb-col-final .tb-match::before {display:block;content:"WING FINAL";padding:.45em;text-align:center;color:#ffe09a;font:700 clamp(11px,1vw,17px) var(--font-ui);letter-spacing:.1em;background:linear-gradient(95deg,#3d2f1d,#795622,#3d2f1d)}
+.is-finals .tb-col-final .tb-match::before {content:"CHAMPIONSHIP"}
+.tb-crest {position:absolute;left:50%;bottom:calc(50% + 9vh);transform:translateX(-50%);width:min(82%,24vh);filter:drop-shadow(0 0 15px #ffcb565e)}
+.tb-status,.tb-champ-banner,.tb-champ-pending {position:absolute;bottom:2%;width:100%;text-align:center;display:grid;gap:5px;font:700 clamp(11px,.85vw,16px) var(--font-ui);color:#ffdb91}
+.tb-status {border:1px solid #a89469;border-radius:6px;background:#0c1b2aab;padding:8px}
+.tb-status strong,.tb-status small {color:#b2e5f3}
+.tb-champ-banner,.tb-champ-pending {bottom:auto;top:calc(50% + 10vh);text-wrap:balance}
+.tb-champ-banner span {justify-content:center}
+.tb-col:not(.tb-col-final) .tb-slot::after {
+  content:"";position:absolute;pointer-events:none;left:100%;top:50%;width:calc(var(--gap) / 2);height:50%;
+  border-top:1.5px solid var(--wire);border-right:1.5px solid var(--wire);
+}
+.tb-col:not(.tb-col-final) .tb-slot:nth-child(even)::after {top:auto;bottom:50%;transform:scaleY(-1)}
+.tb-col:not(:first-child) .tb-slot::before {
+  content:"";position:absolute;pointer-events:none;right:100%;width:calc(var(--gap) / 2);height:1.5px;background:var(--wire);
+}
+.is-finals .tb-col:nth-child(n+4) .tb-slot::after {left:auto;right:100%;scale:-1 1}
+.is-finals .tb-col:nth-child(5) .tb-slot::before {display:none}
+.is-finals .tb-col:nth-child(4) .tb-slot::before {right:auto;left:100%}
+.is-finals .tb-col:is(:nth-child(2),:nth-child(4)) .tb-slot::after {height:0;width:var(--gap);border-right:0}
+.is-finals .tb-col-final .tb-slot::before {display:none}
+.tourney-scout-panel {overflow-x:hidden;overflow-y:auto;scrollbar-width:none;padding:10px;gap:8px}
+.tourney-scout-panel::-webkit-scrollbar,.match-pre-stage::-webkit-scrollbar,.match-exit-stage::-webkit-scrollbar {display:none}
+.tourney-scout-card {min-height:min-content;gap:1.5vh}
+.tsc-tag {width:100%;color:#a0e7ff;letter-spacing:.04em;font-size:clamp(10px,.85vw,16px);border-bottom:1px solid #7398af80;padding-bottom:8px}
+.tsc-figure {position:relative;width:96%;flex:none;aspect-ratio:1;min-height:0;max-height:37vh;background:radial-gradient(ellipse,#3e647e,#0c1725);border:1px solid var(--brass);border-radius:8px}
+.tsc-figure :is(.tourney-portrait,.tourney-standee) {width:100%;height:100%;max-height:37vh;object-fit:cover;object-position:top;border:none;border-radius:0}
+.tsc-figure::before {z-index:1}
+.tsc-meta h3 {font-size:clamp(16px,1.5vw,28px);text-transform:uppercase}
+.tourney-scout-actions {margin-top:auto}
+.tourney-scout-actions .blade-btn {font-size:clamp(11px,1vw,18px);padding:.85em .45em}
+.tourney-lobby-layout {overflow:auto;align-items:safe center}
+.tourney-lobby-title {color:#ffe5ab;text-shadow:0 3px 8px #030a11;font-size:clamp(22px,2.55vw,40px)}
+.tourney-crest-badge {border-radius:3px;color:#ffe0a1}
+.tdb-sub-actions {display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tdb-sub-actions .blade-btn {padding-inline:8px;font-size:11.5px;white-space:nowrap}
+
+/* Deck exchange */
+.siding-screen {padding:0;gap:0;background:linear-gradient(180deg,#040814d6,#040814b8),url(/assets/shop_bg.png) center/cover}
+.siding-layout {--studio-list-width:clamp(226px,22vw,340px)}
+.siding-layout > :is(.studio-trunk,.studio-deck-panel) {min-width:0}
+.siding-layout .deck-zone-tabs {flex:none;margin-bottom:9px;gap:8px}
+.siding-layout .deck-zone-tab,.siding-side-col .deck-header-banner {font:700 13px var(--font-action);padding:7px;letter-spacing:.04em}
+.siding-layout .deck-zone-tab strong {margin-left:6px}
+.siding-side-col .deck-header-banner {justify-content:space-between;color:var(--gold);margin-bottom:9px}
+.siding-side-col .deck-header-banner::after {display:none}
+.siding-side-col .deck-strip-row {color:#eef5ff;border-block:0;border-right:0;text-align:left;font:600 12px var(--font-body)}
+.siding-side-col .deck-strip-row:focus-visible {outline:1px solid var(--gold);outline-offset:-1px}
+.siding-side-col .strip-thumb {overflow:hidden;position:relative}
+.siding-side-col .strip-thumb img {position:absolute;width:125%;left:-12.5%;top:-32%}
+.siding-side-col .deck-list-scroll {min-height:0;padding:0 3px 0 0}
+.siding-out {font-size:10px;color:#7dd3fc}
+.siding-card-grid {gap:clamp(3px,.4vw,7px);scrollbar-color:#937945 #071422;scrollbar-width:thin}
+.siding-card-grid[hidden] {display:none}
+.siding-card-grid .siding-empty-note {padding:24px;border:1px dashed var(--gold-dim)}
+.siding-actions {gap:1em}
+.siding-actions-right {display:flex;align-items:center;gap:.5em}
+.siding-actions .blade-btn {
+  font:700 .84em var(--font-action);
+  white-space:nowrap;
+  letter-spacing:.035em;
+  padding:.35em 1em;
+}
+.siding-message {
+  flex:1;
+  text-align:center;
+  font:500 max(11px,.71em)/1.25 var(--font-body);
+  color:#cbd5e1;
+  text-wrap:balance;
+}
+.siding-actions:has(:disabled) .siding-message {color:#ffb7a4}
+@media(max-height:650px),(max-width:1100px){
+  .tourney-deck-stage {min-height:0}
+  .tourney-deck-stage .ygo-scan-card.size-showcase {width:min(195px,30vh)}
+  .tourney-bracket-main,.tourney-scout-panel {padding:6px}
+  .tourney-bracket-shell {gap:10px;padding:6px 8px 8px}
+  .tourney-topbar {gap:5px}
+  #tourney-wing-tabs .gtab {padding:5px 7px;font-size:10px}
+  .tourney-locked-pill {font-size:10px}
+  .siding-layout > :is(.studio-trunk,.studio-deck-panel) {padding:6px}
+  .siding-layout {padding:6px 8px;gap:7px}
+  .match-pre-body {gap:6px}
+  .match-pre-stage .coin3d-wrap {height:140px}
+  .match-pre-card,.game-modal.match-exit-card {width:min(88%,640px);padding:28px 20px 20px}
+}
