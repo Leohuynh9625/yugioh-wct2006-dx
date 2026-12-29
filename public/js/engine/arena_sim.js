@@ -1,5 +1,6 @@
 import { OcgDuelEngine, OcgMessageType, SelectIdleCMDAction as Idle } from "./ocg_engine.js";
 import { chooseOcgAiResponse } from "./ocg_ai.js";
+import { getCardRoles } from "./ai_roles.js";
 
 function openingAction(engine, prompt, response) {
   if (prompt.type !== OcgMessageType.SELECT_IDLECMD) return;
@@ -40,13 +41,32 @@ export function simulateOpenings(runtime, main, extra, ruleset, runs = 6) {
           const player = duel.players[side];
           const bodies = player.monsters.filter(Boolean).length;
           const damage = Math.max(0, 8000 - duel.players[1 - side].lp);
+          const oppMaxAtk = Math.max(
+            0,
+            ...duel.players[1 - side].monsters.map((m) => (m && !m.faceDown ? (m.liveAtk ?? m.card?.atk ?? 0) : 0)),
+          );
+          const exposedWeak =
+            oppMaxAtk >= 1800 &&
+            player.monsters.some(
+              (m) =>
+                m &&
+                !m.faceDown &&
+                (m.pos === "ATK" || m.card?.frameType === "link") &&
+                (m.liveAtk ?? m.card?.atk ?? 0) <= oppMaxAtk - 800,
+            );
+          const hasDisruption = player.monsters.some(
+            (m) => m && !m.faceDown && (getCardRoles(m.card).isOmniNegate || getCardRoles(m.card).isFloodgate),
+          );
           const good =
             duel.winner === side ||
             (duel.winner === null &&
+              !exposedWeak &&
+              player.lp >= 2000 &&
               (damage >= 3000 ||
-                bodies >= 2 ||
+                hasDisruption ||
+                (bodies >= 2 && (player.hand.length >= 2 || side === 0)) ||
                 player.backrow.filter(Boolean).length >= 2 ||
-                player.monsters.some((m) => m && !m.faceDown && m.liveAtk >= 2400)));
+                player.monsters.some((m) => m && !m.faceDown && (m.liveAtk ?? m.card?.atk ?? 0) >= 2400)));
           results.push({ side, bodies, damage, good });
         }
       }

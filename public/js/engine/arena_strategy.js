@@ -1,3 +1,5 @@
+import { inspectMonsterComboReadiness } from "./ai_roles.js";
+
 // Arena-only estimates. Scores describe evidence in the list, not probabilities.
 const cap = (n) => Math.max(0, Math.min(100, Math.round(n)));
 const pieces = new Set([
@@ -104,9 +106,19 @@ export function arenaBonus(plan, card, action, b, own, turn, phase, interrupted,
   if (a.style === "exodia" && key) return action === "search" ? 5000 : -3200;
   if (a.style === "exodia" && r.isDraw) return 420;
   if (key && (a.style === "burn" || a.style === "mill")) return 350;
-  if (!b || b.hasLethalOnBoard || r.isHandtrap) return 0;
+  if (!b || b.hasLethalOnBoard || r.isHandtrap || r.isBattleHandtrap) return 0;
   const pressure = b.ownLp <= 2500 || b.maxOppAtk > b.maxOwnAtk;
   const battle = turn > 1 && phase === "MAIN1";
+  const paths = plan.lines.get(card.name);
+
+  // Advantage-first restraint: when already dominating the board without pressure,
+  // hold fresh combo starters/extenders/costly pieces in hand as Wave-2 insurance.
+  if (b.hasStrongLead && !pressure && action !== "search") {
+    if ((r.isOmniNegate || r.isFloodgate) && (b.ownCount || 0) < 3) return 120;
+    if (r.isStarter || r.isExtender || r.isCostHeavy || paths?.length) return -240;
+    return 0;
+  }
+
   let value = 0;
   if (battle && key) value += a.scores.otk * 3;
   if (battle && b.oppCount && (r.isBoardBreaker || r.isRemoval)) value += pressure ? 360 : 200;
@@ -116,7 +128,6 @@ export function arenaBonus(plan, card, action, b, own, turn, phase, interrupted,
   if (b.ownCount && r.isExtender) value += a.scores.combo;
   // Re-evaluate alternate paths after costs, searches or interruptions. Never inspect deck order.
   if (interrupted?.size && !interrupted.has(card.name) && (r.isStarter || r.isExtender)) value += 150;
-  const paths = plan.lines.get(card.name);
   if (paths?.length && own?.deck) {
     const live = new Set([...own.deck, ...(own.fusionDeck || [])].map((c) => c.name));
     const path = paths.find((p) => p.slice(1).every((n) => live.has(n) && !interrupted?.has(n)));
@@ -133,5 +144,21 @@ export function arenaBonus(plan, card, action, b, own, turn, phase, interrupted,
       : a.sample?.openers?.find((x) => x.side === side && x.name === card.name));
   if (trials && trials.count >= 2)
     value += Math.round((80 * (trials.good - trials.count / 2)) / (trials.count + 2));
+
+  // Unready combo starters should be held for multi-turn setup; live comeback plays get urgency.
+  if (action === "summon" && own) {
+    const cond = inspectMonsterComboReadiness(card, own, b, plan?.extraProfile?.hasLink1);
+    if (cond.worthHoldingForCombo && Number(card.atk || 0) < Math.max(1500, b.maxOppAtk || 0)) {
+      value -= 260;
+    } else if (pressure && !cond.worthHoldingForCombo && (r.isStarter || r.isBoardBreaker || r.isRemoval)) {
+      value += 110;
+    }
+  } else if (pressure && (r.isStarter || r.isBoardBreaker || r.isRemoval)) {
+    value += 110;
+  }
+
+  if (b.hasBoardLead && !b.hasStrongLead && !pressure && action !== "search" && value > 0 && !(r.isOmniNegate || r.isFloodgate)) {
+    value = Math.round(value * 0.45);
+  }
   return value;
 }

@@ -161,6 +161,18 @@ export function getComboSpecialSummonAdvice(engine, card, sp, player, board) {
     return { bonus: 950, allowOverride: true };
   }
 
+  const cleanLethalOnBoard = Boolean(board?.hasLethalOnBoard) && (board?.oppThreatStCount ?? board?.oppStCount ?? 0) === 0;
+  if (
+    cleanLethalOnBoard &&
+    (name === "Primathmech Alembertian" ||
+      name === "Splash Mage" ||
+      name === "Update Jammer" ||
+      name === "Transcode Talker" ||
+      name === "Junk Speeder")
+  ) {
+    return { bonus: -800, allowOverride: false };
+  }
+
   // Mathmech climb sequence
   if (name === "Primathmech Alembertian" && hasOwnMonsterNamed(engine, player, "Mathmech") && !countByName(engine, player, "Primathmech Alembertian")) {
     return { bonus: 950, allowOverride: true };

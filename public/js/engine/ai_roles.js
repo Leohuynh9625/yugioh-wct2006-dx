@@ -36,6 +36,26 @@ const KNOWN_CHOKEPOINTS = new Set([
   "Small World",
 ]);
 
+const KNOWN_BATTLE_HANDTRAPS = new Set([
+  "Kuriboh",
+  "Sphere Kuriboh",
+  "Rainbow Kuriboh",
+  "Kuriphoton",
+  "Battle Fader",
+  "Swift Scarecrow",
+  "Gorz the Emissary of Darkness",
+  "Tragoedia",
+  "Speedroid Menko",
+  "Mahaama the Fairy Dragon",
+  "Construction Train Signal Red",
+  "Numeron Wall",
+  "Arcana Force XIV - Temperance",
+  "Honest",
+  "Dark Honest",
+  "Blackwing - Kalut the Moon Shadow",
+  "Bujingi Crane",
+]);
+
 const KNOWN_HANDTRAPS = new Set([
   "Ash Blossom & Joyous Spring",
   "Infinite Impermanence",
@@ -44,6 +64,7 @@ const KNOWN_HANDTRAPS = new Set([
   "Droll & Lock Bird",
   "Ghost Ogre & Snow Rabbit",
   "Ghost Belle & Haunted Mansion",
+  "Ghost Mourner & Moonlit Chill",
   "Nibiru, the Primal Being",
   "Dominus Impulse",
   "Dominus Purge",
@@ -55,6 +76,17 @@ const KNOWN_HANDTRAPS = new Set([
   "Bystial Druiswurm",
   "Skull Meister",
   "D.D. Crow",
+  "Herald of Orange Light",
+  "Herald of Green Light",
+  "Herald of Purple Light",
+  "PSY-Framegear Gamma",
+  "PSY-Framegear Delta",
+  "PSY-Framegear Epsilon",
+  "Fantastical Dragon Phantazmay",
+  "Chaos Hunter",
+  'Retaliating "C"',
+  'Contact "C"',
+  "Token Collector",
 ]);
 
 const KNOWN_GY_BENEFIT = new Set([
@@ -93,6 +125,11 @@ const EMPTY_ROLES = Object.freeze({
   isSearcher: false,
   isDraw: false,
   isHandtrap: false,
+  isBattleHandtrap: false,
+  isHandOnlyEngine: false,
+  isFlip: false,
+  isBattleSafe: false,
+  isFloater: false,
   isOmniNegate: false,
   isBoardBreaker: false,
   isFloodgate: false,
@@ -147,13 +184,53 @@ export function getCardRoles(card) {
       (d.includes("if you control") && d.includes("special summon this card")) ||
       (d.includes("you can special summon this card") && (d.includes("from your hand") || d.includes("from your gy"))));
 
+  const isFlip =
+    isMonster &&
+    (d.includes("flip:") ||
+      d.includes("when this card is flipped face-up") ||
+      d.includes("if this card is flipped face-up"));
+
+  const isBattleSafe =
+    isMonster &&
+    (d.includes("cannot be destroyed by battle") ||
+      d.includes("take no battle damage from battles involving this card"));
+
+  const isBattleHandtrap =
+    KNOWN_BATTLE_HANDTRAPS.has(name) ||
+    (isMonster &&
+      !isFlip &&
+      /(?:when an opponent's monster declares a (?:direct )?attack|during damage calculation[^.]*(?:discard|send) this card from your hand)/i.test(d) &&
+      /(?:special summon this card from your hand|end the battle phase|take no battle damage|battle damage [^.]{0,35}becomes 0|gains atk)/i.test(d));
+
   const isHandtrap =
     KNOWN_HANDTRAPS.has(name) ||
-    (isMonster &&
-      d.includes("quick effect") &&
-      (d.includes("discard this card") || d.includes("send this card from your hand")) &&
-      (d.includes("negate") || d.includes("destroy") || d.includes("banish") || d.includes("draw"))) ||
+    (!isBattleHandtrap &&
+      isMonster &&
+      (d.includes("quick effect") ||
+        d.includes("during either player's turn") ||
+        d.includes("during your opponent's turn") ||
+        d.includes("when your opponent activates")) &&
+      (d.includes("discard this card") ||
+        d.includes("send this card from your hand") ||
+        d.includes("tribute this card from your hand")) &&
+      (d.includes("negate") ||
+        d.includes("destroy") ||
+        d.includes("banish") ||
+        d.includes("draw") ||
+        d.includes("cannot special summon") ||
+        d.includes("cannot banish"))) ||
     (isTrap && d.includes("from your hand") && d.includes("negate"));
+
+  const hasHandAction =
+    isMonster &&
+    !isHandtrap &&
+    !isBattleHandtrap &&
+    (/(?:you can (?:discard|reveal) this card|send this card from your hand to the (?:gy|graveyard)|discard this card to the (?:gy|graveyard)|if this card is in your hand:\s*you can (?!special summon this card))/i.test(d) ||
+      (d.includes("to your opponent's field") && d.includes("tribut")));
+  const hasFieldOrSummonPayoff =
+    isFlip ||
+    /(?:when|if) this card is normal(?: or special)? summoned|while this card is face-up|once per turn:\s*you can (?!discard this card)|\(quick effect\):\s*you can (?!discard this card|send this card from your hand)/i.test(d);
+  const isHandOnlyEngine = hasHandAction && !hasFieldOrSummonPayoff;
 
   const isOmniNegate =
     d.includes("negate the activation") ||
@@ -198,6 +275,11 @@ export function getCardRoles(card) {
     (d.includes("you can banish this card from your gy") && (isSearcher || isDraw || d.includes("special summon"))) ||
     (d.includes("if this card is destroyed") && (isSearcher || d.includes("special summon")));
 
+  const isFloater =
+    isMonster &&
+    (isGyBenefit ||
+      /(?:destroyed by battle|when this card is destroyed|if this card on the field is destroyed)[^.]*(?:special summon|add 1|draw \d|take no battle damage|destroy 1)/i.test(d));
+
   const isRemoval =
     d.includes("destroy") ||
     d.includes("banish") ||
@@ -236,6 +318,11 @@ export function getCardRoles(card) {
     isSearcher,
     isDraw,
     isHandtrap,
+    isBattleHandtrap,
+    isHandOnlyEngine,
+    isFlip,
+    isBattleSafe,
+    isFloater,
     isOmniNegate,
     isBoardBreaker,
     isFloodgate,
@@ -264,11 +351,73 @@ export function getGyDiscardAdjustment(card) {
   let adj = 0;
   if (r.isGyBenefit) adj -= 950;
   if (r.isHandtrap) adj += 550;
+  if (r.isHandOnlyEngine) adj += 150;
   if (r.isOmniNegate) adj += 600;
   if (r.isStarter) adj += 500;
   if (r.isBoardBreaker) adj += 480;
   if (r.isDraw) adj += 450;
   return adj;
+}
+
+/**
+ * Inspects whether a monster's on-summon / on-field combo condition is currently live
+ * or whether the card should be held in hand until its partner/GY setup arrives.
+ */
+export function inspectMonsterComboReadiness(card, ownPlayer, board, hasLink1 = false) {
+  if (!card) return { hasCondition: false, isLive: true, worthHoldingForCombo: false };
+  const roles = getCardRoles(card);
+  const d = (card.desc || "").toLowerCase();
+  const hand = ownPlayer?.hand || [];
+  const gy = ownPlayer?.graveyard || [];
+  const extra = ownPlayer?.fusionDeck || [];
+  const isMon = (c) => c && c.frameType !== "spell" && c.frameType !== "trap";
+
+  let hasCondition = false;
+  let isLive = true;
+
+  const needsGyMonster =
+    !roles.isSearcher &&
+    !roles.isSpecialFromDeck &&
+    (/(?:when|if) this card is normal(?: or special)? summoned[^.]*:\s*(?:you can )?target 1 [^.;]*monster[^.;]* in your (?:gy|graveyard)/i.test(d) ||
+      /(?:when|if) this card is normal(?: or special)? summoned[^.]*:\s*(?:you can )?(?:special summon|add) 1 [^.;]*monster[^.;]* from your (?:gy|graveyard)/i.test(d) ||
+      /special summon 1 [^.;]*monster[^.;]* from your (?:gy|graveyard)/i.test(d));
+  if (needsGyMonster) {
+    hasCondition = true;
+    if (!gy.some(isMon)) isLive = false;
+  }
+
+  const needsHandMonster =
+    /(?:when|if) this card is normal(?: or special)? summoned[^.]*:\s*(?:you can )?special summon 1 [^.;]*monster[^.;]* from your hand/i.test(d);
+  if (needsHandMonster) {
+    hasCondition = true;
+    if (!hand.some((h) => h && h !== card && isMon(h))) isLive = false;
+  }
+
+  const needsFusionPool =
+    /(?:during the main phase|\(quick effect\)|when this card is normal or special summoned)[^.]*:\s*you can fusion summon/i.test(d);
+  if (needsFusionPool) {
+    hasCondition = true;
+    const hasFusionExtra = extra.some((f) => f?.frameType === "fusion");
+    const totalMons = hand.filter(isMon).length + (board?.ownCount || 0);
+    if (!hasFusionExtra || totalMons < 2) isLive = false;
+  }
+
+  const loneDeadTuner =
+    !(hasCondition && isLive) &&
+    Boolean(card.isTuner) &&
+    !roles.isStarter &&
+    !roles.isSearcher &&
+    !roles.isSpecialFromDeck &&
+    !roles.isRemoval &&
+    (board?.ownCount || 0) === 0 &&
+    !hasLink1 &&
+    !hand.some((h) => h && h !== card && getCardRoles(h).isExtender);
+
+  return {
+    hasCondition,
+    isLive,
+    worthHoldingForCombo: (!isLive && hasCondition) || loneDeadTuner,
+  };
 }
 
 /**

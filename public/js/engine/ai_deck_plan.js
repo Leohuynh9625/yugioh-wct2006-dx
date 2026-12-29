@@ -3,7 +3,7 @@ import { getCardRoles } from "./ai_roles.js";
 
 // These are candidate routes, never permission to summon or pay a cost.
 // Restrict discovery to explicit English deck-access clauses and named materials.
-const access = /\b(add|special summon|send|take|set) (?:up to )?\d+ ([^.;:\n]{1,96}?) (?:directly )?from (?:your |the )?(?:hand or )?(extra )?deck\b([^.;\n]*)/gi;
+const access = /\b(add|special summon|send|take|set|place) (?:up to )?\d+ ([^.;:\n]{1,96}?) (?:directly )?from (?:your |the )?(?:hand or )?(extra )?deck\b([^.;\n]*)/gi;
 const material = /\bby using "([^"]+)" you control as (?:xyz )?material/i;
 const isMonster = c => c.frameType !== "spell" && c.frameType !== "trap";
 
@@ -122,6 +122,7 @@ export function analyzeDeck(main = [], extra = []) {
       if (kind === "add" && !/^ to your hand/i.test(tail)) continue;
       if (kind === "send" && !/^ to the (gy|graveyard)/i.test(tail)) continue;
       if (kind === "take" && !/add it to your hand|special summon it/i.test(tail)) continue;
+      if (kind === "place" && !/face-up|in your spell & trap zone|in your field zone|in your pendulum zone/i.test(tail)) continue;
       const mention = tail.match(/^ to your hand,? that mentions "([^"]+)"/i);
       if (!mention && /^(?: to your hand| to the GY)?,? (?:that |with |whose |which )/i.test(tail)) continue;
       const targetSpec = mention ? spec + ' that mentions "' + mention[1] + '"' : spec;
@@ -142,16 +143,84 @@ export function analyzeDeck(main = [], extra = []) {
     scores.set(c.name, (family ? 25 : 0) + lineBonus(lines.get(c.name)[0]));
   }
   const style = inferStyle(main, extra, roles);
-  return { style, archetypes, families: identifyFamilies(roles), roles, links, scores, lines, preferSecond: style === "otk" };
+  const deckNameSet = new Set(deck.map(c => c.name));
+  const namedFusionMaterials = new Set();
+  for (const fc of fusion) {
+    if (fc.frameType !== "fusion") continue;
+    for (const m of (fc.desc || "").matchAll(/"([^"]+)"/g)) {
+      if (deckNameSet.has(m[1])) namedFusionMaterials.add(m[1]);
+    }
+  }
+  const extraProfile = {
+    hasFusion: fusion.some(c => c.frameType === "fusion"),
+    hasSynchro: fusion.some(c => c.frameType === "synchro"),
+    synchroLevels: new Set(fusion.filter(c => c.frameType === "synchro" && c.level > 0).map(c => Number(c.level))),
+    hasXyz: fusion.some(c => c.frameType === "xyz"),
+    xyzRanks: new Set(fusion.filter(c => c.frameType === "xyz" && (c.level || c.rank) > 0).map(c => Number(c.level || c.rank))),
+    hasLink: fusion.some(c => c.frameType === "link"),
+    hasLink1: fusion.some(c => Number(c.linkRating) === 1),
+    hasRitual: deck.some(c => c.frameType === "ritual"),
+    namedFusionMaterials,
+  };
+  return { style, archetypes, families: identifyFamilies(roles), roles, links, scores, lines, extraProfile, preferSecond: style === "otk" };
 }
 
 function lineBonus(line) {
   return line ? [0, 0, 80, 180, 220, 245][line.length] : 0;
 }
 
+export function genericSynergyBonus(plan, card, action, board, ownPlayer) {
+  const ep = plan?.extraProfile;
+  if (!ep || !card?.name || !ownPlayer) return 0;
+  const hand = ownPlayer.hand || [];
+  const isRitualSpell = (c) => c?.frameType === "spell" && c?.race === "Ritual";
+  const isRitualMon = (c) => c?.frameType === "ritual";
+  const isFusionSpell = (c) => c?.frameType === "spell" && /fusion summon/i.test(c?.desc || "");
+
+  if (ep.hasRitual) {
+    const heldRSpell = hand.filter(isRitualSpell).length;
+    const heldRMon = hand.filter(isRitualMon).length;
+    if (action === "search") {
+      if (isRitualSpell(card) && heldRMon > 0 && heldRSpell === 0) return 240;
+      if (isRitualMon(card) && heldRSpell > 0 && heldRMon === 0) return 240;
+    } else if (action === "cost") {
+      if (isRitualSpell(card) && heldRSpell === 1 && heldRMon > 0) return -260;
+      if (isRitualMon(card) && heldRMon === 1 && heldRSpell > 0) return -260;
+    }
+  }
+
+  if (ep.hasFusion) {
+    const heldFSpell = hand.filter(isFusionSpell).length;
+    const heldMat = hand.filter((c) => ep.namedFusionMaterials.has(c?.name)).length;
+    const isMat = ep.namedFusionMaterials.has(card.name);
+    if (action === "search") {
+      if (isMat && heldFSpell > 0 && !hand.some((c) => c?.name === card.name)) return 200;
+      if (isFusionSpell(card) && heldMat > 0 && heldFSpell === 0) return 200;
+    } else if (action === "cost") {
+      if (isFusionSpell(card) && heldFSpell === 1 && heldMat > 0) return -220;
+    }
+  }
+
+  if ((action === "summon" || action === "special") && !board?.hasStrongLead && !board?.hasLethalOnBoard) {
+    const fieldMons = (ownPlayer.monsters || []).filter((m) => m && !m.faceDown && Number(m.card?.level || 0) > 0);
+    const lv = Number(card.level || 0);
+    if (lv > 0 && fieldMons.length > 0) {
+      let bonus = 0;
+      if (ep.hasSynchro && fieldMons.some((m) => Boolean(m.card.isTuner) !== Boolean(card.isTuner) && ep.synchroLevels.has(Number(m.card.level) + lv))) {
+        bonus += 125;
+      }
+      if (ep.hasXyz && fieldMons.some((m) => !m.card.isTuner && Number(m.card.level) === lv && ep.xyzRanks.has(lv))) {
+        bonus += 115;
+      }
+      if (bonus) return bonus;
+    }
+  }
+  return 0;
+}
+
 export function planBonus(plan, card, action, board, ownPlayer) {
   const r = plan?.roles.get(card?.name);
-  if (!r || board?.hasLethalOnBoard || r.isHandtrap || r.isDirectAtkLock) return 0;
+  if (!r || board?.hasLethalOnBoard || r.isHandtrap || r.isBattleHandtrap || r.isDirectAtkLock) return 0;
   let value = plan.scores.get(card.name);
   const paths = plan.lines?.get(card.name);
   if (paths?.length && Array.isArray(ownPlayer?.deck)) {
@@ -167,5 +236,8 @@ export function planBonus(plan, card, action, board, ownPlayer) {
   if (action === "search" && r.isSearcher) value += 45;
   if (plan.style === "otk" && board?.oppCount && r.isBoardBreaker) value += 70;
   if (board?.hasStrongLead && action !== "search") return 0;
-  return Math.min(350, value);
+  if (board?.hasBoardLead && !board?.hasStrongLead && action !== "search") {
+    value = Math.round(value * (r.isOmniNegate || r.isFloodgate ? 0.85 : 0.45));
+  }
+  return Math.min(350, Math.max(0, value));
 }

@@ -8,7 +8,7 @@ import { isProtectedPiece, routeValue, holdEffect } from "./ai_archetypes.js";
  */
 
 import { arenaBonus } from "./arena_strategy.js";
-import { planBonus } from "./ai_deck_plan.js";
+import { planBonus, genericSynergyBonus } from "./ai_deck_plan.js";
 import { searchMainPhase } from "./ai_search.js";
 import { getTacticalModifiers } from "./boss_profiles.js";
 import {
@@ -26,6 +26,7 @@ import {
   getGyDiscardAdjustment,
   evaluateChainThreatScore,
   shouldFireHandtrapNow,
+  inspectMonsterComboReadiness,
 } from "./ai_roles.js";
 import {
   getComboActivationBonus,
@@ -366,6 +367,24 @@ function evaluateBoardState(engine, selfSide, drawn = 0, prompt = engine.pending
   const ownStCount = selfP.backrow.filter(Boolean).length + (selfP.fieldSpell ? 1 : 0);
   const ownSetTrapCount = selfP.backrow.filter((b) => b && b.faceDown).length;
   const oppStCount = oppP.backrow.filter(Boolean).length + (oppP.fieldSpell ? 1 : 0);
+  const oppHiddenStCount = oppP.backrow.filter((b) => b && b.faceDown).length;
+  let oppThreatStCount = oppHiddenStCount;
+  for (const slot of [...oppP.backrow, oppP.fieldSpell]) {
+    if (!slot || slot.faceDown) continue;
+    const sc = slot.card;
+    if (!sc) continue;
+    if (sc.name === "Numeron Network") continue;
+    const sr = getCardRoles(sc);
+    const sd = String(sc.desc || "").toLowerCase();
+    if (
+      sr.isOmniNegate ||
+      sr.isFloodgate ||
+      sr.isRemoval ||
+      /negate|cannot attack|battle damage|destroy|banish|end the battle phase/i.test(sd)
+    ) {
+      oppThreatStCount++;
+    }
+  }
   const ownHandCount = (selfP.hand || []).length;
   const oppHandCount = (oppP.hand || []).length;
   const ownLp = selfP.lp || 0;
@@ -392,7 +411,8 @@ function evaluateBoardState(engine, selfSide, drawn = 0, prompt = engine.pending
       ? planBattles(engine, selfSide, ready.map(m => ({ sequence: m.zone })))?.total
       : ready.reduce((n, m) => n + directPower(m.card, m.atk), 0);
   }
-  const hasLethalOnBoard = !oppCount && projectedDamage >= oppLp && projectedDamage > 0;
+  const hasLethalOnBoard =
+    oppCount === oppFaceUpCount && oppThreatStCount === 0 && projectedDamage >= oppLp && projectedDamage > 0;
   const hasBoardLead = ownFaceUpCount > 0 && (oppCount === 0 || (maxOwnAtk > maxOppAtk && ownAtkSum >= oppAtkSum));
   const hasStrongLead =
     hasLethalOnBoard ||
@@ -416,6 +436,8 @@ function evaluateBoardState(engine, selfSide, drawn = 0, prompt = engine.pending
     ownStCount,
     ownSetTrapCount,
     oppStCount,
+    oppHiddenStCount,
+    oppThreatStCount,
     ownHandCount,
     oppHandCount,
     ownLp,
@@ -925,6 +947,48 @@ function pickSelectOption(engine, prompt) {
   return { type: OcgResponseType.SELECT_OPTION, index: bestIdx };
 }
 
+function exceedsSafeLpPayment(card, board) {
+  const lowDesc = String(card?.desc || "").toLowerCase();
+  if (!lowDesc || !board || !board.ownLp) return false;
+  const costClauses = lowDesc.match(/[^.;:]*;/g) || [];
+  let costLp = 0;
+  for (const clause of costClauses) {
+    const flat = clause.match(/pay (\d{3,5}) (?:lp|life points)/i);
+    if (flat) costLp = Math.max(costLp, Number(flat[1]));
+    if (/pay half your (?:lp|life points)/i.test(clause)) {
+      costLp = Math.max(costLp, Math.floor(board.ownLp / 2));
+    }
+  }
+  if (!costLp) return false;
+  const remainingLp = board.ownLp - costLp;
+  if (remainingLp <= 0) return true;
+  if (
+    board.ownCount === 0 &&
+    board.visibleAttack > 0 &&
+    board.ownLp > board.visibleAttack &&
+    remainingLp <= board.visibleAttack
+  ) {
+    const roles = getCardRoles(card);
+    const monsterAnswer =
+      !isBackrowRemoval(card) &&
+      (roles.isBoardBreaker ||
+        roles.isRemoval ||
+        roles.isOmniNegate ||
+        /special summon/i.test(lowDesc));
+    if (!monsterAnswer) return true;
+    // Even with a Special Summon/removal, if paying half LP leaves us dead to a non-cleared board or with zero blockers
+    // (e.g. Dark Magic Curtain locks other summons & drops LP into visible lethal), refuse unless it clears or out-ATKs.
+    if (
+      /cannot summon other monsters|cannot special summon other/i.test(lowDesc) &&
+      board.maxOppFaceUpAtk >= 2500 &&
+      remainingLp <= board.visibleAttack
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function scoreActivationValue(engine, act, player, tracker, board = null) {
   const card = getCardInfo(engine, act.code);
   const name = card?.name || "";
@@ -939,9 +1003,17 @@ function scoreActivationValue(engine, act, player, tracker, board = null) {
   const oppSt = st.oppStCount;
   const ownSt = st.ownStCount;
   if (holdEffect(engine.aiPlans?.[player], card, engine.players[player], st, act.location === OcgLocation.HAND, true)) return -999;
+  if (exceedsSafeLpPayment(card, st)) return -900;
+  if (
+    st.hasBoardLead &&
+    (/(?:destroy|send) all (?:monsters|cards) on the field/i.test(lowDesc) ||
+      /destroy all cards you control/i.test(lowDesc))
+  ) {
+    return -900;
+  }
 
-  // When we already have guaranteed lethal on an empty board with no backrow threats, just attack and win!
-  if (st.hasLethalOnBoard && oppSt === 0) {
+  // When we already have guaranteed lethal on board with no threatening backrow, just attack and win!
+  if (st.hasLethalOnBoard && st.oppThreatStCount === 0) {
     if (name === "Pot of Greed" || name === "Upstart Goblin" || FREE_ADVANTAGE_SPELLS.has(name)) {
       return name === "Upstart Goblin" ? -500 : 300;
     }
@@ -1218,6 +1290,105 @@ function canNormalSummonComboOutOfTrouble(engine, c, player, prompt, board) {
   return Boolean(hasLiveExtraClimb || hasActiveBoardImpact);
 }
 
+function hasLiveBattleProtection(engine, player, excludeCard = null) {
+  const p = engine.players?.[player];
+  if (!p) return false;
+  if ((p.hand || []).some((h) => h && h !== excludeCard && getCardRoles(h).isBattleHandtrap)) {
+    return true;
+  }
+  return (p.backrow || []).some(
+    (b) =>
+      b &&
+      /waboku|threatening roar|mirror force|negate attack|magic cylinder|sakuretsu armor|draining shield|dimensional prison/i.test(
+        b.card?.name || "",
+      ),
+  );
+}
+
+function isImminentDanger(engine, player, board, excludeCard = null) {
+  if (!board || board.ownCount > 0) return false;
+  if (hasLiveBattleProtection(engine, player, excludeCard)) return false;
+  return (
+    (board.visibleAttack > 0 && board.visibleAttack >= board.ownLp) ||
+    (board.visibleAttack >= 1800 && board.ownLp - board.visibleAttack <= 2200) ||
+    board.visibleAttack >= 3000
+  );
+}
+
+function scoreDefensiveSetCandidate(engine, player, sItem, board, plan, prompt, canCommitFn) {
+  if (!canCommitFn(sItem, true)) return -1;
+  const mc = getCardInfo(engine, sItem.code);
+  if (!mc) return -1;
+  const roles = getCardRoles(mc);
+  const def = Number(mc.def || 0);
+  const atk = Number(mc.atk || 0);
+  const hand = engine.players?.[player]?.hand || [];
+  const copies = hand.filter((h) => h?.name === mc.name).length;
+
+  // Never set a monster whose hand ignition effect is ready to activate right now.
+  if ((prompt.activates || []).some((a) => a.location === OcgLocation.HAND && a.code === sItem.code)) {
+    return -1;
+  }
+
+  const danger = isImminentDanger(engine, player, board, mc);
+
+  // Battle handtraps (Battle Fader, Swift Scarecrow, Kuriboh, Gorz) defend from hand!
+  if (roles.isBattleHandtrap) {
+    if (copies >= 2 && danger) return 40 + def * 0.1;
+    return -1;
+  }
+
+  // Disruption handtraps (Ash, Veiler, Maxx "C", Ghost Belle, Lancea) stay in hand except in lethal desperation.
+  if (roles.isHandtrap) {
+    if (danger && (board.visibleAttack >= board.ownLp || (board.maxOppFaceUpAtk > 0 && def >= board.maxOppFaceUpAtk))) {
+      return 25 + (copies >= 2 ? 90 : 0) + def * 0.12;
+    }
+    return -1;
+  }
+
+  // Purpose-built defensive / value set monsters: Flip, Battle-Indestructible, Floaters.
+  if (roles.isFlip || roles.isBattleSafe || roles.isFloater) {
+    return 1200 + def * 0.5 + (roles.isBattleSafe ? 750 : 0) + (roles.isFlip ? 650 : 0) + (roles.isFloater ? 500 : 0);
+  }
+
+  const hasLink1 = Boolean(plan?.extraProfile?.hasLink1 || (engine.players?.[player]?.fusionDeck || []).some((f) => Number(f?.linkRating || 0) === 1));
+  const cond = inspectMonsterComboReadiness(mc, engine.players?.[player], board, hasLink1);
+  const isPreciousCombo =
+    roles.isHandOnlyEngine ||
+    cond.worthHoldingForCombo ||
+    roles.isStarter ||
+    (plan?.scores?.get(mc.name) || 0) >= 80 ||
+    plan?.tactics?.lead === mc.name;
+
+  if (isPreciousCombo && copies === 1) {
+    // If its DEF survives opponent's biggest visible attacker, setting it both blocks and keeps it alive for next turn!
+    if (board.maxOppFaceUpAtk > 0 && def >= board.maxOppFaceUpAtk) {
+      return 650 + def * 0.35;
+    }
+    // Only chump-block with a 1-of combo starter when facing imminent lethal / critical LP danger.
+    if (danger) {
+      return 180 + def * 0.15;
+    }
+    // Otherwise hold it safely in hand for next turn's multi-card combo chain.
+    return -1;
+  }
+
+  return 500 + def * 0.45 + (copies >= 2 ? 250 : 0) + (def >= 1900 && def > atk ? 250 : 0) - Math.max(0, atk - 1600) * 0.2;
+}
+
+function pickBestDefensiveSet(engine, player, board, plan, prompt, canCommitFn) {
+  let bestIdx = -1;
+  let bestScore = -1;
+  (prompt.monster_sets || []).forEach((s, idx) => {
+    const sc = scoreDefensiveSetCandidate(engine, player, s, board, plan, prompt, canCommitFn);
+    if (sc > bestScore) {
+      bestScore = sc;
+      bestIdx = idx;
+    }
+  });
+  return { index: bestIdx, score: bestScore };
+}
+
 function pickIdleCmd(engine, prompt, collectOnly = false) {
   const player = prompt.player;
   const tracker = getTurnTracker(engine);
@@ -1225,13 +1396,16 @@ function pickIdleCmd(engine, prompt, collectOnly = false) {
 
   if (collectOnly && (tracker.idleActions >= 16 || (board.hasLethalOnBoard && prompt.to_bp))) return [];
   const endPhaseFallback = () => {
-    if (prompt.to_bp && tracker.idleActions < 22) {
+    const hasBpCard = (engine.players[player]?.hand || []).some(
+      (h) => h?.name === "Evenly Matched" || h?.name === "Sangen Kaimen",
+    );
+    if (prompt.to_bp && hasBpCard && tracker.idleActions < 22) {
       return { type: OcgResponseType.SELECT_IDLECMD, action: SelectIdleCMDAction.TO_BP, index: null };
     }
     if (prompt.to_ep) {
       return { type: OcgResponseType.SELECT_IDLECMD, action: SelectIdleCMDAction.TO_EP, index: null };
     }
-    if (prompt.to_bp) {
+    if (prompt.to_bp && tracker.idleActions < 22) {
       return { type: OcgResponseType.SELECT_IDLECMD, action: SelectIdleCMDAction.TO_BP, index: null };
     }
     if (prompt.summons.length > 0) {
@@ -1254,27 +1428,38 @@ function pickIdleCmd(engine, prompt, collectOnly = false) {
   }
 
   // Take visible lethal before committing another card to the board.
-  const oppField = engine.players[1 - player].fieldSpell;
-  const onlyNetwork = board.oppStCount === 1 && !oppField?.faceDown && oppField?.card?.name === "Numeron Network";
-  const battleOpen = prompt.to_bp && engine.phase === "MAIN1" && (!board.oppStCount || onlyNetwork);
+  const battleOpen =
+    prompt.to_bp &&
+    engine.phase === "MAIN1" &&
+    board.oppThreatStCount === 0 &&
+    board.oppCount === board.oppFaceUpCount;
   if (battleOpen && board.projectedDamage > 0 && board.projectedDamage >= board.oppLp) {
     return { type: OcgResponseType.SELECT_IDLECMD, action: SelectIdleCMDAction.TO_BP, index: null };
   }
 
   const plan = engine.aiPlans?.[player];
   const mods = getTacticalModifiers(engine, player);
-  const strategy = (card, action) => arenaBonus(plan, card, action, board, engine.players[player], engine.turn, engine.phase, engine.arenaInterrupted?.[player], tracker.previousArenaCard)
-    + routeValue(plan, card, action, engine.players[player], board)
-    + familyValue(plan, card, action, engine.players[player], board)
+  const strategy = (card, action) =>
+    arenaBonus(plan, card, action, board, engine.players[player], engine.turn, engine.phase, engine.arenaInterrupted?.[player], tracker.previousArenaCard) +
+    routeValue(plan, card, action, engine.players[player], board) +
+    familyValue(plan, card, action, engine.players[player], board) +
+    genericSynergyBonus(plan, card, action, board, engine.players[player]) -
     // Prefer a different legal line after a negation, without banning retries.
-    - (action === "activate" && plan?.families?.size && engine.arenaInterrupted?.[player]?.has(card?.name) ? 1700 : 0);
+    (action === "activate" && plan?.families?.size && engine.arenaInterrupted?.[player]?.has(card?.name) ? 1700 : 0);
   // Preserve OCGCore indices even when all five Exodia pieces must stay in hand.
   const canCommit = (item, setting = false) => {
     const card = getCardInfo(engine, item.code);
     return !isProtectedPiece(plan, card?.name) && worthSummoning(engine, player, board, card, setting);
   };
-  const canSetMonster = prompt.monster_sets.some(item => canCommit(item, true));
-  const fallbackSummon = prompt.summons.findIndex(item => canCommit(item));
+  const bestDefSet = pickBestDefensiveSet(engine, player, board, plan, prompt, canCommit);
+  const canSetMonster = bestDefSet.index >= 0;
+  const fallbackSummon = prompt.summons.findIndex((item) => {
+    if (!canCommit(item)) return false;
+    const c = getCardInfo(engine, item.code);
+    const r = getCardRoles(c);
+    if (r.isHandtrap || r.isBattleHandtrap || r.isHandOnlyEngine) return false;
+    return true;
+  });
   let holdCombo = false;
   const moves = [];
   const addMove = (action, index, score, key = null) => {
@@ -1342,7 +1527,20 @@ function pickIdleCmd(engine, prompt, collectOnly = false) {
             (/(?:when|if) this card is (?:link|synchro|xyz|fusion) summoned/i.test(lowDesc) &&
               /\b(?:add 1|special summon|set 1|draw \d|send 1)\b/i.test(lowDesc)));
 
-        // Hard anti-downgrade gate: NEVER sacrifice stronger boards into weaker Link/Extra monsters!
+        // Hard anti-downgrade gate: NEVER sacrifice stronger boards or live negates/floodgates into weaker Extra monsters!
+        const nonMaterialOwnCount = board.ownMonAtks.filter((m) => {
+          const mr = getCardRoles(m.card);
+          return !m.faceDown && !mr.isOmniNegate && !mr.isFloodgate;
+        }).length;
+        const wouldConsumeProtection =
+          board.hasBoardLead &&
+          !roles.isOmniNegate &&
+          !roles.isFloodgate &&
+          !comboAdvice.allowOverride &&
+          nonMaterialOwnCount < req &&
+          board.ownMonAtks.some((m) => !m.faceDown && (getCardRoles(m.card).isOmniNegate || getCardRoles(m.card).isFloodgate));
+        if (wouldConsumeProtection) return;
+
         if (!isEliteBoss) {
           // Link monsters cannot enter Defense Position: avoid making a weak Link when behind with no payoff/follow-up
           if (
@@ -1447,6 +1645,7 @@ function pickIdleCmd(engine, prompt, collectOnly = false) {
   // 3. Normal Summon strongest ATK monster (or combo starter / Tuner when Extra Deck / on-summon effect is present)
   const threat = board.maxOppAtk;
   const hasExtraDeck = (engine.players[player]?.fusionDeck?.length || 0) > 0;
+  const hasLink1Extra = (engine.players[player]?.fusionDeck || []).some((f) => Number(f?.linkRating || 0) === 1);
   if (!holdHandAsFallback) {
     prompt.summons.forEach((s, idx) => {
       if (!canCommit(s)) return;
@@ -1455,33 +1654,97 @@ function pickIdleCmd(engine, prompt, collectOnly = false) {
       const def = Number(c?.def || 0);
       const level = Number(c?.level || 0);
       const lowDesc = (c?.desc || "").toLowerCase();
-      const isFlip = lowDesc.includes("flip:");
-      if (isFlip) return;
+      const roles = getCardRoles(c);
+      if (roles.isFlip) return;
+
+      const copiesInHand = (engine.players[player]?.hand || []).filter((h) => h?.name === c?.name).length;
+
+      // Never Normal Summon battle handtraps (Kuriboh / Battle Fader / Swift Scarecrow / Gorz) unless exact lethal!
+      if (roles.isBattleHandtrap) {
+        const exactLethalPush =
+          atk > 0 &&
+          board.oppCount === 0 &&
+          board.oppThreatStCount === 0 &&
+          (board.projectedDamage || 0) + atk >= board.oppLp;
+        if (!exactLethalPush) return;
+      }
+
+      // Never Normal Summon hand-only engine monsters (King of the Swamp / Junk Converter / Illusion of Chaos)
+      // when their hand effect is live or when we don't have a real Extra Deck comeback climb!
+      if (roles.isHandOnlyEngine) {
+        const hasHandAct = (prompt.activates || []).some((a) => a.location === OcgLocation.HAND && a.code === s.code);
+        if (hasHandAct) return;
+        const canClimbComeback = !board.hasBoardLead && board.ownCount >= 1 && hasExtraDeck;
+        if (!canClimbComeback) return;
+      }
+
+      // Disruption handtraps (Ash, Veiler, Maxx "C", Ghost Ogre, Ghost Belle, Droll, Lancea, Skull Meister):
+      // NEVER treat them as generic Lv<=4 combo starters!
+      let handtrapOpportunityPenalty = 0;
+      if (roles.isHandtrap) {
+        if (atk >= 1600) {
+          const usefulBeater =
+            !board.hasStrongLead &&
+            (copiesInHand >= 2 || board.oppLp <= 3400 || (board.oppCount > 0 && atk > board.maxOppAtk));
+          if (!usefulBeater) return;
+          handtrapOpportunityPenalty = 220;
+        } else {
+          const synchroComeback =
+            !board.hasBoardLead &&
+            Boolean(c?.isTuner) &&
+            board.ownCount >= 1 &&
+            Boolean(plan?.extraProfile?.hasSynchro);
+          if (!synchroComeback) return;
+          handtrapOpportunityPenalty = 420;
+        }
+      }
+
       const hasNormalSummonTrigger =
         lowDesc.includes("normal summon") ||
         lowDesc.includes("when this card is summoned") ||
         lowDesc.includes("if this card is summoned");
-      const isComboStarter = hasNormalSummonTrigger || (hasExtraDeck && (Boolean(c?.isTuner) || level <= 4));
-      const roles = getCardRoles(c);
+      const cond = inspectMonsterComboReadiness(c, engine.players[player], board, hasLink1Extra);
       const comboNormal = getComboNormalSummonBonus(engine, c, player);
       if (comboNormal < -200) return;
-      const hasLink1Extra = (engine.players[player]?.fusionDeck || []).some((f) => Number(f?.linkRating || 0) === 1);
-      if (roles.isHandtrap && atk <= 500 && board.ownCount === 0 && !hasLink1Extra && prompt.special_summons.length === 0) {
+
+      const isCoreStarter =
+        !roles.isHandtrap &&
+        !roles.isBattleHandtrap &&
+        !roles.isHandOnlyEngine &&
+        (roles.isStarter || hasNormalSummonTrigger || comboNormal > 0 || (plan?.scores?.get(c?.name) || 0) >= 80);
+
+      // Advantage preservation ("có lợi thế khi chưa cần dùng tới combo"):
+      // When already dominating with 2+ face-up monsters, hold 1-card core starters in hand as Wave-2 insurance!
+      if (mods.overextendGuard && board.hasStrongLead && board.ownFaceUpCount >= 2 && isCoreStarter) {
         return;
       }
+
       const oppAtkThreat = board.maxOppFaceUpAtk || 0;
+      // Hold unready conditional combo starters / dead lone Tuners instead of throwing them naked onto the board!
+      if (cond.worthHoldingForCombo && atk < Math.max(1500, oppAtkThreat)) {
+        return;
+      }
+
+      const isComboStarter =
+        !roles.isHandtrap &&
+        !roles.isBattleHandtrap &&
+        !roles.isHandOnlyEngine &&
+        !cond.worthHoldingForCombo &&
+        (hasNormalSummonTrigger || (hasExtraDeck && (Boolean(c?.isTuner) || (level <= 4 && (board.ownCount >= 1 || hasLink1Extra || prompt.special_summons.length > 0)))));
+
       // When facing a bigger face-up threat, Set passive/battle floaters & dead starters face-down instead of bleeding LP!
       if (oppAtkThreat > 0 && atk < oppAtkThreat && canSetMonster) {
         if (!canNormalSummonComboOutOfTrouble(engine, c, player, prompt, board)) return;
       }
-      if (atk >= 1100 || (atk >= def && atk >= threat) || isComboStarter || roles.isStarter || comboNormal > 0) {
+      if (atk >= 1100 || (atk >= def && atk >= threat && atk > 0) || isComboStarter || (roles.isStarter && !cond.worthHoldingForCombo) || comboNormal > 0 || handtrapOpportunityPenalty > 0) {
         const aggroNm = (atk >= 2400 || roles.isMultiAttack || roles.isPiercing) ? mods.aggroSummonBonus : 0;
         const summonScore =
-          Math.max(atk, (isComboStarter || roles.isStarter) ? 1450 : atk) +
-          (hasNormalSummonTrigger ? 420 : 0) +
-          (hasExtraDeck && c?.isTuner ? 260 : 0) +
+          Math.max(atk, (isComboStarter || (roles.isStarter && !cond.worthHoldingForCombo)) ? 1450 : atk) +
+          (hasNormalSummonTrigger && !cond.worthHoldingForCombo ? 420 : 0) +
+          (hasExtraDeck && c?.isTuner && !roles.isHandtrap && !cond.worthHoldingForCombo ? 260 : 0) +
           comboNormal +
-          aggroNm;
+          aggroNm -
+          handtrapOpportunityPenalty;
         addMove(
           SelectIdleCMDAction.SELECT_SUMMON,
           idx,
@@ -1492,28 +1755,18 @@ function pickIdleCmd(engine, prompt, collectOnly = false) {
   }
   // When trailing on board, include best defensive Set in search so lookahead can fold fizzling starters into Defense!
   if (!holdHandAsFallback && board.maxOppFaceUpAtk > board.maxOwnAtk && canSetMonster && board.ownCount < 5) {
-    let bestSetIdx = 0;
-    let bestSetVal = -1;
-    let bestDef = 0;
-    let bestIsFlip = false;
-    prompt.monster_sets.forEach((s, idx) => {
-      if (!canCommit(s, true)) return;
-      const mc = getCardInfo(engine, s.code);
-      const md = String(mc?.desc || "").toLowerCase();
-      const isFlip = md.includes("flip:");
-      const isBattleFloat = /destroyed by battle|damage calculation|damage step|when this card is attacked/.test(md);
-      const sc = Number(mc?.def || 0) + (isFlip ? 500 : 0) + (isBattleFloat ? 350 : 0);
-      if (sc > bestSetVal) {
-        bestSetVal = sc;
-        bestSetIdx = idx;
-        bestDef = Number(mc?.def || 0);
-        bestIsFlip = isFlip;
-      }
-    });
+    const mc = getCardInfo(engine, prompt.monster_sets[bestDefSet.index].code);
+    const mr = getCardRoles(mc);
+    const bestDef = Number(mc?.def || 0);
     addMove(
       SelectIdleCMDAction.SELECT_MONSTER_SET,
-      bestSetIdx,
-      1050 + Math.round(Math.min(2400, bestDef) * 0.45) + (bestIsFlip ? 450 : 0) + (board.ownLp <= 3000 ? 350 : 0),
+      bestDefSet.index,
+      1050 +
+        Math.round(Math.min(2400, bestDef) * 0.45) +
+        (mr.isFlip ? 450 : 0) +
+        (mr.isBattleSafe ? 380 : 0) +
+        (mr.isFloater ? 260 : 0) +
+        (board.ownLp <= 3000 ? 350 : 0),
       "mset"
     );
   }
@@ -1548,58 +1801,47 @@ function pickIdleCmd(engine, prompt, collectOnly = false) {
       tracker.idleActions++;
       return move.response;
     }
-    // All explored combo lines lose material. Still consider setting defenses.
+    // All explored combo lines lose material or advantage. Preserve board/hand; only set defense if exposed.
     holdCombo = true;
   }
 
-  // 4. Monster Set (high DEF or flip monster, or weak monster — skipped if holding Plan B hand on strong lead)
-  if (!holdHandAsFallback && canSetMonster && board.ownCount < 5) {
-    // Don't waste a Normal Summon setting a weak non-flip monster when we already hold a strong board
-    const shouldSet = !board.hasStrongLead || board.ownCount < 2;
+  // 4. Monster Set (purpose-built Flip/Wall/Floater, expendable blocker, or desperation wall — never waste handtraps/unready starters!)
+  const skipPostHoldMonsterCommit = holdCombo && (board.hasBoardLead || board.ownCount >= 1);
+  if (!holdHandAsFallback && !skipPostHoldMonsterCommit && canSetMonster && board.ownCount < 5) {
+    const shouldSet =
+      !board.hasBoardLead ||
+      board.ownCount === 0 ||
+      (!board.hasStrongLead && bestDefSet.score >= 1800);
     if (shouldSet) {
-      let bestSetIdx = 0;
-      let bestSetScore = -1;
-      prompt.monster_sets.forEach((s, idx) => {
-        if (!canCommit(s, true)) return;
-        const c = getCardInfo(engine, s.code);
-        const isFlip = (c?.desc || "").toLowerCase().includes("flip:");
-        const sc = Number(c?.def || 0) + (isFlip ? 500 : 0);
-        if (sc > bestSetScore) {
-          bestSetScore = sc;
-          bestSetIdx = idx;
-        }
-      });
       tracker.idleActions++;
-      return { type: OcgResponseType.SELECT_IDLECMD, action: SelectIdleCMDAction.SELECT_MONSTER_SET, index: bestSetIdx };
+      return { type: OcgResponseType.SELECT_IDLECMD, action: SelectIdleCMDAction.SELECT_MONSTER_SET, index: bestDefSet.index };
     }
   }
 
-  // 5. Fallback Normal Summon if field is empty — still allow live combo answers, Set passive/dead monsters!
-  if (board.ownCount === 0 && fallbackSummon >= 0) {
+  // 5. Fallback Normal Summon if field is empty — never summon handtraps/hand-engines or feed weak ATK into bigger threats!
+  if (!holdCombo && board.ownCount === 0 && fallbackSummon >= 0) {
     const oppAtkThreat = board.maxOppFaceUpAtk || 0;
     const hasThreatMatchOrCombo = prompt.summons.some((s) => {
       if (!canCommit(s)) return false;
       const c = getCardInfo(engine, s.code);
+      const r = getCardRoles(c);
+      if (r.isHandtrap || r.isBattleHandtrap || r.isHandOnlyEngine) return false;
       return Number(c?.atk || 0) >= oppAtkThreat || canNormalSummonComboOutOfTrouble(engine, c, player, prompt, board);
     });
-    if (oppAtkThreat > 0 && !hasThreatMatchOrCombo && canSetMonster) {
-      let bestSetIdx = 0;
-      let bestSetScore = -1;
-      prompt.monster_sets.forEach((s, idx) => {
-        if (!canCommit(s, true)) return;
-        const c = getCardInfo(engine, s.code);
-        const isFlip = (c?.desc || "").toLowerCase().includes("flip:");
-        const sc = Number(c?.def || 0) + (isFlip ? 500 : 0);
-        if (sc > bestSetScore) {
-          bestSetScore = sc;
-          bestSetIdx = idx;
-        }
-      });
-      tracker.idleActions++;
-      return { type: OcgResponseType.SELECT_IDLECMD, action: SelectIdleCMDAction.SELECT_MONSTER_SET, index: bestSetIdx };
+    if (oppAtkThreat > 0 && !hasThreatMatchOrCombo) {
+      if (canSetMonster) {
+        tracker.idleActions++;
+        return { type: OcgResponseType.SELECT_IDLECMD, action: SelectIdleCMDAction.SELECT_MONSTER_SET, index: bestDefSet.index };
+      }
+      // No safe attacker and no valid defender to Set (e.g. only handtraps/battle-handtraps/unready combo piece at healthy LP): hold in hand!
+    } else {
+      const fbCard = getCardInfo(engine, prompt.summons[fallbackSummon].code);
+      const fbCond = inspectMonsterComboReadiness(fbCard, engine.players[player], board, hasLink1Extra);
+      if (!(fbCond.worthHoldingForCombo && Number(fbCard?.atk || 0) < Math.max(1500, oppAtkThreat))) {
+        tracker.idleActions++;
+        return { type: OcgResponseType.SELECT_IDLECMD, action: SelectIdleCMDAction.SELECT_SUMMON, index: fallbackSummon };
+      }
     }
-    tracker.idleActions++;
-    return { type: OcgResponseType.SELECT_IDLECMD, action: SelectIdleCMDAction.SELECT_SUMMON, index: fallbackSummon };
   }
 
   // 6. Position Changes (Flip Summon or ATK/DEF posture optimization once per monster)
@@ -1991,6 +2233,7 @@ function pickSelectCard(engine, prompt) {
       score = -scoreCardKeepValue(engine, c, info);
       if (!isOpp && c.location === OcgLocation.HAND && (hint === 501 || hint === 504)) {
         score += routeValue(engine.aiPlans?.[player], info, "cost", engine.players[player]);
+        score += genericSynergyBonus(engine.aiPlans?.[player], info, "cost", state, engine.players[player]);
       }
     } else if (isOffensive) {
       const roles = getCardRoles(info);
@@ -2013,6 +2256,7 @@ function pickSelectCard(engine, prompt) {
           score += arenaBonus(engine.aiPlans?.[player], info, "search");
           score += routeValue(engine.aiPlans?.[player], info, "search", engine.players[player]);
           score += planBonus(engine.aiPlans?.[player], info, "search", undefined, engine.players[player]);
+          score += genericSynergyBonus(engine.aiPlans?.[player], info, "search", undefined, engine.players[player]);
         }
         if ((engine.players[player]?.hand || []).some((h) => h?.name === info?.name)) {
           score -= 1600;
