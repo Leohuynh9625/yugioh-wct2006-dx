@@ -1,7 +1,7 @@
 import { RATE, renderCue } from "./duel_sfx.js";
 
 /**
- * Zero-asset procedural WebAudio SFX & subtle duel ambience for WCT 2006 HD.
+ * Soft V2 WAV effects with procedural WebAudio fallback for WCT 2006 HD.
  */
 
 // Linear trims for 400 ms momentary loudness at the default SFX volume.
@@ -14,6 +14,20 @@ const CUE_LEVELS = {
   directRush: 1.24, direct: .69, directHeavy: .7, finish: .76,
 };
 
+const VARIANTS = { draw: 3, discard: 2, set: 2, flip: 2, impact: 2, heavy: 2 };
+const ATTRIBUTES = ["earth", "water", "fire", "wind", "light", "dark", "divine"];
+const SUMMON_KINDS = ["fusion", "synchro", "xyz", "pendulum", "link"];
+const SCREENS = ["hub", "campaign", "deck", "shop", "gallery", "arena", "settings", "duel"];
+const SAMPLE_KEYS = [
+  "hover", "click", ...SCREENS.map(screen => `screen_${screen}`),
+  ...Object.keys(CUE_LEVELS), "shuffle", "handShuffle", "discard", "mill", "land", "landHeavy", "landBoss", "lpTick", "recover", "packRip", "packRare",
+  "victory", "defeat", "tributeSoul", "banish", "controlSteal", "equipAttach",
+  "pharaohReady", "pharaohAwaken", ...SUMMON_KINDS,
+  ...Object.entries(VARIANTS).flatMap(([key, count]) =>
+    Array.from({ length: count - 1 }, (_, i) => `${key}_${i + 2}`)),
+  ...ATTRIBUTES.flatMap(attr => [`impact_${attr}`, `heavy_${attr}`]),
+];
+
 class SoundEngine {
   constructor() {
     this.ctx = null;
@@ -21,16 +35,46 @@ class SoundEngine {
     this.volume = 0.65;
     this.lastHoverAt = 0;
     this.cues = new Map();
+    this.samples = new Map();
+    this.variantIndex = new Map();
     this.sfxBus = null;
+  }
+
+  // Decode ahead of playback, limiting concurrent requests to the local server.
+  // Never replay a late sample over the synth that already covered its event.
+  async _preloadSamples(ctx) {
+    const pending = SAMPLE_KEYS.values();
+    const worker = async () => {
+      for (const key of pending) {
+        try {
+          const response = await fetch(`/assets/sfx/${key}.wav`);
+          if (!response.ok) continue;
+          const buffer = await ctx.decodeAudioData(await response.arrayBuffer());
+          this.samples.set(key, buffer);
+        } catch {
+          // Missing, offline or undecodable: leave this key on its procedural fallback.
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: 4 }, worker));
+  }
+
+  _prepareCtx() {
+    if (this.ctx || this.muted || typeof window === "undefined") return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    try {
+      this.ctx = new AC();
+    } catch {
+      return;
+    }
+    this.samplesReady = this._preloadSamples(this.ctx);
   }
 
   _ensureCtx() {
     if (this.muted) return null;
-    if (!this.ctx) {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return null;
-      this.ctx = new AC();
-    }
+    this._prepareCtx();
+    if (!this.ctx) return null;
     if (this.ctx.state === "suspended") {
       this.ctx.resume().catch(() => {});
     }
@@ -39,6 +83,7 @@ class SoundEngine {
 
   setMuted(m) {
     this.muted = Boolean(m);
+    this._prepareCtx();
     this._syncSfxVolume();
     if (typeof bgm !== "undefined") bgm.syncOutput();
   }
@@ -62,6 +107,7 @@ class SoundEngine {
     const now = performance.now();
     if (now - this.lastHoverAt < 55) return;
     this.lastHoverAt = now;
+    if (this._playSample("hover")) return;
     const node = this._gain(.74);
     if (!node) return;
     const { ctx, g } = node;
@@ -77,6 +123,7 @@ class SoundEngine {
   }
 
   click() {
+    if (this._playSample("click")) return;
     const node = this._gain(.56);
     if (!node) return;
     const { ctx, g } = node;
@@ -112,7 +159,29 @@ class SoundEngine {
     return this.sfxBus;
   }
 
+  _playSample(key, durationMs) {
+    if (this.muted) return false;
+    const count = VARIANTS[key];
+    let buffer;
+    if (count) {
+      const index = this.variantIndex.get(key) || 0;
+      buffer = this.samples.get(index ? `${key}_${index + 1}` : key);
+      if (buffer || this.samples.has(key)) this.variantIndex.set(key, (index + 1) % count);
+    }
+    buffer ??= this.samples.get(key);
+    if (!buffer) return false;
+    const ctx = this._ensureCtx();
+    if (!ctx) return false;
+    const voice = ctx.createBufferSource();
+    voice.buffer = buffer;
+    if (durationMs > 0) voice.playbackRate.value = buffer.duration * 1000 / durationMs;
+    voice.connect(this._output(ctx));
+    voice.start();
+    return true;
+  }
+
   _cue(name) {
+    if (this._playSample(name)) return;
     const ctx = this._ensureCtx();
     if (!ctx) return;
     if (!this.cues.has(name)) {
@@ -133,9 +202,33 @@ class SoundEngine {
 
   draw() { this._cue("draw"); }
   setCard() { this._cue("set"); }
+  discard() { if (!this._playSample("discard")) this.cardFlip(); }
+  mill() { if (!this._playSample("mill")) this.cardFlip(); }
+  handShuffle(durationMs) {
+    if (!this._playSample("handShuffle", durationMs)) this.shuffle(durationMs, 5);
+  }
+
+  // Triggered on board contact, independent of the summon sound at launch.
+  summonLand(force = 0) {
+    const key = force >= .65 ? "landBoss" : force > 0 ? "landHeavy" : "land";
+    if (this._playSample(key)) return;
+    const node = this._gain(.26 + .13 * force);
+    if (!node) return;
+    const { ctx, g } = node;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    osc.frequency.setValueAtTime(158, t);
+    osc.frequency.exponentialRampToValueAtTime(72 - 24 * force, t + .05);
+    g.gain.exponentialRampToValueAtTime(.0001, t + .18 + .14 * force);
+    osc.connect(g);
+    osc.start(t);
+    osc.stop(t + .34);
+  }
+
   ritualSummon() { this._cue("ritual"); }
 
   shuffle(durationMs, packets) {
+    if (this._playSample("shuffle", durationMs)) return;
     const node = this._gain(1.15);
     if (!node) return;
     const { ctx, g } = node;
@@ -176,11 +269,17 @@ class SoundEngine {
   directRush() { this._cue("directRush"); }
   directHit(heavy = false) { this._cue(heavy ? "directHeavy" : "direct"); }
 
-  attackImpact(heavy = false) { this._cue(heavy ? "heavy" : "impact"); }
+  attackImpact(heavy = false, attribute = "") {
+    const key = heavy ? "heavy" : "impact";
+    const attr = String(attribute).toLowerCase();
+    if (ATTRIBUTES.includes(attr) && this._playSample(`${key}_${attr}`)) return;
+    this._cue(key);
+  }
 
   shatter() { this._cue("break"); }
 
-  lpTick() {
+  lpTick(recover = false) {
+    if (this._playSample(recover ? "recover" : "lpTick")) return;
     const node = this._gain(.2);
     if (!node) return;
     const { ctx, g } = node;
@@ -194,6 +293,7 @@ class SoundEngine {
   }
 
   packRip(isRare = false) {
+    if (this._playSample(isRare ? "packRare" : "packRip")) return;
     const node = this._gain(.43);
     if (!node) return;
     const { ctx, g } = node;
@@ -211,6 +311,7 @@ class SoundEngine {
   }
 
   victory(won = true) {
+    if (this._playSample(won ? "victory" : "defeat")) return;
     const node = this._gain(.55);
     if (!node) return;
     const { ctx, g } = node;
@@ -252,6 +353,7 @@ class SoundEngine {
   cardFlip() { this._cue("flip"); }
 
   tributeSoul() {
+    if (this._playSample("tributeSoul")) return;
     const node = this._gain(.53);
     if (!node) return;
     const { ctx, g } = node;
@@ -268,9 +370,14 @@ class SoundEngine {
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
   }
 
-  specialSummon(isFusion = false) { this._cue(isFusion ? "boss" : "special"); }
+  specialSummon(isFusion = false, kind = "") {
+    const type = String(kind).toLowerCase();
+    if (SUMMON_KINDS.includes(type) && this._playSample(type)) return;
+    this._cue(isFusion ? "boss" : "special");
+  }
 
   banish() {
+    if (this._playSample("banish")) return;
     const node = this._gain(.49);
     if (!node) return;
     const { ctx, g } = node;
@@ -295,6 +402,7 @@ class SoundEngine {
   reveal() { this._cue("reveal"); }
 
   controlSteal() {
+    if (this._playSample("controlSteal")) return;
     const node = this._gain(.68);
     if (!node) return;
     const { ctx, g } = node;
@@ -359,6 +467,7 @@ class SoundEngine {
   finalBlow() { this._cue("finish"); }
 
   equipAttach() {
+    if (this._playSample("equipAttach")) return;
     const node = this._gain(.52);
     if (!node) return;
     const { ctx, g } = node;
@@ -375,6 +484,7 @@ class SoundEngine {
   }
 
   pharaohReady() {
+    if (this._playSample("pharaohReady")) return;
     const node = this._gain(.39);
     if (!node) return;
     const { ctx, g } = node;
@@ -391,6 +501,7 @@ class SoundEngine {
   }
 
   pharaohAwaken() {
+    if (this._playSample("pharaohAwaken")) return;
     const node = this._gain(0.28);
     if (!node) return;
     const { ctx, g } = node;
@@ -416,6 +527,7 @@ class SoundEngine {
    * feels seamless and masks any BGM crossfade / filter sweep.
    */
   screenTransition(screenName) {
+    if (this._playSample(SCREENS.includes(screenName) ? `screen_${screenName}` : "screen_hub")) return;
     // Match the different noise and tone envelopes across menu transitions.
     const levels = { campaign: 1.65, deck: 5.8, shop: 1.65, gallery: 3.4,
       arena: 3, settings: 8.2, duel: 1.25, hub: 3.8 };

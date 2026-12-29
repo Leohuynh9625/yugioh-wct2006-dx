@@ -42,17 +42,17 @@ function shortlist(moves, prompt, width) {
 }
 
 // A conservative Main 1 forecast, not a declaration of battle. A defender
-// consumes one attacker. A set card never contributes its hidden stats.
+// consumes one attacker. A set or hidden-masked card never contributes its hidden stats.
 function estimateDamage(fork, side, b) {
-  if (!b.ownMonAtks) return 0;
+  if (!b.ownMonAtks || b.cannotBattleThisTurn || b.battleDamageZeroed || fork._turnDamageZeroed?.[side]) return 0;
   const attacks = b.ownMonAtks.filter(m => !m.faceDown && m.pos === "ATK" && m.atk > 0 &&
     !/\bthis card cannot (?:declare an )?attack\b(?! directly)/i.test(m.card?.desc))
     .sort((a, b) => a.atk - b.atk);
   const blockers = [];
   let clear = true;
-  for (const m of fork.players[1 - side].monsters) {
+  for (const m of fork.players?.[1 - side]?.monsters || []) {
     if (!m) continue;
-    if (m.faceDown || /cannot be destroyed by battle|no battle damage|takes? (?:any|all) battle damage you/i.test(m.card?.desc)) {
+    if (m.faceDown || m._maskedHidden || /cannot be destroyed by battle|no battle damage|takes? (?:any|all) battle damage you/i.test(m.card?.desc)) {
       clear = false;
       continue;
     }
@@ -69,35 +69,54 @@ function estimateDamage(fork, side, b) {
   if (clear) {
     for (const m of attacks) if (!getCardRoles(m.card).isDirectAtkLock) damage += m.atk;
   }
+  if (b.battleDamageHalved || fork._turnDamageHalved?.[side]) {
+    damage = Math.floor(damage / 2);
+  }
   return damage;
 }
 
-// A negate without the discard or Xyz units to pay its cost is not live.
-// Score opponent face-up information only. Unknown draws count as cards only.
+// A negate or quick-disruption without the discard or Xyz units to pay its cost is not live.
+// Score opponent face-up public information only. Unknown draws count as cards only.
 function interaction(player, own, drawn) {
   let value = 0;
-  let discards = player.hand.length;
-  for (const m of player.monsters) {
-    if (!m || m.faceDown) continue;
+  let discards = player.hand?.length || 0;
+  for (const m of player.monsters || []) {
+    if (!m || m.faceDown || (!own && m._maskedHidden)) continue;
     const roles = getCardRoles(m.card);
     const desc = m.card?.desc || "";
-    if (roles.isFloodgate) value += 0.8;
-    if (!roles.isOmniNegate && !(/\bquick effect\b/i.test(desc) && roles.isRemoval)) continue;
-    const cost = desc.split(/[.\n]/).find(sentence => /negate|quick effect/i.test(sentence) && sentence.includes(";"))?.split(";")[0] || "";
-    const units = Number(cost.match(/detach (\d+)/i)?.[1] || 0);
-    if (units > (m.overlayCards?.length ?? 0)) continue;
-    const discard = Number(cost.match(/discard (\d+)/i)?.[1] || 0);
-    if (discard > discards) continue;
-    discards -= discard;
-    value += roles.isOmniNegate ? 1 : 0.6;
+    if (roles.isFloodgate) value += 0.85;
+    if (roles.isAttackFloodgate) value += 0.65;
+
+    const overlays = m.overlayCards?.length ?? 0;
+    const detachSentence = desc.split(/[.\n]/).find(sentence => /negate|quick effect|during either player's turn/i.test(sentence) && sentence.includes(";"))?.split(";")[0] || "";
+    const reqUnits = Number(detachSentence.match(/detach (\d+)/i)?.[1] || 0);
+    const reqDiscard = Number(detachSentence.match(/discard (\d+)/i)?.[1] || 0);
+    const canPayQuick = reqUnits <= overlays && reqDiscard <= discards;
+
+    if (roles.isQuickProtection) {
+      const needsDetachForProtect = /detach \d+[^.]*unaffected|detach \d+[^.]*cannot be destroyed/i.test(desc);
+      if (!needsDetachForProtect || overlays > 0) {
+        value += needsDetachForProtect ? 0.95 : 0.65;
+      }
+    }
+    // Check Xyz attached materials that grant a live quick pop when detached (e.g. Heavy Freight Train Derricrane under Super Dora).
+    if (overlays > 0 && Array.isArray(m.overlayCards) && (/\bquick effect\b|during either player's turn/i.test(desc))) {
+      const hasPopMat = m.overlayCards.some((oc) => getCardRoles(oc).isMaterialBonus && /destroy|banish|negate/i.test(oc?.desc || ""));
+      if (hasPopMat) value += 0.8;
+    }
+
+    if (!roles.isOmniNegate && !roles.isQuickDisruption && !(/\bquick effect\b/i.test(desc) && roles.isRemoval)) continue;
+    if (!canPayQuick) continue;
+    discards -= reqDiscard;
+    value += roles.isOmniNegate ? 1.05 : 0.7;
   }
-  for (const m of player.backrow) {
-    if (!m || (!own && m.faceDown)) continue;
+  for (const m of player.backrow || []) {
+    if (!m || (!own && (m.faceDown || m._maskedHidden))) continue;
     const r = getCardRoles(m.card);
-    if (r.isOmniNegate || r.isFloodgate || (r.isRemoval && m.card?.frameType === "trap")) value += 0.65;
+    if (r.isOmniNegate || r.isFloodgate || r.isAttackFloodgate || (r.isRemoval && m.card?.frameType === "trap")) value += 0.65;
   }
   if (own && !drawn) {
-    const answers = new Set(player.hand.filter(c => getCardRoles(c).isHandtrap).map(c => c.name));
+    const answers = new Set((player.hand || []).filter(c => getCardRoles(c).isHandtrap).map(c => c.name));
     value += 0.65 * answers.size;
   }
   return value;
@@ -110,7 +129,7 @@ function estimateIncomingCrackback(fork, side, b) {
   const oppAttackers = [];
   for (let z = 0; z < oppMonsters.length; z++) {
     const m = oppMonsters[z];
-    if (!m || m.faceDown) continue;
+    if (!m || m.faceDown || m._maskedHidden) continue;
     const desc = String(m.card?.desc || "");
     if (/\bthis card cannot (?:declare an )?attack\b(?! directly)/i.test(desc)) continue;
     const atk = Number(m.liveAtk ?? m.card?.atk ?? 0);
@@ -127,8 +146,14 @@ function estimateIncomingCrackback(fork, side, b) {
   if (!oppAttackers.length) return 0;
   oppAttackers.sort((a, x) => x.atk - a.atk);
 
-  // If our Battle Phase happens before opponent's next turn, remove threats our ready attackers strictly beat.
-  if (fork.phase === "MAIN1" && fork.pendingPrompt?.to_bp && (fork.turn ?? 2) > 1 && Array.isArray(b.ownMonAtks)) {
+  // Only remove threats our ready attackers strictly beat if our Battle Phase is actually open and unblocked this turn!
+  const canClearInBattle =
+    fork.phase === "MAIN1" &&
+    fork.pendingPrompt?.to_bp &&
+    !b.cannotBattleThisTurn &&
+    (fork.turn ?? 2) > 1 &&
+    Array.isArray(b.ownMonAtks);
+  if (canClearInBattle) {
     const ready = b.ownMonAtks
       .filter(
         (m) =>
@@ -156,12 +181,15 @@ function estimateIncomingCrackback(fork, side, b) {
   }
   if (!oppAttackers.length) return 0;
 
-  const ownMons = Array.isArray(b.ownMonAtks) ? b.ownMonAtks : [];
+  const selfWipeDoomed = Boolean(fork._turnEndSelfWipe?.[side]);
+  const ownMons = selfWipeDoomed ? [] : (Array.isArray(b.ownMonAtks) ? b.ownMonAtks : []);
   const vulnerableAtk = [];
   const walls = [];
   for (const m of ownMons) {
     const desc = String(m.card?.desc || "").toLowerCase();
-    const safe = desc.includes("cannot be destroyed by battle") || desc.includes("no battle damage");
+    const roles = getCardRoles(m.card);
+    const safe = desc.includes("cannot be destroyed by battle") || desc.includes("no battle damage") ||
+      (roles.isQuickProtection && (fork.players?.[side]?.monsters?.[m.zone]?.overlayCards?.length || 0) > 0);
     const isAtkPos = !m.faceDown && (m.pos === "ATK" || m.card?.frameType === "link");
     if (isAtkPos && !safe) {
       vulnerableAtk.push(Number(m.atk || 0));
@@ -176,7 +204,6 @@ function estimateIncomingCrackback(fork, side, b) {
 
   let damage = 0;
   for (const opp of oppAttackers) {
-    // Prefer punching a vulnerable ATK monster if it can be run over; otherwise break a wall or hit face.
     const vIdx = vulnerableAtk.findIndex((a) => opp.atk > a);
     if (vIdx >= 0) {
       damage += opp.atk - vulnerableAtk[vIdx];
@@ -197,13 +224,34 @@ function estimateIncomingCrackback(fork, side, b) {
   return damage;
 }
 
-function scorePosition(fork, side, evaluate, drawn, mods = null) {
-  if (fork.winner !== null) return fork.winner === side ? 1e6 : fork.winner === 1 - side ? -1e6 : 0;
-  const b = evaluate(fork, side, drawn);
-  const atkW = mods?.searchAtkWeight ?? 0.55;
-  const disruptW = mods?.searchDisruptionWeight ?? 700;
+export function scoreSearchPosition(fork, side, evaluate, drawn = 0, mods = null, milled = 0) {
+  if (fork.winner !== null && fork.winner !== undefined) {
+    return fork.winner === side ? 1e6 : fork.winner === 1 - side ? -1e6 : 0;
+  }
+  const b = evaluate(fork, side, drawn + milled);
+  const profileId = mods?.cfg?.profileId || "Standard";
+  const state = b.strategicState || (b.hasStrongLead ? "WINNING" : (b.maxOppAtk > (b.maxOwnAtk || 0) + 500 ? "LOSING" : "EQUAL"));
+
+  // Apex dynamically adapts weights to WINNING / EQUAL / LOSING state.
+  let atkW = mods?.searchAtkWeight ?? 0.55;
+  let disruptW = mods?.searchDisruptionWeight ?? 700;
+  let reserveScale = (mods?.searchReserveWeight ?? 260) / 260;
+  if (profileId === "Apex") {
+    if (state === "WINNING") {
+      disruptW = Math.round(disruptW * 1.12);
+      reserveScale *= 1.25;
+    } else if (state === "LOSING") {
+      atkW = Number((atkW * 1.12).toFixed(3));
+      reserveScale *= 0.75;
+    }
+  } else if (profileId === "Sentinel" && state === "WINNING") {
+    reserveScale *= 1.25;
+  } else if (profileId === "Juggernaut" && !b.cannotBattleThisTurn) {
+    atkW = Number((atkW * 1.08).toFixed(3));
+  }
+
   const brPenalty = b.oppStCount > 0 ? Math.round((mods?.searchBackrowCautionPenalty || 0) * Math.min(2, b.oppStCount) * 0.35) : 0;
-  // Penalize leaving weak face-up Attack-Position monsters exposed to a larger face-up enemy monster, and reward DEF walls.
+
   let exposurePenalty = 0;
   let defWallBonus = 0;
   if (b.maxOppFaceUpAtk > 0 && Array.isArray(b.ownMonAtks)) {
@@ -227,20 +275,35 @@ function scorePosition(fork, side, evaluate, drawn, mods = null) {
       exposurePenalty += 9000;
     }
   }
-  const damage = fork.pendingPrompt?.to_bp ? (b.projectedDamage ?? estimateDamage(fork, side, b)) : 0;
-  const attack = damage >= b.oppLp && damage > 0 && !b.oppStCount ? 30000 :
-    Math.min(damage, b.oppLp) * (b.oppStCount ? 0.2 : 0.4);
+
+  const canDealDamageThisTurn =
+    Boolean(fork.pendingPrompt?.to_bp) &&
+    !b.cannotBattleThisTurn &&
+    !b.battleDamageZeroed &&
+    !fork._turnDamageZeroed?.[side];
+  const rawDamage = canDealDamageThisTurn ? (b.projectedDamage ?? estimateDamage(fork, side, b)) : 0;
+  const damage = (b.battleDamageHalved || fork._turnDamageHalved?.[side]) ? Math.floor(rawDamage / 2) : rawDamage;
+  const threatBackrow = b.oppThreatStCount ?? b.oppStCount ?? 0;
+  const reliableLethal = damage >= b.oppLp && damage > 0 && threatBackrow === 0;
+  const attack = reliableLethal ? 30000 :
+    Math.min(damage, b.oppLp || 0) * (threatBackrow ? 0.2 : 0.42);
+
+  // Delayed End-Phase self-wipe guard (e.g. Limiter Removal activated in Main Phase 1!):
+  // If an End-Phase mass self-wipe is active without guaranteed immediate lethal, penalize heavily
+  // and zero out transient ATK inflation so Main Phase 1 search is never tricked by temporary doubled ATK.
+  const selfWipeActive = Boolean(fork._turnEndSelfWipe?.[side] || b.selfWipeActive);
+  const selfWipePenalty = selfWipeActive && !reliableLethal ? (15000 + (b.ownCount || 0) * 1400) : 0;
+
   const own = fork.players?.[side];
   const other = fork.players?.[1 - side];
   const disruption = own && other
-    ? interaction(own, true, drawn) - interaction(other, false, false)
-    : b.ownDisruptionCount;
+    ? interaction(own, true, drawn + milled) - interaction(other, false, false)
+    : (b.ownDisruptionCount || 0);
 
-  // Lethal crackback guard: heavily penalize lines that leave us dead next turn to visible opponent attackers.
   let crackbackPenalty = 0;
   if (attack < 30000 && b.ownLp > 0) {
     const hasBattleHandtrap =
-      !drawn &&
+      !(drawn + milled) &&
       Array.isArray(own?.hand) &&
       own.hand.some((c) => c && getCardRoles(c).isBattleHandtrap);
     if (!hasBattleHandtrap) {
@@ -253,29 +316,40 @@ function scorePosition(fork, side, evaluate, drawn, mods = null) {
     }
   }
 
-  // Board advantage retention bonus: preserve winning boards instead of trading down.
-  const leadBonus = (b.hasBoardLead ? 360 : 0) + (b.hasStrongLead ? 260 : 0);
+  const leadBonus = (b.hasBoardLead ? 360 : 0) + (b.hasStrongLead ? 300 : 0);
 
-  // DEF and set monsters contribute survivability but cannot deal their ATK this turn.
-  const pressure = b.ownAttackReadyAtk == null ? b.ownAtkSum :
-    b.ownAttackReadyAtk + (b.ownAtkSum - b.ownAttackReadyAtk) * 0.4;
-  // Arena goals supplement the common evaluation. Never score the identity of a future draw.
+  const effectiveOwnAtkSum = selfWipeActive ? 0 : b.ownAtkSum;
+  const effectiveReadyAtk = selfWipeActive ? 0 : b.ownAttackReadyAtk;
+  const pressure = effectiveReadyAtk == null ? effectiveOwnAtkSum :
+    effectiveReadyAtk + (effectiveOwnAtkSum - effectiveReadyAtk) * 0.4;
+
+  // Tactical non-ATK board value (towers like Super Dora, attached Derricrane quick-pop, live floaters)
+  const tacticalDelta = (selfWipeActive ? 0 : (b.ownTacticalBonus || 0)) - (b.oppTacticalBonus || 0);
+  // GY recovery & follow-up value (skipped for newly milled random top-deck cards)
+  const gyDelta = ((milled ? 0 : (b.ownGyRecoveryScore || 0)) - (b.oppGyThreatScore || 0)) *
+    ((mods?.searchGyRecoveryWeight ?? 180) / 180);
+  // Next-turn hand reserve bonus (avoid burning entire hand to 0 when already winning, except Infernity)
+  const isInfernity = Boolean(fork.aiPlans?.[side]?.families?.has("infernity"));
+  const reserveBonus = isInfernity ? 0 : Math.round((b.ownReserveScore || 0) * reserveScale);
+
   const arena = fork.aiPlans?.[side]?.arena;
   let goal = 0;
   if (arena) {
-    if (arena.style === "burn") goal += (8000-b.oppLp)*0.65;
-    if (arena.style === "mill") goal -= fork.players[1-side].deck.length*155;
-    if (arena.style === "exodia" && !drawn) {
-      const held = new Set(fork.players[side].hand.map(c=>c.name).filter(name=>arena.finishers.has(name)));
-      goal += held.size*1700;
+    if (arena.style === "burn") goal += (8000 - b.oppLp) * 0.65;
+    if (arena.style === "mill") goal -= (fork.players?.[1 - side]?.deck?.length || 0) * 155;
+    if (arena.style === "exodia" && !(drawn + milled)) {
+      const held = new Set((fork.players?.[side]?.hand || []).map(c => c.name).filter(name => arena.finishers.has(name)));
+      goal += held.size * 1700;
     }
-    if (fork.turn===1) goal += disruption*260;
-    else if (b.oppCount===0 && !b.oppStCount) goal += damage*arena.scores.otk*0.002;
+    if (fork.turn === 1) goal += disruption * 260;
+    else if (b.oppCount === 0 && !b.oppStCount) goal += damage * arena.scores.otk * 0.002;
   }
-  return goal + attack + leadBonus + (b.ownLp - b.oppLp) * 0.32 + (pressure - b.oppAtkSum) * atkW
+  return goal + attack + leadBonus + tacticalDelta + gyDelta + reserveBonus
+    + (b.ownLp - b.oppLp) * 0.32 + (pressure - b.oppAtkSum) * atkW
     + (b.ownCount - b.oppCount) * 380 + (b.ownHandCount - b.oppHandCount) * 550
     + (b.ownStCount - b.oppStCount) * 320 + disruption * disruptW
-    + (b.maxOwnAtk > b.maxOppAtk && b.oppCount ? 500 : 0) + defWallBonus - brPenalty - exposurePenalty - crackbackPenalty;
+    + (b.maxOwnAtk > b.maxOppAtk && b.oppCount && !selfWipeActive ? 500 : 0) + defWallBonus
+    - brPenalty - exposurePenalty - crackbackPenalty - selfWipePenalty;
 }
 
 function advance(line, move, side, api, deadline) {
@@ -308,58 +382,75 @@ export function searchMainPhase(engine, prompt, moves, tracker, api) {
   const first = moves[0];
   const mods = getTacticalModifiers(engine, prompt.player);
   const budgetMs = engine.getAiConfig ? engine.getAiConfig(prompt.player).searchMs : engine.aiSearchMs;
-  const maxDepth = Math.max(1, Math.min(4, mods.cfg?.maxDepth ?? 4));
   const histLen = engine._responseHistory?.length || 0;
+  const lateTurn = histLen > 220 || (tracker.idleActions || 0) >= 7;
+  const maxDepth = Math.max(1, Math.min(4, lateTurn ? Math.min(2, mods.cfg?.maxDepth ?? 4) : (mods.cfg?.maxDepth ?? 4)));
   const cfgWidth = mods.cfg?.searchWidth ?? 3;
-  const width = Math.max(2, Math.min(4, histLen > 150 ? 2 : histLen > 85 ? Math.min(3, cfgWidth) : cfgWidth));
-  // Include keeping the current board as an alternative to spending combo
-  // pieces or throwing away an existing board lead.
+  const width = Math.max(2, Math.min(4, lateTurn ? 2 : histLen > 150 ? 2 : histLen > 85 ? Math.min(3, cfgWidth) : cfgWidth));
+
+  // Include keeping the current board (PASS / TO_BP / TO_EP) as a first-class strategic option
+  // whenever exiting Main Phase 1 is legal.
   const canExitPhase = Boolean(prompt.to_bp || prompt.to_ep);
   const boardNow = canExitPhase ? api.evaluate(engine, prompt.player, 0) : null;
-  const hasLeadNow = Boolean(boardNow?.hasBoardLead || boardNow?.hasStrongLead);
+  const hasLeadNow = Boolean(boardNow?.hasBoardLead || boardNow?.hasStrongLead || boardNow?.strategicState === "WINNING");
   const pureOptionalMoves =
     moves.length > 0 && moves.every(m => [Idle.SELECT_ACTIVATE, Idle.SELECT_SPECIAL_SUMMON].includes(m.response.action));
-  const canHold = canExitPhase && moves.length > 0 && (pureOptionalMoves || hasLeadNow);
+  const canHold = canExitPhase && moves.length > 0 && (pureOptionalMoves || hasLeadNow || (boardNow?.ownCount || 0) >= 1);
+
   if (!budgetMs || !engine.aiPlans?.[prompt.player] || engine.phase !== "MAIN1" ||
-      engine.pendingPrompt !== prompt || tracker.idleActions >= 7 || (!canHold && !canExitPhase && moves.length < 2) ||
+      engine.pendingPrompt !== prompt || tracker.idleActions >= 13 || (!canHold && !canExitPhase && moves.length < 2) ||
       (!canHold && moves.length < 2 && !(canExitPhase && moves.length === 1 && (boardNow?.ownLp || 0) > 0 && (boardNow?.maxOppFaceUpAtk || 0) > 0)) ||
-      histLen > 260 || engine.coreErrors.length) return first;
+      histLen > 520 || engine.coreErrors.length) return first;
   const roots = shortlist(moves, prompt, width);
   if (!canHold && roots.length < 2 && !(canExitPhase && roots.length === 1 && (boardNow?.maxOppFaceUpAtk || 0) > 0)) return first;
-  const stats = engine.aiSearchStats ??= { searches: 0, branches: 0, expanded: 0, depth2: 0, depth3: 0, depth4: 0, changed: 0, errors: 0, ms: 0, maxMs: 0 };
+
+  const stats = engine.aiSearchStats ??= { searches: 0, branches: 0, expanded: 0, depth2: 0, depth3: 0, depth4: 0, changed: 0, held: 0, errors: 0, ms: 0, maxMs: 0 };
   const start = performance.now();
   const deadline = start + budgetMs;
   const side = prompt.player;
   stats.searches++;
   const forks = [];
-  // Reuse handles down each line. Depth costs one additional action, not
-  // another replay of the match. A stopped line keeps its last known value.
+
   function open(root) {
     if (performance.now() >= deadline) return null;
     const fork = engine.forkForSearch(deadline);
     if (!fork) return null;
     forks.push(fork);
     api.init(fork);
-    const line = { root, fork, stop: false, score: -Infinity };
+    const line = { root, fork, stop: false, score: -Infinity, drawn: 0, milled: 0 };
     fork.onEvent = e => {
       if (e.type === "draw") {
         line.stop = true;
         if (e.side === side) line.drawn = (line.drawn || 0) + e.count;
+      } else if (e.type === "deckOrderMill") {
+        line.stop = true;
+        if (e.side === side) line.milled = (line.milled || 0) + 1;
+      } else if (e.type === "hiddenInfoTouched") {
+        if (e.kind === "flipOppFaceDown") {
+          const slot = fork.players?.[1 - side]?.monsters?.[e.sequence];
+          if (slot) slot._maskedHidden = true;
+          line.stop = true;
+        } else {
+          line.random = true;
+        }
+      } else if (["coinToss", "diceRoll", "randomSelected", "revealCards"].includes(e.type)) {
+        line.random = true;
       }
-      if (["coinToss", "diceRoll", "randomSelected", "revealCards"].includes(e.type)) line.random = true;
     };
     return line;
   }
+
   function step(line, move, depth) {
     if (!advance(line, move, side, api, deadline)) return null;
     if (depth === 1) stats.branches++;
     else stats.expanded++;
-    const value = scorePosition(line.fork, side, api.evaluate, line.drawn, mods);
+    const value = scoreSearchPosition(line.fork, side, api.evaluate, line.drawn, mods, line.milled);
     if (line.fork.winner !== null || value >= 30000) line.stop = true;
-    // A setup can lose material before the payoff. Keep the best reachable
-    // stopping point, with a small preference for shorter lines.
+    // A combo setup can lose material at depth 1 before paying off at depth 2-4.
+    // Keep the best reachable stopping point, with a small preference for shorter lines.
     return Math.max(line.score, value - 45 * (depth - 1));
   }
+
   try {
     const lines = [];
     for (const root of roots) {
@@ -369,17 +460,15 @@ export function searchMainPhase(engine, prompt, moves, tracker, api) {
       if (line.score === null) return first;
       lines.push(line);
     }
-    // Compare complete layers only. An expired budget must not reward the
-    // first branch just because it was visited first.
     let incomplete = false;
     for (let depth = 2; depth <= maxDepth; depth++) {
       const layer = [];
       for (const line of lines) {
         if (line.stop) continue;
         if (performance.now() >= deadline) { incomplete = true; break; }
-        const moves = api.next(line.fork);
-        if (depth === 2) line.alternate = shortlist(moves, line.fork.pendingPrompt, 2)[1];
-        const next = moves[0];
+        const nextMoves = api.next(line.fork);
+        if (depth === 2) line.alternate = shortlist(nextMoves, line.fork.pendingPrompt, 2)[1];
+        const next = nextMoves[0];
         if (!next) { line.stop = true; continue; }
         const score = step(line, next, depth);
         if (score === null) { incomplete = true; break; }
@@ -389,8 +478,6 @@ export function searchMainPhase(engine, prompt, moves, tracker, api) {
       for (const { line, score } of layer) line.score = score;
       stats[`depth${depth}`]++;
     }
-    // A second action can itself be a setup. Replay the most promising
-    // alternatives through the same depth, comparing only completed layers.
     if (!incomplete && performance.now() - start < budgetMs * 0.6) {
       const candidates = lines.filter(l => l.alternate).sort((a, b) => b.score - a.score).slice(0, 2);
       const alternatives = [];
@@ -415,22 +502,69 @@ export function searchMainPhase(engine, prompt, moves, tracker, api) {
           line.score = score;
           parent.score = Math.max(parent.score, score);
           if (line.drawn) parent.drawn = line.drawn;
+          if (line.milled) parent.milled = line.milled;
         }
       }
     }
+
     const best = lines.reduce((a, b) => b.score > a.score ? b : a);
-    // Don't veto a setup based on a truncated continuation or future draws.
-    if (canExitPhase && !incomplete && lines.every(l => !l.drawn)) {
-      const baseline = scorePosition(engine, side, api.evaluate, 0, mods);
-      const holdMargin = boardNow?.hasStrongLead ? 120 : boardNow?.hasBoardLead ? 320 : 700;
-      const shouldHoldAdvantage = canHold && (roots.length === moves.length || hasLeadNow) && best.score < baseline - holdMargin;
-      const catastrophicLoss = best.score <= baseline - 8000;
-      if (shouldHoldAdvantage || catastrophicLoss) {
+    const baseline = canExitPhase ? scoreSearchPosition(engine, side, api.evaluate, 0, mods, 0) : null;
+
+    if (canExitPhase && baseline !== null && !incomplete && lines.every(l => !l.drawn && !l.milled)) {
+      const state = boardNow?.strategicState || (boardNow?.hasStrongLead ? "WINNING" : "EQUAL");
+      const guardEnabled = mods.overextendGuard !== false;
+      const winMargin = mods.winningHoldMargin ?? 110;
+      const eqMargin = mods.equalHoldMargin ?? 350;
+      const bestIsOptionalOrExtra = [Idle.SELECT_ACTIVATE, Idle.SELECT_SPECIAL_SUMMON].includes(best.root.response.action);
+
+      // In WINNING state with an established board, optional / Extra Deck extensions must not degrade
+      // board + reserve score; in EQUAL / LOSING state, allow normal tolerances and calculated comeback risks.
+      let shouldStopCombo = false;
+      let stopReason = "";
+      if (best.score <= baseline - 6500) {
+        shouldStopCombo = true;
+        stopReason = "Avoid catastrophic self-wipe or lethal crackback exposure";
+      } else if (guardEnabled && state === "WINNING" && (roots.length === moves.length || hasLeadNow)) {
+        const threshold = (boardNow?.hasStrongLead && bestIsOptionalOrExtra && (boardNow?.ownCount || 0) >= 2)
+          ? baseline - Math.min(40, winMargin)
+          : baseline - winMargin;
+        if (best.score < threshold) {
+          shouldStopCombo = true;
+          stopReason = "Preserve existing winning board structure and reserve resources";
+        }
+      } else if (canHold && state === "EQUAL" && (roots.length === moves.length || pureOptionalMoves) && best.score < baseline - eqMargin) {
+        shouldStopCombo = true;
+        stopReason = "Candidate extension loses net card/field advantage in equal state";
+      } else if (canHold && state === "LOSING" && pureOptionalMoves && best.score < baseline - 1200) {
+        shouldStopCombo = true;
+        stopReason = "Candidate optional action worsens losing position without comeback payoff";
+      }
+
+      engine._lastSearchTrace = {
+        baselineRaw: Math.round(baseline),
+        candidateRaw: Math.round(best.score),
+        firstRaw: Math.round(lines[0]?.score ?? best.score),
+        stopped: shouldStopCombo,
+        stopReason,
+        bestMove: best.root,
+      };
+
+      if (shouldStopCombo) {
         stats.held = (stats.held || 0) + 1;
         return null;
       }
+    } else if (baseline !== null) {
+      engine._lastSearchTrace = {
+        baselineRaw: Math.round(baseline),
+        candidateRaw: Math.round(best.score),
+        firstRaw: Math.round(lines[0]?.score ?? best.score),
+        stopped: false,
+        stopReason: "",
+        bestMove: best.root,
+      };
     }
-    if (best.score > lines[0].score + 240) {
+
+    if (best.score > lines[0].score + 220) {
       stats.changed++;
       return best.root;
     }
@@ -445,4 +579,3 @@ export function searchMainPhase(engine, prompt, moves, tracker, api) {
   }
   return first;
 }
-

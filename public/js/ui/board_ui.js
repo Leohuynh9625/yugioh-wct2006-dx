@@ -1733,7 +1733,7 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
     if (b) b.textContent = text;
   }
 
-  function animateLp(side, targetLp) {
+  function animateLp(side, targetLp, recover = false) {
     if (lpAnimTimers[side]) cancelAnimationFrame(lpAnimTimers[side]);
     const startLp = dispLp[side];
     const pct = `${Math.max(0, Math.min(100, (targetLp / 8000) * 100))}%`;
@@ -1767,7 +1767,7 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
         const tick = Math.floor((now - startT) / 60);
         if (tick > lastTick) {
           lastTick = tick;
-          sfx.lpTick();
+          sfx.lpTick(recover);
         }
         lpAnimTimers[side] = requestAnimationFrame(step);
       }
@@ -1835,7 +1835,7 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
     return { perCardMs, flightMs, landMs, totalMs };
   }
 
-  function animateDrawToHand(side, drawnCards = [], count = 1, onLand = null) {
+  function animateDrawToHand(side, drawnCards = [], count = 1, onLand = null, playDraw = true) {
     if (destroyed) return;
     const n = Math.min(7, drawnCards.length || count || 1);
     if (n <= 0) {
@@ -1855,7 +1855,9 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
     for (let i = 0; i < n; i++) {
       const launch = setTimeout(() => {
         calloutTimers.delete(launch);
-        if (!destroyed) arena?.triggerDrawSlide(side, flightMs);
+        if (destroyed) return;
+        if (playDraw) sfx.draw();
+        arena?.triggerDrawSlide(side, flightMs);
       }, i * perCardMs);
       calloutTimers.add(launch);
       const dealTid = setTimeout(() => {
@@ -1914,7 +1916,6 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
           }, 240);
           calloutTimers.add(endEnterTid);
         }
-        if (side === 0) sfx.cardFlip();
 
         const remainDeck = engine.players[0].deck.length + Math.max(0, targetTotal - newCount);
         updateHudCounts(side, newCount, remainDeck);
@@ -2015,7 +2016,6 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
 
     // Beat 2: Gather face-down cards into 1 center stack
     later(tFlipHalf * 2, () => {
-      sfx.cardFlip();
       cards.forEach((el, idx) => {
         const stackRot = ((idx - (cards.length - 1) / 2) * 0.6).toFixed(1);
         el.style.transition = `transform ${tGather}ms cubic-bezier(0.22, 1, 0.36, 1)`;
@@ -2048,7 +2048,6 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
       });
 
       later(tFlipHalf, () => {
-        sfx.cardFlip();
         newCards.forEach((el, idx) => {
           el.querySelectorAll(".hand-shuffle-back").forEach((b) => b.remove());
           el.style.transition = `transform ${tFlipHalf}ms ease-out`;
@@ -2382,7 +2381,6 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
         const n = Math.min(7, ev.cards?.length || ev.count || 1);
         const { totalMs } = drawTiming(n);
         scheduleVisualBeat(totalMs, () => {
-          sfx.draw();
           animateDrawToHand(ev.side, ev.cards || [], ev.count || 1, () => syncHandAndCountsAfterDraw(ev.side));
         }, { gapMs: 35 });
         break;
@@ -2438,7 +2436,7 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
           if (isTribute) sfx.tributeSoul();
           else if (ev.isSet) sfx.setCard();
           else if (sType === "RITUAL" || (isSpecial && card?.frameType === "ritual")) sfx.ritualSummon();
-          else if (isSpecial) sfx.specialSummon(isExtraType);
+          else if (isSpecial) sfx.specialSummon(isExtraType, sType === "SPECIAL" ? undefined : sType.toLowerCase());
           else sfx.summon(isBoss);
 
           if (!ev.isSet && card && (isBoss || (card.atk || 0) >= 2500 || (isExtraType && (card.atk || 0) >= 2200))) {
@@ -2479,21 +2477,23 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
             if (liveSlot) {
               arena.syncSingleSlot(ev.owner, "monsters", ev.zone, liveSlot, true);
               const key = ev.owner + "-monsters-" + ev.zone;
+              const onLand = () => sfx.summonLand(force);
               if (isTribute) {
                 arena.scheduleSummonDrop(ev.owner, ev.zone, summonStartedAt + tributeMs, dropMs,
-                  force, () => ev.isSet ? sfx.setCard() : sfx.summon(isBoss), true);
+                  force, ev.isSet ? () => sfx.setCard() : onLand, true);
                 if (!ev.isSet) arena.duelEffects.summonAttribute(key, card);
               } else if (ev.isSet) {
                 arena.duelEffects.placeCard("Set", ev.owner, "monsters", ev.zone, beatMs);
               } else if (isSpecial) {
                 if (featured) {
                   arena.scheduleSummonDrop(ev.owner, ev.zone, summonStartedAt + delayMs,
-                    Math.round(beatMs * .62) - delayMs, force);
+                    Math.round(beatMs * .62) - delayMs, force, onLand);
                 }
                 arena.duelEffects.specialSummon(key, sType, beatMs, summonStartedAt);
               } else {
                 arena.duelEffects.summon(key, card, beatMs);
               }
+              if (!isTribute && !ev.isSet && !featured) arena.watchSummonLanding(key, beatMs, onLand);
               if (displayedBoard?.players?.[ev.owner]?.monsters && engine.players[ev.owner]?.monsters[ev.zone]) {
                 displayedBoard.players[ev.owner].monsters[ev.zone] = buildMonsterSnapEntry(ev.owner, ev.zone, liveSlot);
               }
@@ -2677,9 +2677,11 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
           if (isDeck) {
             const packets = arena?.triggerDeckShuffle3D(ev.player, ev.where === "EXTRA" ? "extra" : "deck", beatMs);
             if (packets) sfx.shuffle(beatMs, packets);
+          } else if (isHand) {
+            sfx.handShuffle(beatMs);
+            animateHandShuffle(ev.player, Math.round(880 * mul));
           } else {
             sfx.cardFlip();
-            if (isHand) animateHandShuffle(ev.player, Math.round(880 * mul));
           }
           showBanner(`${ev.player === 0 ? p0Label(true) : "CPU"} ${whereLabel} shuffled`);
         });
@@ -2845,7 +2847,7 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
             onHit: () => {
               if (strike.lethal) sfx.finalBlow();
               else if (strike.directDamage) sfx.directHit(strike.directDamage >= 1500);
-              else if (ev.defenderZone !== null) sfx.attackImpact(false);
+              else if (ev.defenderZone !== null) sfx.attackImpact((ev.attackerAtk ?? ev.attackerCard?.atk) >= 2500, ev.attackerCard?.attribute?.toLowerCase());
             },
           });
         }, { coalesceKind: "attackImpact" });
@@ -2928,7 +2930,7 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
       }
       case "heal": {
         scheduleVisualBeat(Math.round(520 * mul), () => {
-          animateLp(ev.side, ev.lp);
+          animateLp(ev.side, ev.lp, true);
         });
         break;
       }
@@ -2993,6 +2995,8 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
           if (from.field) hiddenVisualSlots.add([from.side, from.row, from.zone].join("-"));
           if (from.row === "hand") syncHandAfterPlay(from.side);
           if (to.row === "ban") sfx.banish();
+          else if (ev.type === "discard" || (from.row === "hand" && to.row === "gy")) sfx.discard();
+          else if (from.row === "deck" && to.row === "gy") sfx.mill();
           else sfx.cardFlip();
           pushActionCallout({
             tag, card, side: to.side, faceDown: !card, inspect: Boolean(card),
@@ -3047,7 +3051,7 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
       case "deckSearch":
         scheduleVisualBeat(Math.round(720 * mul), () => {
           sfx.reveal();
-          animateDrawToHand(ev.owner, [ev.card], 1, () => syncHandAndCountsAfterDraw(ev.owner));
+          animateDrawToHand(ev.owner, [ev.card], 1, () => syncHandAndCountsAfterDraw(ev.owner), false);
           pushActionCallout({
             tag: "ADDED TO HAND",
             tagClass: "ac-spell",
@@ -5451,7 +5455,8 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
     const openingMs = drawTiming(nOpen).totalMs;
     scheduleVisualBeat(openingMs, () => {
       animateDrawToHand(0, engine.players[0].hand, engine.players[0].hand.length, () => syncHandAndCountsAfterDraw(0));
-      animateDrawToHand(1, [], engine.players[1].hand.length, () => syncHandAndCountsAfterDraw(1));
+      // Both hands are dealt together, with one sound per pair of cards.
+      animateDrawToHand(1, [], engine.players[1].hand.length, () => syncHandAndCountsAfterDraw(1), false);
     }, { gapMs: 40 });
 
     lastTurnSlashed = engine.turn;

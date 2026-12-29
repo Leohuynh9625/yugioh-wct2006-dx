@@ -4,6 +4,7 @@
  * and pin any card's preferred Foil Skin to your profile.
  */
 
+import { bindGridPaging } from "./grid_paging.js";
 import { gameHeader } from "./game_header.js";
 import { deckCode, isUnreleasedCard } from "../data/card_codes.js";
 import { sfx } from "../audio.js";
@@ -415,12 +416,18 @@ export function renderCardGallery(root, ctx) {
 
   function changePage(delta) {
     const next = page + delta;
-    if (next < 0 || next * PAGE_SIZE >= filtered.length) return;
+    if (next < 0 || next * PAGE_SIZE >= filtered.length) return false;
     sfx.click();
     page = next;
     renderGrid();
     gridEl.scrollTop = 0;
+    return true;
   }
+
+  bindGridPaging(gridEl, changePage, {
+    blocked: () => showcaseOpen || document.querySelector("#modal-root > *") ||
+      galBanModeMenu?.classList.contains("hidden") === false,
+  });
 
   const onKeyDown = (e) => {
     if (e.defaultPrevented || e.isComposing || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey ||

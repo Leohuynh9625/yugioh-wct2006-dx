@@ -131,6 +131,12 @@ const EMPTY_ROLES = Object.freeze({
   isBattleSafe: false,
   isFloater: false,
   isOmniNegate: false,
+  isQuickProtection: false,
+  isQuickDisruption: false,
+  isMaterialBonus: false,
+  isGyRecovery: false,
+  isSelfWipeDelayed: false,
+  isAttackFloodgate: false,
   isBoardBreaker: false,
   isFloodgate: false,
   isMultiAttack: false,
@@ -138,6 +144,7 @@ const EMPTY_ROLES = Object.freeze({
   isGyBenefit: false,
   isRemoval: false,
   isDirectAtkLock: false,
+  isBattlePhaseLock: false,
   isLevelMod: false,
   isCostHeavy: false,
   isChokepoint: false,
@@ -237,6 +244,30 @@ export function getCardRoles(card) {
     (d.includes("negate that effect") && (d.includes("card or effect") || d.includes("spell/trap"))) ||
     (d.includes("when your opponent activates") && d.includes("negate"));
 
+  const isQuickProtection =
+    isMonster &&
+    (d.includes("unaffected by") ||
+      d.includes("cannot be destroyed by card effects") ||
+      d.includes("cannot be targeted by your opponent's card effects") ||
+      d.includes("neither player can target this card") ||
+      (/\(quick effect\)|during either player's turn/i.test(d) &&
+        /unaffected by|cannot be destroyed by battle or card effects|cannot be destroyed by card effects/i.test(d)));
+
+  const isQuickDisruption =
+    isMonster &&
+    !isHandtrap &&
+    !isBattleHandtrap &&
+    /\(quick effect\)|during either player's turn/i.test(d) &&
+    /\b(destroy|banish|return|shuffle|face-down defense|take control|attach|negate|send 1)\b/i.test(d);
+
+  const isMaterialBonus =
+    isMonster &&
+    (/detached from an xyz monster[^.]*:/i.test(d) ||
+      /an xyz monster whose original [^.]* has this card as material gains this effect/i.test(d) ||
+      /a (?:synchro|link|fusion|xyz) monster that used this card as material/i.test(d) ||
+      /if this card is sent to the (?:gy|graveyard) as (?:synchro|link|fusion) material/i.test(d) ||
+      /if this card is tributed:/i.test(d));
+
   const isBoardBreaker =
     d.includes("destroy all") ||
     d.includes("banish all") ||
@@ -254,7 +285,26 @@ export function getCardRoles(card) {
     d.includes("neither player can special summon") ||
     d.includes("your opponent cannot special summon") ||
     d.includes("negate the effects of all face-up") ||
-    d.includes("cannot activate") && (isTrap || ft === "spell");
+    d.includes("cards sent to the gy are banished instead") ||
+    d.includes("any card sent to the gy is banished instead") ||
+    (d.includes("cannot activate") && (isTrap || ft === "spell"));
+
+  const isAttackFloodgate =
+    (isSpell || isTrap || isMonster) &&
+    (name === "Swords of Revealing Light" ||
+      name === "Gravity Bind" ||
+      name === "Level Limit - Area B" ||
+      name === "Messenger of Peace" ||
+      name === "Mystic Mine" ||
+      name === "Wall of Revealing Light" ||
+      name === "Screen of Red" ||
+      /monsters your opponent controls cannot declare an attack|your opponent's monsters cannot attack|cannot declare an attack while this card is face-up/i.test(d));
+
+  const isSelfWipeDelayed =
+    /during the end phase[^.]*destroy (?:those monsters|all monsters you control)/i.test(d);
+
+  const isBattlePhaseLock =
+    /cannot conduct your battle phase/i.test(d);
 
   const isMultiAttack =
     d.includes("can make a second attack") ||
@@ -279,6 +329,12 @@ export function getCardRoles(card) {
     isMonster &&
     (isGyBenefit ||
       /(?:destroyed by battle|when this card is destroyed|if this card on the field is destroyed)[^.]*(?:special summon|add 1|draw \d|take no battle damage|destroy 1)/i.test(d));
+
+  const isGyRecovery =
+    isGyBenefit ||
+    /special summon this card \(?from your (?:hand or )?(?:gy|graveyard)\)?/i.test(d) ||
+    /if this card is in (?:your|the) (?:gy|graveyard)[^:]*:/i.test(d) ||
+    /you can banish this card from your (?:gy|graveyard)/i.test(d);
 
   const isRemoval =
     d.includes("destroy") ||
@@ -324,6 +380,12 @@ export function getCardRoles(card) {
     isBattleSafe,
     isFloater,
     isOmniNegate,
+    isQuickProtection,
+    isQuickDisruption,
+    isMaterialBonus,
+    isGyRecovery,
+    isSelfWipeDelayed,
+    isAttackFloodgate,
     isBoardBreaker,
     isFloodgate,
     isMultiAttack,
@@ -331,6 +393,7 @@ export function getCardRoles(card) {
     isGyBenefit,
     isRemoval,
     isDirectAtkLock,
+    isBattlePhaseLock,
     isLevelMod,
     isCostHeavy,
     isChokepoint,

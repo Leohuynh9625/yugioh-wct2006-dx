@@ -7,8 +7,9 @@
 }
 :is(.tournament-screen,.siding-screen,.match-pre-stage) {
   background: radial-gradient(ellipse at 50% 0%,#3c718962,transparent 68%),
-    linear-gradient(#061321cd,#040c16da),url(/assets/shop_bg.png) center/cover;
+    linear-gradient(#06132180,#040c16aa),var(--match-scene, url(/assets/temple/canal.jpg)) var(--temple-frame);
 }
+.match-pre-stage { --match-scene: url(/assets/temple/portal.jpg); }
 .match-pre-stage,.match-exit-stage {
   overflow:auto;
   scrollbar-width:none;
@@ -143,7 +144,7 @@
 .tb-row {height:clamp(20px,calc(6.25vh - 16px),40px);padding:1px clamp(3px,.4vw,9px);gap:clamp(3px,.35vw,7px);font-size:clamp(10px,.83vw,15px)}
 .tb-av {height:clamp(16px,calc(6.25vh - 23px),30px);width:auto;aspect-ratio:1;border-radius:3px}
 .tb-row.is-loss {opacity:.68}
-.tb-row.is-tbd {color:#a2bacb;cursor:default}
+.tb-row.is-tbd {color:#a2bacb;cursor:var(--dx-cursor-default, default)}
 .tb-score {min-width:1em}
 .tb-tier {font-size:.83em}
 .tb-col-final .tb-match {border:2px solid var(--brass);background:linear-gradient(120deg,#4d3d26,#211d1a);box-shadow:0 0 18px #efbd5a36}
@@ -185,7 +186,7 @@
 .tdb-sub-actions .blade-btn {padding-inline:8px;font-size:11.5px;white-space:nowrap}
 
 /* Deck exchange */
-.siding-screen {padding:0;gap:0;background:linear-gradient(180deg,#040814d6,#040814b8),url(/assets/shop_bg.png) center/cover}
+.siding-screen {padding:0;gap:0;background:linear-gradient(180deg,#04081499,#040814ab),url(/assets/temple/passage.jpg) var(--temple-frame)}
 .siding-layout {--studio-list-width:clamp(226px,22vw,340px)}
 .siding-layout > :is(.studio-trunk,.studio-deck-panel) {min-width:0}
 .siding-layout .deck-zone-tabs {flex:none;margin-bottom:9px;gap:8px}

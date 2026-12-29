@@ -350,7 +350,7 @@ export class ThreeArena {
         }
       }
       const isPrivateOppPile = Boolean(hitInfo && hitInfo.side === 1 && (hitInfo.row === "deck" || hitInfo.row === "extra"));
-      this.renderer.domElement.style.cursor = (hitKey && !isPrivateOppPile) ? "pointer" : "default";
+      this.renderer.domElement.style.cursor = (hitKey && !isPrivateOppPile) ? "var(--dx-cursor-pointer, pointer)" : "var(--dx-cursor-default, default)";
     };
 
     this._onLeave = () => {
@@ -360,7 +360,7 @@ export class ThreeArena {
         this._refreshZoneAndTetherHighlights();
       }
       this.callbacks.onHoverZone?.(null);
-      this.renderer.domElement.style.cursor = "default";
+      this.renderer.domElement.style.cursor = "var(--dx-cursor-default, default)";
     };
 
     this._onDown = (ev) => {
@@ -1155,6 +1155,20 @@ export class ThreeArena {
     entry.spawnDelay = 0;
     entry.mesh.visible = false;
     for (const m of entry.overlayMeshes || []) m.visible = false;
+  }
+
+  watchSummonLanding(key, beatMs, onLand) {
+    const entry = this.cardMeshes.get(key);
+    if (!entry) return;
+    // Run immediately after the DuelEffects pose update. The mesh reaches its
+    // target at different frames for normal and quick special summons.
+    this.duelEffects.play(beatMs, () => {
+      if (this.cardMeshes.get(key) !== entry) return false;
+      if (entry.mesh.visible && entry.mesh.position.distanceToSquared(entry.targetPos) < 1e-10) {
+        onLand();
+        return false;
+      }
+    }, []);
   }
 
   _animateSummonDrop(entry, now) {

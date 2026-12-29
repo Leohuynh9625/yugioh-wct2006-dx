@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WCT 2006 HD · Sound Test</title>
+<link rel="stylesheet" href="../public/css/design_system.css">
+<style>
+*{box-sizing:border-box}
+body.dx-ui-root{margin:0;background:radial-gradient(ellipse at top left,#16334b,transparent 65%),#060c1a;color:#edf6ff;font:16px system-ui;min-height:100vh;overflow:auto}
+main{width:min(1110px,94%);margin:auto;padding:32px 0 60px}
+header,section{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{justify-content:space-between;padding-bottom:17px}
+small,h2{color:#e6c583;font-weight:700;font-size:13px;letter-spacing:.12em;text-transform:uppercase}
+h1{font: bold 34px Georgia;margin:5px 0}
+section{position:sticky;top:0;z-index:5;background:#0d1d30;padding:15px;border-block:1px solid #8d795b}
+output{flex:1;min-width:140px;color:#ade3f6}
+input{accent-color:#e6c583;width:115px;vertical-align:middle}
+h2{margin:24px 0 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:7px}
+main button.blade-btn{width:100%;font:600 14px system-ui;min-height:39px;cursor:pointer;padding:7px 12px;letter-spacing:0;text-transform:none}
+section button.blade-btn{width:auto}
+button:focus-visible{outline:2px solid gold}
+main .blade-btn{border:0;clip-path:polygon(7px 0,calc(100% - 7px) 0,100% 7px,100% calc(100% - 7px),calc(100% - 7px) 100%,7px 100%,0 calc(100% - 7px),0 7px);box-shadow:inset 0 0 0 1px #7098ac77}
+.blade-dark{color:#ebf5ff;background:linear-gradient(#243b55,#112237)}
+.blade-gold{color:#161106;background:linear-gradient(#ffeab3,#d4a456)}
+main button:is(:focus-visible,:hover){filter:brightness(1.35);box-shadow:inset 0 0 0 2px #e6c583}
+</style>
+<body class="dx-ui-root"><main><header><div><small>WCT 2006 HD &nbsp; / &nbsp; Soft V2</small><h1>Sound Test</h1></div><span>75 hiệu ứng · WAV stereo · 44,1 kHz</span></header>
+<section><output aria-live="polite">Chọn hiệu ứng để nghe</output><label>Âm lượng <input type="range" min="0" max="100" value="65"></label><button class="blade-btn blade-gold" id="all">Phát tất cả</button><button class="blade-btn blade-dark" id="stop">Dừng</button></section>
+<div id="list"></div></main>
+<script>
+const groups={
+"Thao tác lá bài":"draw draw_2 draw_3 set set_2 flip flip_2 shuffle handShuffle discard discard_2 mill reveal",
+"Chạm bàn":"land landHeavy landBoss",
+"Triệu hồi":"summon special boss ritual fusion synchro xyz pendulum link tributeSoul",
+"Hiệu ứng và điểm gốc":"spell trap chain equipAttach banish controlSteal break lpTick recover",
+"Chiến đấu":"phase battle impact impact_2 heavy heavy_2 directRush direct directHeavy finish",
+"Đòn thường theo thuộc tính":"impact_earth impact_water impact_fire impact_wind impact_light impact_dark impact_divine",
+"Đòn mạnh theo thuộc tính":"heavy_earth heavy_water heavy_fire heavy_wind heavy_light heavy_dark heavy_divine",
+"Pharaoh và kết quả":"pharaohReady pharaohAwaken victory defeat",
+"Giao diện và mở gói":"hover click packRip packRare screen_hub screen_campaign screen_deck screen_shop screen_gallery screen_arena screen_settings screen_duel"
+};
+const $=s=>document.querySelector(s), buttons=[], player=new Audio();
+let sequence=false,index=-1,timer;
+player.volume=.65;
+$("input").oninput=e=>player.volume=e.target.value/100;
+function stopAudio(){
+ clearTimeout(timer);player.pause();sequence=false;
+ if(index>=0)buttons[index].className="blade-btn blade-dark";
+ $("output").textContent="Chọn hiệu ứng để nghe";
+}
+function play(i,auto=false){
+ stopAudio();index=i;sequence=auto;
+ const b=buttons[i];b.className="blade-btn blade-gold";
+ $("output").textContent=(i+1)+" / "+buttons.length+" · "+b.textContent;
+ player.src="../public/assets/sfx/"+b.dataset.key+".wav";
+ player.play().catch(e=>{if(e.name!=="AbortError")$("output").textContent="Không phát được "+b.dataset.key});
+}
+player.onended=()=>{if(sequence&&index+1<buttons.length)timer=setTimeout(()=>play(index+1,true),230);else stopAudio()};
+$("#stop").onclick=stopAudio;$("#all").onclick=()=>play(0,true);
+for(const [name,keys] of Object.entries(groups)){
+ const heading=document.createElement("h2"),grid=document.createElement("div");
+ heading.textContent=name;grid.className="grid";$("#list").append(heading,grid);
+ for(const key of keys.split(" ")){
+  const b=document.createElement("button"),i=buttons.length;
+  b.className="blade-btn blade-dark";b.dataset.key=key;
+  b.textContent=key.replace(/_/g," ").replace(/([a-z])([A-Z])/g,"$1 $2").replace(/\b\w/g,s=>s.toUpperCase()).replace("Lp ","LP ").replace("Xyz","XYZ");
+  b.onclick=()=>play(i);buttons.push(b);grid.append(b);
+ }
+}
+</script></body></html>
+
+

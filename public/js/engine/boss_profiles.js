@@ -252,7 +252,13 @@ export function getTacticalModifiers(engine, side) {
       cautiousVsWipes: false,
       searchAtkWeight: 0.55,
       searchDisruptionWeight: 700,
+      searchProtectionWeight: 480,
+      searchReserveWeight: 260,
+      searchGyRecoveryWeight: 180,
       searchBackrowCautionPenalty: 0,
+      winningHoldMargin: 120,
+      equalHoldMargin: 360,
+      losingRiskBonus: 260,
       oppBackrowThreat: 0,
       oppComboThreat: 0,
       oppAggroThreat: 0,
@@ -316,7 +322,39 @@ export function getTacticalModifiers(engine, side) {
   const searchDisruptionWeight = Math.round(
     700 * (0.80 + cfg.control * 0.45 + oppComboThreat * 0.20)
   );
+  const searchProtectionWeight = Math.round(
+    480 * (0.75 + cfg.caution * 0.45 + oppAggroThreat * 0.25)
+  );
+  const searchReserveWeight = Math.round(
+    260 * (0.70 + cfg.caution * 0.55 + (mem.boardWipesRevealed > 0 ? 0.35 : 0))
+  );
+  const searchGyRecoveryWeight = Math.round(
+    180 * (0.75 + cfg.combo * 0.45)
+  );
   const searchBackrowCautionPenalty = Math.round(oppBackrowThreat * 420);
+
+  // Personality-driven combo stopping & comeback appetite:
+  // - Sentinel stops earlier when winning to preserve resources/traps.
+  // - Virtuoso explores deeper synergy lines when equal/behind, but still protects winning towers.
+  // - Juggernaut pushes hard for lethal/pressure when battle is open.
+  // - Apex adapts dynamically to WINNING / EQUAL / LOSING in scorePosition & pickIdleCmd.
+  const profileId = cfg.profileId || "Standard";
+  const winningHoldMargin =
+    profileId === "Sentinel" ? 40 :
+    profileId === "Apex" ? 65 :
+    profileId === "Standard" ? 110 :
+    profileId === "Juggernaut" ? 140 :
+    160; // Virtuoso allows clean synergy extensions that genuinely upgrade the end-board
+  const equalHoldMargin =
+    profileId === "Sentinel" ? 240 :
+    profileId === "Virtuoso" ? 440 :
+    350;
+  const losingRiskBonus =
+    profileId === "Apex" ? 380 :
+    profileId === "Juggernaut" ? 340 :
+    profileId === "Virtuoso" ? 330 :
+    profileId === "Sentinel" ? 210 :
+    260;
 
   return {
     backrowClearBonus,
@@ -332,7 +370,13 @@ export function getTacticalModifiers(engine, side) {
     cautiousVsWipes,
     searchAtkWeight,
     searchDisruptionWeight,
+    searchProtectionWeight,
+    searchReserveWeight,
+    searchGyRecoveryWeight,
     searchBackrowCautionPenalty,
+    winningHoldMargin,
+    equalHoldMargin,
+    losingRiskBonus,
     oppBackrowThreat,
     oppComboThreat,
     oppAggroThreat,

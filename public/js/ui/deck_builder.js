@@ -3,6 +3,7 @@
  * custom clickable game filter tabs (zero raw dropdown chrome), and visual deck bars.
  */
 
+import { bindGridPaging } from "./grid_paging.js";
 import { gameHeader } from "./game_header.js";
 import { deckCode, isUnreleasedCard } from "../data/card_codes.js";
 import { sfx } from "../audio.js";
@@ -439,12 +440,22 @@ export function renderDeckBuilder(root, ctx) {
     const direction = ev.key === "ArrowRight" ? 1 : ev.key === "ArrowLeft" ? -1 : 0;
     if (!direction) return;
     ev.preventDefault();
-    if (page + direction < 0 || (page + direction) * PAGE_SIZE >= filtered.length) return;
-    sfx.click();
-    page += direction;
-    renderGrid();
+    changePage(direction);
   };
-  gridEl.addEventListener("wheel", (ev) => scrollInspectorDescription(inspEl, ev), { passive: false });
+  function changePage(direction) {
+    const next = page + direction;
+    if (next < 0 || next * PAGE_SIZE >= filtered.length) return false;
+    sfx.click();
+    page = next;
+    renderGrid();
+    return true;
+  }
+  bindGridPaging(gridEl, changePage, {
+    fixed: true, // All 32 cards fit in four fixed rows.
+    blocked: () => skinPopoverCard || document.querySelector("#modal-root > *") ||
+      banModeMenu?.classList.contains("hidden") === false,
+    onShiftWheel: ev => scrollInspectorDescription(inspEl, ev),
+  });
   document.addEventListener("mousedown", onDocMouseDown);
   window.addEventListener("keydown", onDocKeyDown);
   listEl.addEventListener("scroll", () => {

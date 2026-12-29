@@ -338,7 +338,7 @@ async function navigate(screenName, extra = null) {
   else if (screenName === "gallery") state.cleanupScreen = renderCardGallery(root, ctx);
   else if (screenName === "settings") state.cleanupScreen = renderSettings(root, ctx);
   else if (screenName === "duel") {
-    root.innerHTML = `<div class="loading-screen"><p>Preparing OCGCore duel engine &amp; card scripts...</p></div>`;
+    root.innerHTML = `<div class="loading-screen" aria-busy="true"><p>Preparing OCGCore duel engine &amp; card scripts...</p></div>`;
     const returnFromDuel = () => navigate(extra?.returnTo || "campaign", { bossId: extra?.cpuOpponent?.id });
     try {
       await prepareDuelBundle(extra);

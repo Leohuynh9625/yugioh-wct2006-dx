@@ -6,7 +6,7 @@
 .dx-intro [hidden] { display: none }
 .intro-art, .intro-art::after, .intro-cover { position: absolute; inset: 0 }
 .intro-art {
-  background: #091325 url(/assets/title_bg.png) center / cover no-repeat;
+  background: #091325 url(/assets/temple/capital.jpg) var(--temple-frame);
   animation: intro-appear 1.25s ease-out both;
 }
 .intro-art img {
@@ -21,7 +21,7 @@
 .is-reading .intro-art img { left: 81% }
 .is-reading .intro-art::after { background-color: rgba(0,0,0,.36) }
 .intro-cover {
-  border: 0; color: #fff; background: transparent; cursor: pointer;
+  border: 0; color: #fff; background: transparent; cursor: var(--dx-cursor-pointer, pointer);
   width: 100%; height: 100%; outline: none;
 }
 .intro-brand {
@@ -71,10 +71,10 @@
 .intro-enter {
   background: linear-gradient(115deg,#ffe8a6,#efbb61); color: #142037; padding: .8em 2.6em;
   border: 0; clip-path: polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px);
-  font: 700 1em/1.25 var(--font-action); text-transform: uppercase; letter-spacing: .12em; cursor: pointer;
+  font: 700 1em/1.25 var(--font-action); text-transform: uppercase; letter-spacing: .12em; cursor: var(--dx-cursor-pointer, pointer);
 }
 .intro-enter:hover, .intro-enter:focus-visible { background: #ffe5a6; box-shadow: inset 0 0 0 2px white }
-.intro-enter:disabled { opacity: .65; cursor: wait }
+.intro-enter:disabled { opacity: .65; cursor: var(--dx-cursor-wait) }
 @keyframes intro-appear { from {opacity:0} to {opacity:1} }
 @keyframes intro-breathe { from {opacity:1} to {opacity:.65} }
 @keyframes intro-letter-in { from {opacity:0;transform:translateY(15px)} to {opacity:1;transform:none} }

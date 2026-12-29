@@ -121,7 +121,7 @@
   background: transparent;
   color: inherit;
   font: inherit;
-  cursor: pointer;
+  cursor: var(--dx-cursor-pointer, pointer);
   padding: 6px 10px;
   border-radius: 4px;
 }
@@ -138,7 +138,7 @@
 .gallery-lights button:hover { color: white; background: #ffffff0f; }
 .gallery-lights button[aria-pressed="true"] { color: #ffe09a; border-color: #95743c; background: #302514; }
 .gallery-lights label { display: flex; align-items: center; gap: 10px; margin-left: 16px; }
-.gallery-lights input { width: 112px; cursor: pointer; accent-color: var(--gold); }
+.gallery-lights input { width: 112px; cursor: var(--dx-cursor-pointer, pointer); accent-color: var(--gold); }
 .gallery-lights output { width: 4ch; font-variant-numeric: tabular-nums; }
 .gallery-lights label:has(:disabled) { opacity: .42; }
 @media (max-width: 760px) {

@@ -775,6 +775,12 @@ export class OcgDuelEngine {
     this.lastSelectMsgCode = 0;
     this.lastActivatedCard = null;
     this.activeAttack = null;
+    this._turnGuards = [];
+    this._turnDamageZeroed = [];
+    this._turnDamageHalved = [];
+    this._turnEndSelfWipe = [];
+    this._turnSentToGyNames = [new Set(), new Set()];
+    this._searchSelectedFromDeck = false;
     this._activeChains = [];
     this._resolvingSize = null;
     this._chainResolveStarted = false;
@@ -930,6 +936,12 @@ export class OcgDuelEngine {
     this.lastSelectMsgCode = 0;
     this.lastActivatedCard = null;
     this.activeAttack = null;
+    this._turnGuards = [];
+    this._turnDamageZeroed = [];
+    this._turnDamageHalved = [];
+    this._turnEndSelfWipe = [];
+    this._turnSentToGyNames = [new Set(), new Set()];
+    this._searchSelectedFromDeck = false;
     this._activeChains = [];
     this._resolvingSize = null;
     this._chainResolveStarted = false;
@@ -1190,6 +1202,7 @@ export class OcgDuelEngine {
     const fork = new OcgDuelEngine(this.runtime, { humanSide: -1, aiSearchMs: 0 });
     try {
       fork._searchOnly = true;
+      fork._searchSide = this.pendingPrompt.player;
       fork._replaying = true;
       fork.ruleset = this.ruleset;
       fork._rebuildFromInitSpec(this._duelInitSpec);
@@ -1209,6 +1222,18 @@ export class OcgDuelEngine {
           ["code", "sequence", "controller", "location", "description"].some(k => a[k] !== expected[i][k]))) return null;
       }
       fork._syncBoardFromCore();
+      // Snapshot unrevealed opponent field coordinates before lookahead begins so simulation
+      // can NEVER peek under opponent face-down monsters or face-down Spell/Traps.
+      const oppSide = 1 - p.player;
+      const hiddenOppZones = new Set();
+      (fork.players[oppSide]?.monsters || []).forEach((m, z) => {
+        if (m?.faceDown) hiddenOppZones.add(`M:${z}`);
+      });
+      (fork.players[oppSide]?.backrow || []).forEach((b, z) => {
+        if (b?.faceDown) hiddenOppZones.add(`S:${z}`);
+      });
+      if (fork.players[oppSide]?.fieldSpell?.faceDown) hiddenOppZones.add("F:0");
+      fork._hiddenOppZones = hiddenOppZones;
       fork.arenaInterrupted = this.arenaInterrupted?.map(names => new Set(names));
       fork.aiPlans[p.player] = this.aiPlans[p.player];
       fork.aiConfigs = [this.aiConfigs[0], this.aiConfigs[1]];
@@ -1290,6 +1315,17 @@ export class OcgDuelEngine {
       }
     }
     this._lastSubmittedPrompt = this.pendingPrompt;
+    if (
+      this._searchOnly &&
+      !this._replaying &&
+      this.pendingPrompt?.type === OcgMessageType.SELECT_CARD &&
+      Array.isArray(ocgResponse?.indicies)
+    ) {
+      const sel = this.pendingPrompt.selects || [];
+      this._searchSelectedFromDeck = ocgResponse.indicies.some(
+        (idx) => sel[idx]?.location === OcgLocation.DECK && sel[idx]?.controller === this._searchSide
+      );
+    }
     this._cpuRetryCount = 0;
     this.pendingPrompt = null;
     this._sendResponseToCore(ocgResponse);
@@ -1304,6 +1340,19 @@ export class OcgDuelEngine {
     // Empty optional chain window (OCGCore emits this on every priority pass so clients can toggle Chain Always)
     if (msg.type === OcgMessageType.SELECT_CHAIN && !msg.forced && (!msg.selects || msg.selects.length === 0)) {
       return { type: OcgResponseType.SELECT_CHAIN, index: null };
+    }
+    // Zero-cheat search isolation: inside forkForSearch(), never pause on or reveal opponent's
+    // optional hidden handtraps, set quick-plays/traps, or optional hand/set triggers.
+    if (this._searchOnly && !this._replaying && this._searchSide !== undefined && msg.player !== this._searchSide) {
+      if (msg.type === OcgMessageType.SELECT_CHAIN && !msg.forced) {
+        return { type: OcgResponseType.SELECT_CHAIN, index: null };
+      }
+      if (msg.type === OcgMessageType.SELECT_EFFECTYN) {
+        return { type: OcgResponseType.SELECT_EFFECTYN, yes: false };
+      }
+      if (msg.type === OcgMessageType.SELECT_YESNO) {
+        return { type: OcgResponseType.SELECT_YESNO, yes: false };
+      }
     }
     // Chain Mode handling for human player on non-forced optional chains:
     // - OFF: skip all non-forced optional chain prompts
@@ -1794,6 +1843,10 @@ export class OcgDuelEngine {
         this.lastActivatedCard = null;
         this.activeAttack = null;
         this._turnGuards = [];
+        this._turnDamageZeroed = [];
+        this._turnDamageHalved = [];
+        this._turnEndSelfWipe = [];
+        this._turnSentToGyNames = [new Set(), new Set()];
         this._pendingAttackState = null;
         this.emit("turn", { turn: this.turn, turnPlayer: this.turnPlayer });
         return null;
@@ -1898,6 +1951,13 @@ export class OcgDuelEngine {
         return null;
       }
       case OcgMessageType.POS_CHANGE: {
+        if (this._searchOnly && !this._replaying && this._searchSide !== undefined && m.controller !== this._searchSide) {
+          const wasDown = posIsFaceDown(m.prev_position);
+          const isDown = posIsFaceDown(m.position);
+          if (wasDown && !isDown && this._hiddenOppZones?.has(`M:${m.sequence}`)) {
+            this.emit("hiddenInfoTouched", { kind: "flipOppFaceDown", sequence: m.sequence });
+          }
+        }
         if (this._replaying) return null;
         const card = this.runtime.toWctCard(m.code);
         const wasDown = posIsFaceDown(m.prev_position);
@@ -1921,6 +1981,17 @@ export class OcgDuelEngine {
         const card = this.runtime.toWctCard(m.code);
         this.lastActivatedCard = card;
         const fromSet = posIsFaceDown(m.position) && m.location === OcgLocation.SZONE;
+        if (this._searchOnly && !this._replaying && this._searchSide !== undefined && m.controller !== this._searchSide) {
+          const fromHiddenZone =
+            m.location === OcgLocation.HAND ||
+            m.location === OcgLocation.DECK ||
+            posIsFaceDown(m.position) ||
+            (m.location === OcgLocation.MZONE && this._hiddenOppZones?.has(`M:${m.sequence}`)) ||
+            (m.location === OcgLocation.SZONE && this._hiddenOppZones?.has(`S:${m.sequence}`));
+          if (fromHiddenZone) {
+            this.emit("hiddenInfoTouched", { kind: "oppHiddenTrigger", location: m.location });
+          }
+        }
         const zone = m.location === OcgLocation.FZONE || (m.location === OcgLocation.SZONE && m.sequence === 5) ? "FIELD" : m.sequence;
         recordPublicAction(this.opponentMemory[m.controller], {
           kind: "ACTIVATE",
@@ -1978,9 +2049,23 @@ export class OcgDuelEngine {
         const link = this._activeChains.find(l => l.chainSize === m.chain_size);
         if (!link || link.negated) return null;
         const name = link.card?.name;
-        // Only attribute lingering protection to a resolved effect.
+        const lowDesc = String(link.card?.desc || "").toLowerCase();
+        // Only attribute lingering turn effects to a resolved chain link.
         if (name === "Waboku" || name === "Hallowed Life Barrier") {
           (this._turnGuards ??= [])[link.owner] = name;
+        }
+        if (name === "Threatening Roar" || /your opponent cannot declare an attack this turn/.test(lowDesc)) {
+          (this._turnGuards ??= [])[link.owner] = name;
+        }
+        if (/your opponent takes no battle damage (?:this turn|for the rest of this turn)/.test(lowDesc) || name === "One Day of Peace") {
+          (this._turnDamageZeroed ??= [])[link.owner] = true;
+          if (name === "One Day of Peace") this._turnDamageZeroed[1 - link.owner] = true;
+        }
+        if (/any battle damage your opponent takes[^.]*is halved/.test(lowDesc)) {
+          (this._turnDamageHalved ??= [])[link.owner] = true;
+        }
+        if (name === "Limiter Removal" || /during the end phase of this turn, destroy those monsters/.test(lowDesc)) {
+          (this._turnEndSelfWipe ??= [])[link.owner] = true;
         }
         const attack = this._pendingAttackState;
         if (attack && this.activeAttack) {
@@ -2018,6 +2103,31 @@ export class OcgDuelEngine {
       }
       case OcgMessageType.MOVE: {
         const card = this.runtime.toWctCard(m.card);
+        if (m.to.location === OcgLocation.GRAVE && card?.name) {
+          (this._turnSentToGyNames ??= [new Set(), new Set()])[m.to.controller]?.add(card.name);
+        }
+        if (this._searchOnly && !this._replaying && this._searchSide !== undefined) {
+          if (m.from.controller !== this._searchSide) {
+            if (m.from.location === OcgLocation.MZONE) this._hiddenOppZones?.delete(`M:${m.from.sequence}`);
+            if (m.from.location === OcgLocation.SZONE) this._hiddenOppZones?.delete(`S:${m.from.sequence}`);
+            const fromOppHidden =
+              m.from.location === OcgLocation.HAND ||
+              m.from.location === OcgLocation.DECK ||
+              posIsFaceDown(m.from.position);
+            if (fromOppHidden && (m.to.location === OcgLocation.GRAVE || m.to.location === OcgLocation.REMOVED || m.to.location === OcgLocation.MZONE)) {
+              this.emit("hiddenOppMoved", { to: m.to.location, controller: m.to.controller });
+            }
+          } else if (
+            m.from.location === OcgLocation.DECK &&
+            (m.to.location === OcgLocation.GRAVE || (m.to.location === OcgLocation.REMOVED && posIsFaceDown(m.to.position))) &&
+            !this._searchSelectedFromDeck
+          ) {
+            // Untargeted top-deck mill / face-down banish (e.g. Card Trooper, Pot of Desires, post-shuffle Tuning mill):
+            // depends on unknown deck order, so flag it like a random draw!
+            this.emit("deckOrderMill", { side: m.from.controller, to: m.to.location });
+          }
+          this._searchSelectedFromDeck = false;
+        }
         const fromKey = this._uidKey(m.from.location, m.from.controller, m.from.sequence);
         const toKey = this._uidKey(m.to.location, m.to.controller, m.to.sequence);
         const prevEntry = this._uidByLocKey.get(fromKey);
@@ -2326,6 +2436,9 @@ export class OcgDuelEngine {
       case OcgMessageType.SHUFFLE_HAND:
       case OcgMessageType.SHUFFLE_EXTRA:
       case OcgMessageType.SHUFFLE_SET_CARD: {
+        if (m.type === OcgMessageType.SHUFFLE_DECK) {
+          this._searchSelectedFromDeck = false;
+        }
         const where = m.type === OcgMessageType.SHUFFLE_DECK
           ? "DECK"
           : m.type === OcgMessageType.SHUFFLE_HAND

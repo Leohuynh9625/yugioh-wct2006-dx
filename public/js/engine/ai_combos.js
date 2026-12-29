@@ -65,9 +65,29 @@ export function getComboActivationBonus(engine, card, act, player, board) {
   if (name === "Memories of Hope") {
     return hasNumeronGateOnField(engine, player) ? 950 : -500;
   }
+  // 1b. Anna Kaboom / EARTH Machine Rail Cannon blueprint
   if (name === "Limiter Removal") {
-    // Save for Battle Phase when Gates or multiple Machines are attacking!
-    return engine.phase === "MAIN1" ? -800 : 400;
+    // NEVER fire Limiter Removal in Main Phase! It destroys ALL own Machines during the End Phase.
+    // Only chain in Battle Phase when attacks are live and doubling ATK secures lethal or critical board clear.
+    return engine.phase === "BATTLE" ? 420 : -2000;
+  }
+  if (name === "Ruffian Railcar" && act.location === 0x04 /* MZONE */) {
+    // Field effect inflicts 500 burn at the cost of skipping the entire Battle Phase!
+    // Never treat its GY End-Phase search clause as a reason to fire its MZONE burn when we have attackers.
+    if (board.oppLp <= 500) return 2200;
+    return -700;
+  }
+  if (name === "Urgent Schedule") {
+    return board.oppCount > board.ownCount ? 940 : -500;
+  }
+  if (name === "Machina Redeployment") {
+    return board.hasStrongLead && board.ownCount >= 2 ? -300 : 840;
+  }
+  if (name === "Revolving Switchyard") {
+    // Activating the Field Spell itself or its search effect is great setup unless we already hold a commanding tower board with low hand.
+    if (act.location === 0x02 /* HAND */) return hasFieldNamed(engine, player, "Revolving Switchyard") ? -600 : 860;
+    if (board.hasStrongLead && board.ownHandCount <= 1) return -450;
+    return 720;
   }
 
   // 2. Mathmech Circular OTK / Plan B blueprint
@@ -159,6 +179,34 @@ export function getComboSpecialSummonAdvice(engine, card, sp, player, board) {
   // Nova is the intermediate Xyz for Infinity.
   if (name === "Cyber Dragon Nova" && hasAnyExtraBoss(engine, player, "Cyber Dragon Infinity") && !board.hasLethalOnBoard) {
     return { bonus: 950, allowOverride: true };
+  }
+
+  // Anna Kaboom Train Xyz discipline:
+  // - Super Dora (3200/4000 Quick-Effect Tower) is the premier turn-1 / non-battle / winning anchor!
+  // - Gustav Max (2000 burn) -> Juggernaut Liebe (4000-6000 multi-attack) is for live Battle Phase / lethal pushes,
+  //   NEVER for throwing away a live Super Dora when we cannot attack this turn!
+  if (name === "Number 81: Superdreadnought Rail Cannon Super Dora") {
+    if (!board.hasLethalOnBoard) return { bonus: 920, allowOverride: true };
+  }
+  if (name === "Superdreadnought Rail Cannon Gustav Max") {
+    if (board.oppLp <= 2000) return { bonus: 2500, allowOverride: true };
+    if (!board.cannotBattleThisTurn) return { bonus: 780, allowOverride: true };
+  }
+  if (name === "Superdreadnought Rail Cannon Juggernaut Liebe") {
+    const hasSpentGustav = (engine.players[player]?.monsters || []).some(
+      (m) => m && !m.faceDown && m.card?.name === "Superdreadnought Rail Cannon Gustav Max" && (m.overlayCards?.length || 0) <= 1
+    );
+    const onlyDoraMaterial =
+      !hasSpentGustav &&
+      (engine.players[player]?.monsters || []).some(
+        (m) => m && !m.faceDown && m.card?.name === "Number 81: Superdreadnought Rail Cannon Super Dora" && (m.overlayCards?.length || 0) >= 1
+      );
+    if (board.cannotBattleThisTurn && onlyDoraMaterial) {
+      return { bonus: -2500, allowOverride: false };
+    }
+    if (!board.cannotBattleThisTurn && (hasSpentGustav || board.maxOppAtk > 3200)) {
+      return { bonus: 1050, allowOverride: true };
+    }
   }
 
   const cleanLethalOnBoard = Boolean(board?.hasLethalOnBoard) && (board?.oppThreatStCount ?? board?.oppStCount ?? 0) === 0;
@@ -266,8 +314,17 @@ export function getComboChainBonus(engine, chainItem, card, player, board) {
   const name = card?.name || "";
   // Always detach to double ALL Numeron Gate ATK after each battle!
   if (name.includes("Numeron Gate")) return 900;
-  // Limiter Removal during Battle Phase with Numeron Gates or strong Machines!
-  if (name === "Limiter Removal" && engine.phase === "BATTLE" && board.ownAtkSum >= 2000) return 850;
+  // Limiter Removal ONLY during Battle Phase when doubling Machine ATK actually lethal-pushes or clears a superior threat!
+  if (name === "Limiter Removal") {
+    if (engine.phase !== "BATTLE") return -2500;
+    if (board.cannotBattleThisTurn || board.battleDamageZeroed) return -2500;
+    if (board.ownAttackReadyAtk > 0 && board.ownAttackReadyAtk * 2 >= board.oppLp && board.oppCount === 0 && board.oppThreatStCount === 0) {
+      return 1400;
+    }
+    // Only burn our entire Machine board in Battle Phase if we are losing on board or pushing lethal damage!
+    if (board.hasStrongLead && board.ownAttackReadyAtk < board.oppLp) return -1800;
+    return board.ownAtkSum >= 2000 && (board.projectedDamage || 0) * 2 >= board.oppLp ? 850 : -1200;
+  }
   // Tenpai Battle Phase Quick Effects & Synchros
   if (engine.phase === "BATTLE" && (name === "Sangen Kaimen" || name.includes("Tenpai Dragon") || name.includes("Sangenpai"))) {
     return 820;
