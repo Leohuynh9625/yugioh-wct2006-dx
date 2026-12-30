@@ -61,8 +61,28 @@ const DEFAULT_MATCHUPS = [
   },
 ];
 
+const EXTENDED_MATCHUPS = [
+  { label: "Anna vs Ghost Gal (MR5)", bossA: "cpu_t5_anna_kaboom", bossB: "cpu_t6_ghost_gal" },
+  { label: "Anna vs Kite Tenjo (MR5)", bossA: "cpu_t5_anna_kaboom", bossB: "cpu_t5_kite" },
+  { label: "Anna vs Kaiser Infinity (MR5)", bossA: "cpu_t5_anna_kaboom", bossB: "cpu_t6_cyber_infinity" },
+  { label: "Ghost Gal vs Cyberse Architect (MR5)", bossA: "cpu_t6_ghost_gal", bossB: "cpu_playmaker_link" },
+  { label: "Soulburner vs Z-one (MR5)", bossA: "cpu_t6_soulburner", bossB: "cpu_t6_z_one" },
+  { label: "Soulburner vs Firewall Singularity (MR5)", bossA: "cpu_t6_soulburner", bossB: "cpu_t6_firewall_singularity" },
+  { label: "Cyberse Architect vs Revolver (MR5)", bossA: "cpu_playmaker_link", bossB: "cpu_t5_revolver" },
+  { label: "Cosmic Quasar vs Declan Akaba (MR5)", bossA: "cpu_t6_cosmic_quasar", bossB: "cpu_t6_declan_akaba" },
+  { label: "Pendulum Virtuoso vs Emperor Eclipse (MR5)", bossA: "cpu_yuya_pendulum", bossB: "cpu_t6_emperor_eclipse" },
+  { label: "Kalin Infernity vs Akiza Rose (MR2)", bossA: "cpu_t5_kalin_kessler", bossB: "cpu_t5_akiza_izinski" },
+  { label: "Stardust Duelist vs Jack Atlas (MR2)", bossA: "cpu_yusei_synchro", bossB: "cpu_t5_jack" },
+  { label: "Astral Number Keeper vs Shark (MR2)", bossA: "cpu_yuma_xyz", bossB: "cpu_t5_shark" },
+  { label: "Blue-Eyes Sovereign vs Master of Chaos (MR5)", bossA: "cpu_t6_blue_eyes_chaos", bossB: "cpu_t6_master_of_chaos" },
+  { label: "Envoy of Chaos vs Goat Grandmaster (MR1)", bossA: "cpu_chaos", bossB: "cpu_goat" },
+  { label: "Horus Lockdown vs Ishizu Ishtar (MR1)", bossA: "cpu_horus", bossB: "cpu_t4_ishizu_ishtar" },
+  { label: "Alexis Cyber Angel vs Aster Phoenix (MR5)", bossA: "cpu_t3_alexis_rhodes", bossB: "cpu_t4_aster" },
+];
+
 function parseCliArgs(argv) {
   const opts = {
+    suite: "standard",
     games: 20,
     seed: 20261230,
     bossA: null,
@@ -85,6 +105,9 @@ function parseCliArgs(argv) {
       return argv[++i];
     };
     switch (arg) {
+      case "--suite":
+        opts.suite = String(next() || "standard").toLowerCase();
+        break;
       case "--games":
         opts.games = Math.max(1, parseInt(next(), 10) || 20);
         break;
@@ -334,7 +357,9 @@ async function main() {
 
   const matchupConfigs = opts.bossA && opts.bossB
     ? [{ label: "Custom Matchup", bossA: opts.bossA, bossB: opts.bossB }]
-    : DEFAULT_MATCHUPS;
+    : opts.suite === "extended"
+      ? EXTENDED_MATCHUPS
+      : DEFAULT_MATCHUPS;
 
   const wasmCallbackStart = getWasmCallbackCount(runtime);
   const allDecisionTimes = [];

@@ -34,7 +34,7 @@ import { mountArenaTheme, resolveArenaTheme } from "./arena_theme.js";
 import { ThreeArena, summonForce } from "./three_arena.js";
 import { createHdCard, renderCardInspector, createInspectorHover, scrollInspectorDescription, artCropUrl, artFullUrl, escapeHtml, createGlitchAvatarHtml, SVG_ICONS } from "./card_render.js";
 import { burstPortrait, chargePortrait, portraitBurstDuration } from "./portrait_burst.js";
-import { createVictoryRenderer, victoryLabels } from "./victory.js";
+import { createVictoryRenderer, victoryLabels, resultLabels } from "./victory.js";
 import { resolveCardSkin, createInspectorFoilHost } from "./card_foil.js";
 import { listCounters } from "../data/counters.js";
 
@@ -1126,7 +1126,7 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
   };
   bgm.setVolume(profile.settings?.musicVolume ?? 0.45);
   bgm.setEnabled(profile.settings?.duelBgm !== false);
-  bgm.startDuel(matchRule.effectiveRuleset);
+  bgm.startDuel(matchRule.effectiveRuleset, config);
   syncDuelBgmUi();
   bgmButton.addEventListener("click", async () => {
     profile.settings ??= {};
@@ -1394,7 +1394,7 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
     atemController.activate();
 
     sfx.pharaohAwaken?.();
-    bgm.escalateDuelTier(2);
+    bgm.awakenAtem();
     const cutInMs = playPharaohTakeoverCutIn();
     // Reveal the HUD after the full-screen takeover fades away.
     const revealTimer = setTimeout(() => {
@@ -4830,16 +4830,16 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
         : `- GAME ${finishedGameNum} ${isDraw ? "DRAW (REPLAY)" : (won ? "WON" : "LOST")} · MATCH SCORE ${series.wins[0]} - ${series.wins[1]} -`;
 
       if (duelFX && !destroyed) {
-        if (isDraw) {
-          duelFX.playDraw({ totalDp: 0, walletDp: profile.dp, subtitle: gameSub });
-        } else if (won) {
-          duelFX.playVictory({ totalDp: 0, walletDp: profile.dp, subtitle: gameSub,
-            victory: { royal: false, badge: "GAME " + finishedGameNum + " WON",
-              detail: isSpectate ? gameSub : `MATCH SCORE ${series.wins[0]} - ${series.wins[1]}` } });
-        } else {
-          duelFX.playDefeat({ totalDp: 0, walletDp: profile.dp, subtitle: gameSub });
-        }
-        await new Promise((r) => setTimeout(r, isSpectate ? 1200 : 1500));
+        const score = `MATCH SCORE ${series.wins[0]} - ${series.wins[1]}`;
+        const detail = isSpectate ? gameSub : isDraw ? `REPLAY · ${score}` : score;
+        const victory = won && !isDraw
+          ? victoryLabels({ game: finishedGameNum, subtitle: detail })
+          : resultLabels({ draw: isDraw, game: finishedGameNum, subtitle: detail });
+        const options = { totalDp: 0, walletDp: profile.dp, subtitle: gameSub, victory };
+        if (isDraw) duelFX.playDraw(options);
+        else if (won) duelFX.playVictory(options);
+        else duelFX.playDefeat(options);
+        await new Promise((r) => setTimeout(r, won && !isDraw ? 1650 : isSpectate ? 1200 : 1500));
         if (destroyed) return;
       }
 
@@ -4851,8 +4851,7 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
       let goModalApi = null;
       if (duelFX && duelViewport) {
         actionsHost = document.createElement("div");
-        actionsHost.className = "go-inline-actions";
-        if (won && !isDraw) actionsHost.classList.add("victory-actions");
+        actionsHost.className = "go-inline-actions victory-actions";
         actionsHost.innerHTML = `
           <button id="btn-go-next-bo3" class="blade-btn blade-gold">${escapeHtml(nextLabel)}</button>
           <button id="btn-go-exit" class="blade-btn blade-dark">${config.isTournament ? "FORFEIT MATCH" : "EXIT MATCH"}</button>
@@ -4998,22 +4997,25 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
             : atemFailed
               ? "- THE MILLENNIUM PUZZLE SHATTERS -"
               : `- ${String(reason || "DUEL FINISHED").toUpperCase()}${scoreTag} -`;
+      const resultOptions = { totalDp: rewardDp, walletDp: profile.dp, subtitle: subText };
       if (isDraw && !isBo3) {
-        duelFX.playDraw({ totalDp: rewardDp, walletDp: profile.dp, subtitle: subText });
+        duelFX.playDraw({ ...resultOptions, victory: resultLabels({ draw: true, spectate: isSpectate, atem: atemTagged, subtitle: subText }) });
       } else if (matchWon) {
         const champion = tourneyOutcome?.becameChampion;
         const special = /exodia|final countdown|destiny board|special|vennominaga/i.test(reason || "");
         const victory = victoryLabels({
           champion, special, tournament: config.isTournament, spectate: isSpectate,
-          atem: atemTagged, tier: cpuOpponent?.tier, puzzle: mode === "puzzle", bo3: isBo3, subtitle: subText,
+          atem: atemTagged, puzzle: mode === "puzzle", bo3: isBo3, subtitle: subText,
         });
-        const options = { totalDp: rewardDp, walletDp: profile.dp, subtitle: subText, victory };
+        const options = { ...resultOptions, victory };
         if (champion || special) duelFX.playSpecialWin(options);
         else duelFX.playVictory(options);
-      } else if (atemFailed) {
-        duelFX.playAtemFall({ totalDp: rewardDp, walletDp: profile.dp, subtitle: subText });
       } else {
-        duelFX.playDefeat({ totalDp: rewardDp, walletDp: profile.dp, subtitle: subText });
+        const victory = resultLabels({ atemFailed, tournament: config.isTournament, spectate: isSpectate,
+          puzzle: mode === "puzzle", bo3: isBo3, subtitle: subText });
+        const options = { ...resultOptions, victory };
+        if (atemFailed) duelFX.playAtemFall(options);
+        else duelFX.playDefeat(options);
       }
       await new Promise((r) => setTimeout(r, 1650));
       if (destroyed) return;
@@ -5029,8 +5031,7 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
     let finalGoModalApi = null;
     if (duelFX && duelViewport) {
       actionsHost = document.createElement("div");
-      actionsHost.className = "go-inline-actions";
-      if (matchWon && !(isDraw && !isBo3)) actionsHost.classList.add("victory-actions");
+      actionsHost.className = "go-inline-actions victory-actions";
       actionsHost.innerHTML = primaryBtnHtml;
       duelViewport.appendChild(actionsHost);
     } else {
@@ -5475,6 +5476,11 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
     blockingCinematicUntil = Math.max(blockingCinematicUntil, introUntil);
     scheduleUiUnlockRefresh();
     duelFX.playDuelStart({
+      victory: {
+        kind: "start",
+        badge: mode === "puzzle" ? "DUEL PUZZLE" : isSpectate ? "EXHIBITION MATCH"
+          : config.isTournament ? "TOURNAMENT" : series.format === "bo3" ? "BEST OF THREE" : "SINGLE DUEL",
+      },
       subtitle: mode === "puzzle"
         ? `- ${puzzle.title.toUpperCase()} -`
         : `- ${engine.players[1].name.toUpperCase()}${series.format === "bo3" ? ` · GAME ${series.gameNumber} (${series.wins[0]}–${series.wins[1]})` : ""} · ${matchRule.badgeLabel} -`,

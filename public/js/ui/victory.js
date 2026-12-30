@@ -1,15 +1,31 @@
 const clamp = n => Math.max(0, Math.min(1, n));
 const ease = n => 1 - (1 - clamp(n)) ** 3;
 
-export function victoryLabels({ champion, tournament, spectate, atem, special, tier, puzzle, bo3, subtitle }) {
+export function victoryLabels({ champion, tournament, spectate, atem, special, game, puzzle, bo3, subtitle }) {
   const takeover = atem && !spectate && !tournament;
-  const royal = champion || takeover || special || (!spectate && !tournament && tier === 6);
+  if (game) return { royal: true, badge: `GAME ${game} WON`, detail: subtitle };
   const badge = champion ? "WORLD CHAMPION" : takeover || spectate ? "EXHIBITION WIN"
     : special ? "SPECIAL WIN" : puzzle ? "PUZZLE CLEAR" : tournament || bo3 ? "MATCH WIN" : "DUEL WIN";
   const detail = champion ? "CHAMPIONSHIP TROPHY EARNED"
     : takeover ? "PHARAOH ATEM TAKEOVER" : subtitle;
-  return { royal, badge, detail };
+  return { royal: true, badge, detail };
 }
+
+export function resultLabels({ draw, atemFailed, atem, game, spectate, tournament, bo3, puzzle, subtitle }) {
+  const kind = draw ? "draw" : atemFailed ? "fall" : "defeat";
+  const badge = game ? `GAME ${game} ${draw ? "DRAW" : "LOST"}`
+    : spectate || atemFailed || atem ? (draw ? "EXHIBITION DRAW" : "EXHIBITION LOSS")
+    : draw ? "STALEMATE" : puzzle ? "PUZZLE FAILED"
+    : tournament || bo3 ? "MATCH LOST" : "DUEL LOST";
+  return { royal: false, kind, badge, detail: atemFailed || atem ? "PHARAOH ATEM TAKEOVER" : subtitle };
+}
+
+// Sprite width and centre of the blank nameplate in local canvas units.
+const layouts = {
+  start:  { width: 1070, plate: 163, text: 423 },
+  defeat: { width: 1300, plate: 163, text: 460, light: "#dbbbff" },
+  draw:   { width: 1310, plate: 163, text: 490 },
+};
 
 function glow(c, x, y, w, h, color) {
   c.save();
@@ -23,9 +39,8 @@ function glow(c, x, y, w, h, color) {
   c.restore();
 }
 
-// Mask each sprite independently. Mirror the gold wave around the centre
-// and sweep the red wave diagonally, using the same edge for the sparks.
-function reveal(c, buffer, image, width, height, progress, royal, time, sparks) {
+// Mirror the reveal around the centre and use its edge for the sparks.
+function reveal(c, buffer, image, width, height, progress, time, sparks, theme) {
   const p = clamp(progress);
   const x = -width/2, y = -height/2;
   if (!p) return;
@@ -33,29 +48,27 @@ function reveal(c, buffer, image, width, height, progress, royal, time, sparks) 
     c.drawImage(image, x, y, width, height);
     return;
   }
-  const front = (royal ? width/2+340 : width+440) * (.65*p + .35*p*p*(3-2*p))
-    - (royal ? 170 : width/2+220);
-  const tilt = royal ? .11 : .54;
+  const front = (width/2+340) * (.65*p + .35*p*p*(3-2*p))
+    - 170;
+  const tilt = .11;
   const edge = v => front - tilt*v + 12*Math.sin(v*.042-time*11) + 6*Math.cos(v*.11+time*14)
     + 3*Math.cos(v*.28+time*22);
-  const sides = royal ? [-1, 1] : [1];
+  const sides = [-1, 1];
   buffer.clearRect(-720,-260,1440,520);
   buffer.drawImage(image, x, y, width, height);
   for (const sign of sides) {
     buffer.save();
     buffer.scale(sign, 1);
-    if (royal) {
-      buffer.beginPath();
-      buffer.rect(0,-260,720,520);
-      buffer.clip();
-    }
+    buffer.beginPath();
+    buffer.rect(0,-260,720,520);
+    buffer.clip();
     buffer.transform(1,0,-tilt,1,front,0);
     const mask = buffer.createLinearGradient(-40,0,60,0);
     mask.addColorStop(0,"transparent");
     mask.addColorStop(1,"black");
     const light = buffer.createLinearGradient(-136,0,44,0);
     light.addColorStop(0,"transparent");
-    light.addColorStop(.47,royal ? "#ffc64c99" : "#ff6700aa");
+    light.addColorStop(.47,theme?.light ?? "#ffc64c99");
     light.addColorStop(.68,"#ffffeb");
     light.addColorStop(1,"transparent");
     // Batch the glow and erase passes to avoid changing blend mode per strip.
@@ -78,14 +91,14 @@ function reveal(c, buffer, image, width, height, progress, royal, time, sparks) 
   for (const sign of sides) {
     c.save();
     c.scale(sign,1);
-    const cy = royal ? 0 : -front*.1;
+    const cy = 0;
     c.translate(0,cy);
     c.globalCompositeOperation = "lighter";
     c.globalAlpha = strength;
-    glow(c,front,0,155,199,royal ? "#ffb23173" : "#ff490078");
+    glow(c,front,0,155,199,theme?.light ?? "#ffb23173");
     const beam = c.createLinearGradient(0,-140,0,140);
     beam.addColorStop(0,"transparent");
-    beam.addColorStop(.5,"#ffe496");
+    beam.addColorStop(.5,theme?.light ?? "#ffe496");
     beam.addColorStop(1,"transparent");
     c.strokeStyle = beam;
     for (let k=0; k<10; k++) {
@@ -102,7 +115,7 @@ function reveal(c, buffer, image, width, height, progress, royal, time, sparks) 
       const v = Math.sin(j*41.2)*(85+age*90)-age*55;
       const u = edge(v+cy)-age*(56+135*(1+Math.cos(j*53)));
       c.globalAlpha = strength*(1-age);
-      c.strokeStyle = j%3 ? "#ff9f32" : "#fffadd";
+      c.strokeStyle = j%3 ? theme?.light ?? "#ff9f32" : "#fffadd";
       c.lineWidth = .65+j%4*.4;
       c.beginPath();
       c.moveTo(u,v);
@@ -113,8 +126,8 @@ function reveal(c, buffer, image, width, height, progress, royal, time, sparks) 
   }
 }
 
-function seal(c, t) {
-  glow(c,0,-160,600,290,"#ffab4977");
+function seal(c, t, eclipse) {
+  glow(c,0,-160,600,290,eclipse ? "#b89aff88" : "#ffab4977");
   c.save();
   c.rotate(t*.08);
   c.strokeStyle = "#f8c37866";
@@ -133,37 +146,16 @@ function seal(c, t) {
   c.stroke(new Path2D("M-370 -190L0 264L370 -190Z M-344 -178L0 243L344 -178Z"));
 }
 
-function result(c, opts, t, royal, scale) {
-  const appear = ease((t-(royal ? 1.24 : .97))/.48);
+function result(c, opts, t, layout, scale, plate) {
+  const appear = ease((t-(layout ? .63 : 1.24))/.48);
   if (!appear) return;
   const { badge, detail } = opts.victory;
-  c.globalAlpha = appear;
+  c.globalAlpha *= appear;
   c.save();
-  c.translate(0,(1-appear)*24+(royal ? 8 : 19));
-  const metal = c.createLinearGradient(0,124,0,183);
-  ["#fff3be","#c38331","#754017","#ffe69c"].forEach((v,i) => metal.addColorStop(i/3,v));
-  for (const sign of [-1,1]) {
-    c.save();
-    c.scale(sign,1);
-    c.fillStyle = metal;
-    c.fill(new Path2D("M266 153L296 150L505 153L296 156Z"));
-    c.restore();
-  }
-  for (let i=0; i<2; i++) {
-    c.save();
-    c.translate(0,153);
-    c.scale(1-i*.024,1-i*.18);
-    c.fillStyle = i ? (royal ? "#472614" : "#680d13") : metal;
-    c.fill(new Path2D("M-264 0L-232 -30H232L264 0L232 30H-232Z"));
-    c.restore();
-  }
-  glow(c,0,151,213,32,royal ? "#ffb44544" : "#ff562355");
-  c.fillStyle = metal;
-  for (const sign of [-1,1]) {
-    c.save();
-    c.scale(sign,1);
-    c.fill(new Path2D("M208 153L233 129L257 153L233 177Z"));
-    c.restore();
+  c.translate(0,(1-appear)*24+8);
+  if (!layout && plate.naturalWidth) {
+    // Sample the ornament strip without its transparent vertical margins.
+    c.drawImage(plate,0,410,1586,160,-510,109,1040,88);
   }
   function label(text, y, size, spacing, maxWidth, color) {
     c.textAlign = "center";
@@ -172,7 +164,7 @@ function result(c, opts, t, royal, scale) {
     c.fillStyle = color;
     c.fillText(text,spacing/2,y,maxWidth);
   }
-  label(badge,164,33,4,404,"#fff1b6");
+  label(badge,layout ? layout.plate + 3 : 164,33,layout ? 3 : 4,layout?.text ?? 404,"#fff1b6");
   c.shadowColor = "#000";
   c.shadowBlur = 5;
   label((detail || opts.subtitle || "").replace(/^-\s*|\s*-$/g,""),228,Math.max(25,13/scale),2.5,1120,"#ffdc98");
@@ -185,7 +177,7 @@ function result(c, opts, t, royal, scale) {
 
 export function createVictoryRenderer() {
   const images = {};
-  for (const key of ["impact","slash","royal","wing"]) {
+  for (const key of [...Object.keys(layouts),"royal","wing","plate"]) {
     const img = images[key] = new Image();
     img.src = "/assets/victory/"+key+".png";
   }
@@ -193,10 +185,16 @@ export function createVictoryRenderer() {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   let buffer;
   return (c, opts, elapsed, w, h, dpr) => {
-    const {royal} = opts.victory;
-    const title = royal ? images.royal : images.impact;
-    const art = royal ? images.wing : images.slash;
-    if (![title,art].every(img => img.complete && img.naturalWidth)) return false;
+    const { kind } = opts.victory;
+    const key = kind === "fall" ? "defeat" : kind;
+    const layout = layouts[key];
+    const title = layout ? images[key] : images.royal;
+    // Keep the legacy title from flashing while the first intro sprite loads.
+    if (key === "start" && !title.complete && elapsed < .4) {
+      c.clearRect(0,0,c.canvas.width,c.canvas.height);
+      return true;
+    }
+    if (!title.naturalWidth || (!layout && !images.wing.naturalWidth)) return false;
     if (!buffer) {
       const canvas = document.createElement("canvas");
       canvas.width = 1440;
@@ -211,23 +209,31 @@ export function createVictoryRenderer() {
     c.setTransform(dpr,0,0,dpr,0,0);
     c.clearRect(0,0,w,h);
     c.globalAlpha = ease(t/.48);
+    if (key === "start" && !reduced.matches) c.globalAlpha *= clamp((1.85-t)/.24);
     c.fillStyle = "#030316aa";
     c.fillRect(0,0,w,h);
     c.translate(w*.5,h*.45);
     c.scale(scale,scale);
-    glow(c,0,-20,840,420,royal ? "#62388360" : "#57062288");
-    if (royal) seal(c,t);
+    const eclipse = key === "defeat";
+    glow(c,0,-20,840,420,eclipse ? "#7753a577" : "#62388360");
     c.save();
-    c.translate(0,royal ? -185 : -53);
-    if (!royal) c.globalAlpha *= .78;
-    reveal(c,buffer,art,royal ? 868 : 1436,royal ? 270 : 504,t/.83,royal,t,false);
+    if (layout) c.scale(1.22,1.22);
+    seal(c,t,eclipse);
     c.restore();
-    c.save();
-    if (!royal) c.translate(0,-52);
-    reveal(c,buffer,title,royal ? 1220 : 1150,royal ? 388 : 368,
-      royal ? (t-.39)/1.16 : (t-.24)/1.04,royal,t,true);
-    c.restore();
-    result(c,opts,t,royal,scale);
+    if (layout) {
+      const height = layout.width * title.naturalHeight / title.naturalWidth;
+      c.save();
+      c.translate(0,layout.plate - height * (key === "start" ? .4 : .41));
+      reveal(c,buffer,title,layout.width,height,t/1.04,t,true,layout);
+      c.restore();
+    } else {
+      c.save();
+      c.translate(0,-185);
+      reveal(c,buffer,images.wing,868,270,t/.83,t,false);
+      c.restore();
+      reveal(c,buffer,title,1220,388,(t-.39)/1.16,t,true);
+    }
+    result(c,opts,t,layout,scale,images.plate);
     c.restore();
     return true;
   };

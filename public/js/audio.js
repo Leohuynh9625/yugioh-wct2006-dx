@@ -85,7 +85,7 @@ class SoundEngine {
     this.muted = Boolean(m);
     this._prepareCtx();
     this._syncSfxVolume();
-    if (typeof bgm !== "undefined") bgm.syncOutput();
+    if (typeof bgm !== "undefined") bgm.refreshPlayback();
   }
 
   setVolume(v) {
@@ -653,8 +653,8 @@ class SoundEngine {
 }
 
 // =====================================================================
-// Dynamic BGM Engine (2 Menu Tracks + 3 Era × 3 Tier Duel Tracks)
-// Supports ACE-Step .ogg / .mp3 / .wav files in public/assets/bgm/
+// Dynamic BGM Engine (6 menu + 3 eras × 3 tiers + 4 special tracks)
+// Supports .ogg / .mp3 / .wav files in public/assets/bgm/
 // with zero hard-cuts, EQ filter sweeps, transition ducking, and
 // 132 BPM bar-aligned monotonic escalation (Battle -> Keycard -> Climax).
 // =====================================================================
@@ -665,13 +665,30 @@ const TIER_NAMES = ["battle", "keycard", "climax"];
 
 const MENU_PROFILES = {
   hub:      { track: "menu_main",   cutoff: 18000, gain: 1.00, fade: 0.9 },
-  campaign: { track: "menu_main",   cutoff: 5200,  gain: 0.90, fade: 0.5 },
-  arena:    { track: "menu_main",   cutoff: 7800,  gain: 0.94, fade: 0.5 },
+  tournament: { track: "menu_tournament", cutoff: 18000, gain: 0.95, fade: 1.15 },
+  campaign: { track: "menu_campaign", cutoff: 18000, gain: 0.90, fade: 1.0 },
+  arena:    { track: "menu_arena", cutoff: 18000, gain: 0.94, fade: 1.0 },
   settings: { track: "menu_main",   cutoff: 1450,  gain: 0.56, fade: 0.4 },
   deck:     { track: "menu_lounge", cutoff: 16000, gain: 0.88, fade: 1.15 },
-  shop:     { track: "menu_lounge", cutoff: 19000, gain: 0.94, fade: 1.15 },
+  shop:     { track: "menu_shop",   cutoff: 19000, gain: 0.94, fade: 1.15 },
   gallery:  { track: "menu_lounge", cutoff: 4200,  gain: 0.80, fade: 1.0 },
 };
+
+const SPECIAL_LABELS = {
+  special_finals: "GRAND FINALS",
+  special_glitch: "GLITCH BOSS",
+  special_final_boss: "FINAL BOSS",
+  special_atem: "PHARAOH ATEM",
+};
+
+function duelTheme({ mode, isTournament, tournamentRoundLabel, cpuOpponent, playerDeck }) {
+  if (mode === "puzzle") return null;
+  if (isTournament && tournamentRoundLabel === "GRAND FINALS") return "special_finals";
+  if (cpuOpponent?.isGlitchBoss || (mode === "spectate" && playerDeck?.isGlitchBoss)) return "special_glitch";
+  // Envoy of Chaos is explicitly the WCT 2006 final boss, independent of AI tier.
+  if (mode === "cpu" && !isTournament && cpuOpponent?.id === "cpu_chaos") return "special_final_boss";
+  return null;
+}
 
 const ERA_EQ = {
   MR1: { lowGain: 1.0,  highGain: 0.0, cutoff: 18500 },
@@ -698,7 +715,9 @@ class BgmManager {
     this.decks = [null, null]; // { slot, el, srcNode, gainNode, trackId, url, fadeRaf }
     this.activeSlot = -1;
 
-    this.mode = "idle"; // "idle" | "menu" | "duel"
+    this.mode = "idle"; // "idle" | "menu" | "loading" | "duel"
+    this.duelTheme = null;
+    this.requestId = 0; // Only the latest screen or duel cue may start playback.
     this.currentScreen = "hub";
     this.duelEra = "MR5";
     this.duelTier = 0; // 0: battle, 1: keycard, 2: climax
@@ -765,21 +784,25 @@ class BgmManager {
 
   setEnabled(flag) {
     this.enabled = Boolean(flag);
-    if (!this.enabled) {
+    this.refreshPlayback();
+  }
+
+  refreshPlayback() {
+    ++this.requestId;
+    if (!this.enabled || sfx.muted) {
       this.syncOutput(0.25);
       setTimeout(() => {
         if (!this.enabled) {
           this.decks.forEach((d) => d?.el?.pause());
         }
       }, 280);
+    } else if (this.mode === "menu") {
+      this.enterMenuScreen(this.currentScreen, { silentFallback: true });
+    } else if (this.mode === "duel") {
+      const tierName = TIER_NAMES[this.duelTier] || "battle";
+      this._playDuelTrack(this.duelEra, tierName, 0.45, false);
     } else {
       this.syncOutput(0.35);
-      if (this.mode === "menu") {
-        this.enterMenuScreen(this.currentScreen, { silentFallback: true });
-      } else if (this.mode === "duel") {
-        const tierName = TIER_NAMES[this.duelTier] || "battle";
-        this._playDuelTrack(this.duelEra, tierName, 0.45, false);
-      }
     }
     this._emitState();
   }
@@ -792,9 +815,12 @@ class BgmManager {
       this.masterGain.gain.setValueAtTime(this.masterGain.gain.value, t);
       this.masterGain.gain.linearRampToValueAtTime(target, t + Math.max(0.02, rampSec));
     }
+    for (const deck of this.decks) {
+      if (deck && !deck.gainNode) deck.el.volume = Math.min(1, target * deck.trackGain);
+    }
     if (sfx.muted) {
       this.decks.forEach((d) => d?.el?.pause());
-    } else if (this.enabled && this._unlocked) {
+    } else if (this.enabled && this._unlocked && this.mode !== "idle") {
       const active = this.decks[this.activeSlot];
       if (active?.el?.paused && active.el.src) {
         active.el.play().catch(() => {});
@@ -950,14 +976,12 @@ class BgmManager {
   _crossfadeTo(trackId, url, { fadeSec = 1.0, trackGain = 1.0, alignBarFromActive = false } = {}) {
     const cur = this.decks[this.activeSlot];
     if (cur && cur.url === url && cur.trackId === trackId) {
+      cur.trackGain = trackGain;
       if (cur.gainNode && this.ctx) {
         const t = this.ctx.currentTime;
         cur.gainNode.gain.cancelScheduledValues(t);
         cur.gainNode.gain.setValueAtTime(cur.gainNode.gain.value, t);
         cur.gainNode.gain.linearRampToValueAtTime(trackGain, t + Math.max(0.15, fadeSec * 0.5));
-      }
-      if (this.enabled && !sfx.muted && this._unlocked && cur.el.paused) {
-        cur.el.play().catch(() => {});
       }
       this.syncOutput(0.25);
       return;
@@ -969,6 +993,7 @@ class BgmManager {
     if (oldNext) this._disposeDeck(oldNext);
 
     const nextDeck = this._buildDeck(nextSlot, url, trackId);
+    nextDeck.trackGain = trackGain;
     this.decks[nextSlot] = nextDeck;
     this.activeSlot = nextSlot;
 
@@ -988,17 +1013,14 @@ class BgmManager {
       if (nextDeck.el.readyState >= 1) seekToBar();
       else nextDeck.el.addEventListener("loadedmetadata", seekToBar, { once: true });
     }
-    if (this.enabled && !sfx.muted && this._unlocked) {
-      nextDeck.el.play().catch(() => {});
-    }
-
+    // HTMLAudio without a gain node cannot schedule a fade. Avoid overlapping
+    // full-volume tracks and set the new volume before syncOutput starts playback.
+    if (prevDeck && !prevDeck.gainNode) prevDeck.el.pause();
     this.syncOutput(0.18);
     if (nextDeck.gainNode && this.ctx) {
       const t = this.ctx.currentTime;
       nextDeck.gainNode.gain.setValueAtTime(0.0001, t);
       nextDeck.gainNode.gain.linearRampToValueAtTime(trackGain, t + Math.max(0.08, fadeSec));
-    } else {
-      nextDeck.el.volume = Math.max(0, Math.min(1, this.volume * trackGain));
     }
 
     if (prevDeck) {
@@ -1020,6 +1042,7 @@ class BgmManager {
   }
 
   async enterMenuScreen(screenName, { silentFallback = false } = {}) {
+    const request = ++this.requestId;
     const prof = MENU_PROFILES[screenName] || MENU_PROFILES.hub;
     this.mode = "menu";
     this.currentScreen = screenName;
@@ -1033,10 +1056,15 @@ class BgmManager {
 
     let url = await this._resolveUrl(prof.track);
     let resolvedId = prof.track;
-    if (!url && prof.track === "menu_lounge") {
+    if (!url && prof.track === "menu_shop") {
+      url = await this._resolveUrl("menu_lounge");
+      resolvedId = "menu_lounge";
+    }
+    if (!url && prof.track !== "menu_main") {
       url = await this._resolveUrl("menu_main");
       resolvedId = "menu_main";
     }
+    if (request !== this.requestId) return;
     this._rampFilter(prof.cutoff, ERA_EQ.MR1, prof.fade);
 
     if (!url) {
@@ -1045,19 +1073,23 @@ class BgmManager {
       return;
     }
 
-    this.activeLabel = resolvedId === "menu_lounge" ? "MENU • LOUNGE" : "MENU • MAIN";
+    this.activeLabel = resolvedId === "menu_tournament" ? "TOURNAMENT • BRACKETS OF STEEL"
+      : resolvedId.toUpperCase().replace("_", " • ");
     this._crossfadeTo(resolvedId, url, { fadeSec: prof.fade, trackGain: prof.gain });
     this._emitState();
   }
 
   prepareDuelTransition() {
+    ++this.requestId;
+    this.mode = "loading";
     // Duck & muffle menu smoothly during Duel loading so it never hard-cuts
     this._rampFilter(720, null, 0.35);
     this.duck(0.28, 0);
   }
 
-  async startDuel(ruleset = "MR5") {
+  async startDuel(ruleset = "MR5", config = {}) {
     this.mode = "duel";
+    this.duelTheme = duelTheme(config);
     this.duelEra = ["MR1", "MR2", "MR5"].includes(ruleset) ? ruleset : "MR5";
     this.duelTier = 0;
     this.duckMult = 1.0;
@@ -1065,12 +1097,16 @@ class BgmManager {
   }
 
   async _playDuelTrack(era, tierName, fadeSec = 1.0, alignBar = true) {
+    const request = ++this.requestId;
     if (!this.enabled || sfx.muted) {
       this.activeLabel = `${era} • ${tierName.toUpperCase()} (OFF)`;
       this._emitState();
       return;
     }
-    const found = await this._resolveDuelTrack(era, tierName);
+    const theme = this.duelTheme;
+    const specialUrl = theme && await this._resolveUrl(theme);
+    const found = specialUrl ? { id: theme, url: specialUrl } : await this._resolveDuelTrack(era, tierName);
+    if (request !== this.requestId) return;
     const eq = ERA_EQ[era] || ERA_EQ.MR5;
     // Slight brightness lift as duel escalates even if falling back to 1 track
     const tierCutoffBoost = tierName === "climax" ? 2000 : tierName === "keycard" ? 800 : 0;
@@ -1083,11 +1119,11 @@ class BgmManager {
       return;
     }
 
-    this.activeLabel = `${era} • ${tierName.toUpperCase()}${found.isFallback ? " (BASE)" : ""}`;
+    this.activeLabel = SPECIAL_LABELS[found.id] || `${era} • ${tierName.toUpperCase()}${found.isFallback ? " (BASE)" : ""}`;
     this._crossfadeTo(found.id, found.url, {
       fadeSec,
       trackGain: tierGain,
-      alignBarFromActive: alignBar,
+      alignBarFromActive: alignBar && !specialUrl,
     });
     this._emitState();
   }
@@ -1103,19 +1139,30 @@ class BgmManager {
     this.duelTier = clamped;
     const tierName = TIER_NAMES[clamped];
     const fadeSec = clamped === 2 ? 0.75 : 1.1;
-    this._playDuelTrack(this.duelEra, tierName, fadeSec, true);
+    return this._playDuelTrack(this.duelEra, tierName, fadeSec, true);
+  }
+
+  awakenAtem() {
+    // Low LP often triggered Climax first. Takeover still needs its own intro.
+    if (this.mode !== "duel" || this.duelTheme === "special_atem") return;
+    this.duelTheme = "special_atem";
+    this.duelTier = 2;
+    return this._playDuelTrack(this.duelEra, "climax", 0.75, false);
   }
 
   duckForEnding() {
+    ++this.requestId;
     this._rampFilter(2200, null, 0.55);
     this.duck(0.28, 0);
   }
 
   fadeOutDuel(durationMs = 600) {
+    ++this.requestId;
     this.mode = "idle";
     const active = this.decks[this.activeSlot];
     if (!active) return;
     const fadeSec = Math.max(0.1, durationMs / 1000);
+    if (!active.gainNode) active.el.pause();
     if (active.gainNode && this.ctx) {
       const t = this.ctx.currentTime;
       active.gainNode.gain.cancelScheduledValues(t);

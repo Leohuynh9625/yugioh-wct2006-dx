@@ -41,22 +41,23 @@ function shortlist(moves, prompt, width) {
   return result;
 }
 
-function getMultiAttackInfo(card, overlays = 0) {
+function getMultiAttackInfo(card, overlays = 0, bonusAttacks = 1) {
   const d = String(card?.desc || "").toLowerCase();
-  if (!d) return { maxAttacks: 1, monstersOnlyExtra: false, allMonsters: false };
+  const baseBonus = Math.max(1, Number(bonusAttacks || 1));
+  if (!d) return { maxAttacks: baseBonus, monstersOnlyExtra: false, allMonsters: false };
   if (/can attack all monsters your opponent controls, once each/.test(d)) {
-    return { maxAttacks: 1, monstersOnlyExtra: false, allMonsters: true };
+    return { maxAttacks: baseBonus, monstersOnlyExtra: false, allMonsters: true };
   }
   if (/number of attacks[^.]*materials attached[^.]*\+\s*1|attack monsters[^.]*materials attached[^.]*\+\s*1|make attacks on monsters[^.]*number of materials attached[^.]*\+\s*1/.test(d)) {
-    return { maxAttacks: Math.min(4, Math.max(1, Number(overlays || 0) + 1)), monstersOnlyExtra: true, allMonsters: false };
+    return { maxAttacks: Math.max(baseBonus, Math.min(4, Math.max(1, Number(overlays || 0) + 1))), monstersOnlyExtra: true, allMonsters: false };
   }
-  if (/can make up to 3 attacks? during each battle phase|can attack thrice/.test(d)) {
-    return { maxAttacks: 3, monstersOnlyExtra: /on monsters/.test(d), allMonsters: false };
+  if (/(?:this card )?can make up to 3 attacks? during each battle phase|(?:this card )?can attack thrice/.test(d) && !/that (?:link|fusion|synchro|xyz) monster can make/.test(d)) {
+    return { maxAttacks: Math.max(baseBonus, 3), monstersOnlyExtra: /on monsters/.test(d), allMonsters: false };
   }
-  if (/can make (?:a second|up to 2) attacks? during each battle phase|can attack twice during each battle phase/.test(d)) {
-    return { maxAttacks: 2, monstersOnlyExtra: /on monsters/.test(d), allMonsters: false };
+  if (/(?:this card )?can make (?:a second|up to 2) attacks? during each battle phase|(?:this card )?can attack twice during each battle phase/.test(d) && !/that (?:link|fusion|synchro|xyz) monster can make/.test(d)) {
+    return { maxAttacks: Math.max(baseBonus, 2), monstersOnlyExtra: /on monsters/.test(d), allMonsters: false };
   }
-  return { maxAttacks: 1, monstersOnlyExtra: false, allMonsters: false };
+  return { maxAttacks: baseBonus, monstersOnlyExtra: false, allMonsters: false };
 }
 
 // Compact Zero-Cheat board signature for per-search evaluation memoization & transposition skipping.
@@ -127,7 +128,8 @@ function estimateDamage(fork, side, b) {
     if (m.faceDown || m.pos !== "ATK" || m.atk <= 0) continue;
     if (/\bthis card cannot (?:declare an )?attack\b(?! directly)/i.test(m.card?.desc)) continue;
     const slot = fork.players?.[side]?.monsters?.[m.zone];
-    const ma = slot?.disabled ? { maxAttacks: 1, monstersOnlyExtra: false, allMonsters: false } : getMultiAttackInfo(m.card, slot?.overlayCards?.length || 0);
+    const bonusAtks = fork._turnBonusAttacks?.[side]?.get(m.zone) || 1;
+    const ma = slot?.disabled ? { maxAttacks: bonusAtks, monstersOnlyExtra: false, allMonsters: false } : getMultiAttackInfo(m.card, slot?.overlayCards?.length || 0, bonusAtks);
     const totalSlots = ma.allMonsters ? Math.max(1, blockers.length) : ma.maxAttacks;
     for (let k = 0; k < totalSlots; k++) {
       attacks.push({
@@ -506,6 +508,7 @@ export function searchMainPhase(engine, prompt, moves, tracker, api) {
   if (
     roots.length === 1 &&
     !hasLeadNow &&
+    !engine._turnMaxxC?.[1 - prompt.player] &&
     (boardNow?.maxOppFaceUpAtk || 0) === 0 &&
     !((boardNow?.ownCount || 0) >= 2 && canExitPhase) &&
     (roots[0].response.action === Idle.SELECT_SUMMON ||
@@ -538,9 +541,11 @@ export function searchMainPhase(engine, prompt, moves, tracker, api) {
     if (!fork) return null;
     forks.push(fork);
     api.init(fork);
-    const line = { root, fork, stop: false, canStop: false, score: -Infinity, drawn: 0, milled: 0, lastSig: null };
+    const line = { root, fork, stop: false, canStop: false, score: -Infinity, drawn: 0, milled: 0, oppMaxxCDraws: 0, lastSig: null };
     fork.onEvent = e => {
-      if (e.type === "draw") {
+      if (e.type === "summon" && e.isSpecial && e.owner === side && fork._turnMaxxC?.[1 - side]) {
+        line.oppMaxxCDraws = (line.oppMaxxCDraws || 0) + 1;
+      } else if (e.type === "draw") {
         line.stop = true;
         if (e.side === side) line.drawn = (line.drawn || 0) + e.count;
       } else if (e.type === "deckOrderMill") {
@@ -565,9 +570,13 @@ export function searchMainPhase(engine, prompt, moves, tracker, api) {
     if (!advance(line, move, side, api, deadline)) return null;
     if (depth === 1) stats.branches++;
     else stats.expanded++;
-    const { value, sig } = evalCached(line.fork, line.drawn, line.milled);
+    const { value: rawValue, sig } = evalCached(line.fork, line.drawn, line.milled);
+    // Deduct known public opponent draws caused by Special Summoning under an already-resolved Maxx "C"
+    // (count only — never reads what card the opponent would draw).
+    const maxxCPenalty = line.oppMaxxCDraws ? line.oppMaxxCDraws * 550 : 0;
+    const value = rawValue - maxxCPenalty;
     line.lastSig = sig;
-    if (line.fork.winner !== null || value >= 30000) line.stop = true;
+    if (line.fork.winner !== null || rawValue >= 30000) line.stop = true;
     const canStopHere =
       line.fork.winner !== null ||
       (line.fork.pendingPrompt?.type === Msg.SELECT_IDLECMD &&
@@ -691,9 +700,20 @@ export function searchMainPhase(engine, prompt, moves, tracker, api) {
       // board + reserve score; in EQUAL / LOSING state, allow normal tolerances and calculated comeback risks.
       let shouldStopCombo = false;
       let stopReason = "";
+      const oppMaxxCActive = Boolean(engine._turnMaxxC?.[1 - side]);
+      const hasPassableAnchorUnderMaxxC =
+        oppMaxxCActive &&
+        !boardNow?.hasLethalOnBoard &&
+        ((boardNow?.ownBossCount || 0) >= 1 ||
+          (boardNow?.ownDisruptionCount || 0) >= 1 ||
+          ((boardNow?.maxOwnAtk || 0) >= Math.max(2400, boardNow?.maxOppAtk || 0)));
+
       if (best.score <= baseline - 6500) {
         shouldStopCombo = true;
         stopReason = "Avoid catastrophic self-wipe or lethal crackback exposure";
+      } else if (guardEnabled && hasPassableAnchorUnderMaxxC && best.score < baseline + 120) {
+        shouldStopCombo = true;
+        stopReason = "Stop non-lethal extension under active opponent Maxx \"C\"";
       } else if (guardEnabled && state === "WINNING" && (roots.length === moves.length || hasLeadNow)) {
         const threshold = (boardNow?.hasStrongLead && bestIsOptionalOrExtra && (boardNow?.ownCount || 0) >= 2)
           ? baseline - Math.min(40, winMargin)

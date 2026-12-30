@@ -842,7 +842,8 @@ function evaluateBoardState(engine, selfSide, drawn = 0, prompt = engine.pending
           const dp = directPower(m.card, m.atk);
           if (dp <= 0) return n;
           const slot = selfP.monsters[m.zone];
-          const ma = slot?.disabled ? { maxAttacks: 1, monstersOnlyExtra: false } : getMonsterAttackProfile(m.card, slot?.overlayCards?.length || 0);
+          const bonusAtks = engine._turnBonusAttacks?.[selfSide]?.get(m.zone) || 1;
+          const ma = slot?.disabled ? { maxAttacks: bonusAtks, monstersOnlyExtra: false } : getMonsterAttackProfile(m.card, slot?.overlayCards?.length || 0, bonusAtks);
           const directSwings = ma.monstersOnlyExtra ? 1 : ma.maxAttacks;
           return n + dp * directSwings;
         }, 0);
@@ -883,7 +884,7 @@ function evaluateBoardState(engine, selfSide, drawn = 0, prompt = engine.pending
 
   const lethalDangerAgainstUs = ownCount === 0 && visibleAttack >= ownLp && ownLp > 0;
   let strategicState = "EQUAL";
-  if (hasLethalOnBoard || (hasStrongLead && !lethalDangerAgainstUs && netComposite >= 1200) || netComposite >= 2000) {
+  if (hasLethalOnBoard || (hasStrongLead && !lethalDangerAgainstUs && netComposite >= 1200) || (!unprotectedTurnOneSetup && netComposite >= 2000)) {
     strategicState = "WINNING";
   } else if (lethalDangerAgainstUs || netComposite <= -1500 || (oppCount > 0 && maxOppAtk >= maxOwnAtk + 700 && ownDisruptionCount === 0)) {
     strategicState = "LOSING";
@@ -946,7 +947,7 @@ export function evaluateStrategicBoard(engine, selfSide) {
 
 // Extract only the PSCT clauses relevant to the specific activated effect & location
 // so multi-effect cards (e.g. Ruffian Railcar MZONE burn vs End-Phase GY search) never conflate effects.
-export function inspectActivatedEffect(engine, card, act) {
+export function inspectActivatedEffect(engine, card, act, isTriggerOrChain = false) {
   const fullDesc = String(card?.desc || "");
   const hintText = act?.description ? String(engine.runtime?.resolveDesc?.(act.description, card?.name) || "") : "";
   const loc = act?.location ?? 0;
@@ -960,7 +961,7 @@ export function inspectActivatedEffect(engine, card, act) {
   // Further split single-line multi-effect PSCT descriptions at sentence boundaries introducing a new independent effect
   const effectBlocks = [];
   for (const p of paragraphs) {
-    const parts = p.split(/(?<=\.)\s+(?=(?:During |If this card is in |If this card is sent |When this card is |Once per turn|You can (?!only use)))/);
+    const parts = p.split(/(?<=\.)\s+(?=(?:During |If this card is |If a |When this card is |When a |Once per turn|You can (?!only use)))/);
     for (const part of parts) {
       if (part && !/^you can only use/i.test(part)) effectBlocks.push(part);
     }
@@ -970,6 +971,9 @@ export function inspectActivatedEffect(engine, card, act) {
     /(?:if|while) this card is in (?:the|your) (?:gy|graveyard)|banish this card from your (?:gy|graveyard)|sent to the (?:gy|graveyard)[^:]*:|detached from an xyz monster and sent to the (?:gy|graveyard)/i.test(s);
   const isFieldOnlyBlock = (s) =>
     /^once per turn:\s*you can|^once per turn \(quick effect\):|while this card is face-up on the field/i.test(s) && !isGyOnlyBlock(s);
+  const isSpellSpeed1IgnitionBlock = (s) =>
+    /^(?:once per turn:\s*)?you can (?!only use)/i.test(s) &&
+    !/\(quick effect\)|during either player's turn/i.test(s);
 
   let matchedBlocks = effectBlocks;
   if (effectBlocks.length > 1) {
@@ -984,12 +988,19 @@ export function inspectActivatedEffect(engine, card, act) {
       if (nonGyField.length) matchedBlocks = nonGyField;
     }
   }
+  // In SELECT_CHAIN / SELECT_EFFECTYN windows on monsters, pure Spell Speed 1 Ignition clauses
+  // (e.g. Accesscode Talker's banish-to-destroy ignition effect) cannot be the triggered chain link!
+  if (isTriggerOrChain && matchedBlocks.length > 1 && (card?.frameType || "") !== "spell" && (card?.frameType || "") !== "trap") {
+    const triggerOrQuick = matchedBlocks.filter((b) => !isSpellSpeed1IgnitionBlock(b) && !/^your opponent cannot activate/i.test(b));
+    if (triggerOrQuick.length) matchedBlocks = triggerOrQuick;
+  }
 
   const lowHint = hintText.toLowerCase();
   if (lowHint && matchedBlocks.length > 1) {
-    // Narrow further if OCGCore provided a specific 20-bit effect description hint (e.g. "Inflict damage", "Search", "Destroy")
+    // Narrow further if OCGCore provided a specific 20-bit effect description hint (e.g. "Inflict damage", "Search", "Destroy", "Gain ATK")
     const byKeyword = matchedBlocks.filter((b) => {
       const lb = b.toLowerCase();
+      if (lowHint.includes("atk") || lowHint.includes("gain")) return lb.includes("atk") || lb.includes("gain");
       if (lowHint.includes("damage") || lowHint.includes("inflict")) return lb.includes("damage") || lb.includes("inflict");
       if (lowHint.includes("add") || lowHint.includes("search")) return lb.includes("add ");
       if (lowHint.includes("special summon")) return lb.includes("special summon");
@@ -1281,6 +1292,39 @@ function battleTargetScore(engine, player, atk, card, zone) {
   return -5000 + diff;
 }
 
+function giftsMonsterToOpponent(lowText) {
+  return /special summon (?:it|that monster|that target|1 [^.;]+) to your opponent's field/i.test(String(lowText || ""));
+}
+
+function shouldAcceptOpponentFieldGift(engine, player, card, effText, board) {
+  // If we control a live burn/pop payoff triggered by monsters Special Summoned to opponent's field
+  // (e.g. Salamangreat Pyro Phoenix), gifting a Link body is an intentional combo!
+  const ownMons = engine.players?.[player]?.monsters || [];
+  const hasSummonToOppPayoff = ownMons.some(
+    (m) => m && !m.faceDown && !m.disabled && /special summoned to your opponent's field[^.]*:\s*you can [^.]*(?:inflict|destroy)/i.test(m.card?.desc || "")
+  );
+  if (hasSummonToOppPayoff) return true;
+  // Otherwise (e.g. Salamangreat Weasel GY draw-1 trigger), only gift a monster when it is our Main Phase 1
+  // with an open, non-zeroed Battle Phase, healthy LP, and a weak GY target we can immediately run over!
+  if (engine.turnPlayer !== player || engine.phase !== "MAIN1" || board.cannotBattleThisTurn || board.battleDamageZeroed) {
+    return false;
+  }
+  if ((board.ownLp || 0) <= 2500 || (board.maxOwnAtk || 0) < 2200) return false;
+  const selfName = card?.name || "";
+  return (engine.players?.[player]?.graveyard || []).some(
+    (g) => g && engine.isMonsterCard(g) && g.name !== selfName && Number(g.atk || 0) <= board.maxOwnAtk - 600
+  );
+}
+
+function hasZeroDamageBattlePurpose(engine, player, card) {
+  const d = String(card?.desc || "").toLowerCase();
+  if (/if this card battled|at the end of the battle phase, if this card battled/.test(d)) return true;
+  if ((card?.frameType || "").toLowerCase() === "xyz") {
+    return (engine.players?.[player]?.fusionDeck || []).some((f) => f?.name === "Divine Arsenal AA-ZEUS - Sky Thunder");
+  }
+  return false;
+}
+
 function cannotAttack(card) {
   return /(?:^|[.\n]\s*)(?:this card )?cannot (?:declare an )?attack[.,]/i.test(card?.desc);
 }
@@ -1289,22 +1333,23 @@ function directPower(card, atk) {
   return /cannot attack (?:your opponent )?directly/i.test(card?.desc) ? 0 : atk;
 }
 
-function getMonsterAttackProfile(card, overlays = 0) {
+function getMonsterAttackProfile(card, overlays = 0, bonusAttacks = 1) {
   const d = String(card?.desc || "").toLowerCase();
-  if (!d) return { maxAttacks: 1, monstersOnlyExtra: false, allMonsters: false };
+  const baseBonus = Math.max(1, Number(bonusAttacks || 1));
+  if (!d) return { maxAttacks: baseBonus, monstersOnlyExtra: false, allMonsters: false };
   if (/can attack all monsters your opponent controls, once each/.test(d)) {
-    return { maxAttacks: 1, monstersOnlyExtra: false, allMonsters: true };
+    return { maxAttacks: baseBonus, monstersOnlyExtra: false, allMonsters: true };
   }
   if (/number of attacks[^.]*materials attached[^.]*\+\s*1|attack monsters[^.]*materials attached[^.]*\+\s*1|make attacks on monsters[^.]*number of materials attached[^.]*\+\s*1/.test(d)) {
-    return { maxAttacks: Math.min(4, Math.max(1, Number(overlays || 0) + 1)), monstersOnlyExtra: true, allMonsters: false };
+    return { maxAttacks: Math.max(baseBonus, Math.min(4, Math.max(1, Number(overlays || 0) + 1))), monstersOnlyExtra: true, allMonsters: false };
   }
-  if (/can make up to 3 attacks? during each battle phase|can attack thrice/.test(d)) {
-    return { maxAttacks: 3, monstersOnlyExtra: /on monsters/.test(d), allMonsters: false };
+  if (/(?:this card )?can make up to 3 attacks? during each battle phase|(?:this card )?can attack thrice/.test(d) && !/that (?:link|fusion|synchro|xyz) monster can make/.test(d)) {
+    return { maxAttacks: Math.max(baseBonus, 3), monstersOnlyExtra: /on monsters/.test(d), allMonsters: false };
   }
-  if (/can make (?:a second|up to 2) attacks? during each battle phase|can attack twice during each battle phase/.test(d)) {
-    return { maxAttacks: 2, monstersOnlyExtra: /on monsters/.test(d), allMonsters: false };
+  if (/(?:this card )?can make (?:a second|up to 2) attacks? during each battle phase|(?:this card )?can attack twice during each battle phase/.test(d) && !/that (?:link|fusion|synchro|xyz) monster can make/.test(d)) {
+    return { maxAttacks: Math.max(baseBonus, 2), monstersOnlyExtra: /on monsters/.test(d), allMonsters: false };
   }
-  return { maxAttacks: 1, monstersOnlyExtra: false, allMonsters: false };
+  return { maxAttacks: baseBonus, monstersOnlyExtra: false, allMonsters: false };
 }
 
 // Extract direct flat effect burn to opponent (excluding self-damage / maintenance burn).
@@ -1337,7 +1382,8 @@ function planBattles(engine, player, attacks) {
     const card = m.card;
     const atk = engine.getStat(player, sequence, "atk") ?? card?.atk ?? 0;
     if (atk <= 0 || cannotAttack(card)) continue;
-    const ma = m.disabled ? { maxAttacks: 1, monstersOnlyExtra: false, allMonsters: false } : getMonsterAttackProfile(card, m.overlayCards?.length || 0);
+    const bonusAtks = engine._turnBonusAttacks?.[player]?.get(sequence) || 1;
+    const ma = m.disabled ? { maxAttacks: bonusAtks, monstersOnlyExtra: false, allMonsters: false } : getMonsterAttackProfile(card, m.overlayCards?.length || 0, bonusAtks);
     const swings = ma.allMonsters ? Math.max(1, count) : ma.maxAttacks;
     const baseDirect = directPower(card, atk);
     for (let k = 0; k < swings && units.length < 8; k++) {
@@ -1632,6 +1678,22 @@ function scoreActivationValue(engine, act, player, tracker, board = null) {
   const effLow = eff.activeText;
   if (holdEffect(engine.aiPlans?.[player], card, engine.players[player], st, act.location === OcgLocation.HAND, true)) return -999;
   if (exceedsSafeLpPayment(card, st)) return -900;
+
+  // Cost-tribute draw spells (e.g. Advance Draw: "Tribute 1 face-up Level 8 or higher monster you control; draw 2 cards"):
+  // In Main Phase 1 with Battle Phase open, attack with our high-ATK / battle-burn monster FIRST and defer tributing it to Main Phase 2!
+  if (/^tribute 1 face-up [^;]*monster you control;\s*draw \d+/i.test(effLow) && engine.phase === "MAIN1" && !st.cannotBattleThisTurn) {
+    const reqLv = Number(effLow.match(/level (\d+) or higher/i)?.[1] || 0);
+    const matchingOwn = (engine.players[player]?.monsters || []).filter(
+      (m) => m && !m.faceDown && (reqLv === 0 || Number(m.card?.level || 0) >= reqLv)
+    );
+    const hasExpendable = matchingOwn.some((m, z) => {
+      const a = engine.getStat(player, m.zone ?? z, "atk") ?? Number(m.card?.atk || 0);
+      return a < 2200 && !/if this card battled[^.]*inflict/i.test(m.card?.desc || "");
+    });
+    if (matchingOwn.length > 0 && !hasExpendable) {
+      return -350;
+    }
+  }
 
   // Hard blueprint & self-wipe vetoes MUST take precedence over generic Quick-Play / role shortcuts!
   const directBurn = extractDirectBurnAmount(effLow);
@@ -2282,12 +2344,45 @@ function pickIdleCmd(engine, prompt, collectOnly = false) {
           card?.frameType === "xyz" &&
           /you can also xyz summon (?:this card|"[^"]+") by using/i.test(lowDesc) &&
           board.ownMonAtks.some((m) => !m.faceDown && m.card?.frameType === "xyz");
-        const req = isXyzRankUpOverlay
+        const reincarnateMatch = lowDesc.match(/if this card is link summoned using "([^"]+)" as material/i);
+        const reincarnateMatName = reincarnateMatch ? reincarnateMatch[1].toLowerCase() : "";
+        const ownHasReincarnateBase = Boolean(
+          reincarnateMatName && board.ownMonAtks.some((m) => !m.faceDown && (m.card?.name || "").toLowerCase() === reincarnateMatName)
+        );
+        const hasSanctuaryField =
+          engine.players[player]?.fieldSpell &&
+          !engine.players[player].fieldSpell.faceDown &&
+          !engine.players[player].fieldSpell.disabled &&
+          engine.players[player].fieldSpell.card?.name === "Salamangreat Sanctuary";
+        const isSanctuary1CardReincarnate = Boolean(reincarnateMatch && ownHasReincarnateBase && hasSanctuaryField);
+
+        // Reincarnation Link-4 & Main-Phase-2 Boss preservation guards:
+        if (isSanctuary1CardReincarnate && /destroy all cards your opponent controls/i.test(lowDesc) && board.oppCount + board.oppStCount === 0) {
+          return;
+        }
+        const req = isXyzRankUpOverlay || isSanctuary1CardReincarnate
           ? 1
           : Math.min(byMatCost.length, Math.max(1, card?.linkRating || ((card?.frameType === "synchro" || card?.frameType === "xyz") ? 2 : 1)));
+        if (reincarnateMatch && !isSanctuary1CardReincarnate) {
+          // Never spend 3-4 monsters (including an existing copy of the same boss!) without Sanctuary just to re-summon the same monster!
+          if (req >= 3 && ownHasReincarnateBase) return;
+          // Non-reincarnated Link-4 whose board wipe requires reincarnation (e.g. Salamangreat Pyro Phoenix without Pyro Phoenix on field):
+          // never sacrifice >=3 monsters or an active >=2500 Boss for a vanilla 2800 body!
+          if (!ownHasReincarnateBase && req >= 3 && /destroy all cards your opponent controls/i.test(lowDesc)) {
+            const oppHasLinkGy = (engine.players[1 - player]?.graveyard || []).some((g) => (g?.frameType || "").toLowerCase() === "link");
+            if (!oppHasLinkGy && (board.hasBoardLead || maxOwnAtk >= candAtk || maxOwnAtk >= 2500)) return;
+          }
+        }
+        // In Main Phase 2 on an empty opponent monster board, never link away an active >=2800 ATK Boss (e.g. Borreload Dragon 3000)
+        // into a smaller Extra Deck monster unless it adds our first live omni-negate!
+        if (engine.phase === "MAIN2" && board.oppCount === 0 && maxOwnAtk >= 2800 && candAtk < maxOwnAtk && !(roles.isOmniNegate && board.ownLiveNegates === 0)) {
+          return;
+        }
         const usedMats = isXyzRankUpOverlay
           ? [...board.ownMonAtks].filter((m) => !m.faceDown && m.card?.frameType === "xyz").sort((a, b) => (a.materialCost ?? a.atk) - (b.materialCost ?? b.atk)).slice(0, 1)
-          : byMatCost.slice(0, req);
+          : isSanctuary1CardReincarnate
+            ? [...board.ownMonAtks].filter((m) => !m.faceDown && (m.card?.name || "").toLowerCase() === reincarnateMatName).slice(0, 1)
+            : byMatCost.slice(0, req);
         const lostAtk = usedMats.reduce((sum, m) => sum + m.atk, 0);
         const lostTactical = usedMats.reduce((sum, m) => sum + (m.tacticalBonus || 0), 0);
         const remainingMons = board.ownMonAtks.filter((m) => !usedMats.includes(m));
@@ -2397,17 +2492,35 @@ function pickIdleCmd(engine, prompt, collectOnly = false) {
           sc += 650 + comboAdvice.bonus + Math.round(candProf.tacticalBonus * 0.25);
         }
       } else if (s.location === OcgLocation.HAND || s.location === OcgLocation.GRAVE) {
-        // Kaiju hand gate: don't tribute a small opponent monster into a 3300 Kaiju unless we have an out or face a real boss!
+        // Gilasaurus-style opponent free GY revival guard: never hand opponent a free GY blocker when we lead or hold lethal!
+        if (s.location === OcgLocation.HAND && /your opponent can special summon 1 monster from (?:their|either player's) (?:gy|graveyard)/i.test(lowDesc)) {
+          const oppGyMons = (engine.players[1 - player]?.graveyard || []).filter((g) => g && engine.isMonsterCard(g));
+          if (oppGyMons.length > 0) {
+            const maxOppGyBody = Math.max(...oppGyMons.map((g) => Math.max(Number(g.atk || 0), Number(g.def || 0))));
+            const openLethalNow = !board.cannotBattleThisTurn && !board.battleDamageZeroed && board.oppCount === 0 && board.ownAttackReadyAtk >= board.oppLp;
+            if (openLethalNow || board.hasBoardLead || board.strategicState === "WINNING" || maxOppGyBody >= 1800) {
+              return;
+            }
+          }
+        }
+        // Kaiju hand gate: don't tribute a weak harmless opponent monster into a 3300 Kaiju when we already beat it by battle!
         if (s.location === OcgLocation.HAND && lowDesc.includes("to your opponent's field") && lowDesc.includes("tribut")) {
           const oppMonsList = engine.players[1 - player]?.monsters || [];
           const oppAlreadyHasKaiju = oppMonsList.some((m) => m && !m.faceDown && /kaiju/i.test(m.card?.name || ""));
           if (!oppAlreadyHasKaiju) {
             const oppHasBossThreat = oppMonsList.some((m) => {
-              if (!m || m.faceDown) return false;
+              if (!m || m.faceDown || m.disabled) return false;
               const mr = getCardRoles(m.card);
               const md = String(m.card?.desc || "").toLowerCase();
               return mr.isOmniNegate || mr.isFloodgate || md.includes("cannot be destroyed by battle") || md.includes("unaffected");
             });
+            const oppNeedsKaijuOut =
+              oppHasBossThreat ||
+              oppMonsList.some((m) => m && (m.faceDown || /cannot be destroyed by (?:either )?battle/i.test(m.card?.desc || ""))) ||
+              board.maxOppAtk >= Math.max(1800, board.maxOwnAtk);
+            if (!oppNeedsKaijuOut) {
+              return;
+            }
             const hasImmediateOut =
               board.maxOwnAtk > candAtk ||
               (engine.players[player]?.monsters || []).some((m) => m && !m.faceDown && m.card?.name === "Cyber Dragon Infinity") ||
@@ -2786,8 +2899,10 @@ function pickIdleCmd(engine, prompt, collectOnly = false) {
     const attackers = engine.players[player].monsters
       .filter(m => m && !m.faceDown && m.pos === "ATK")
       .map(m => ({ code: m.card?.id }));
+    const zeroedEmptyBoard = Boolean(board.battleDamageZeroed && board.oppCount === 0);
     const shouldBattle = engine.players[player].monsters.some((m, z) => {
       if (!m || m.faceDown || m.pos !== "ATK") return false;
+      if (zeroedEmptyBoard) return hasZeroDamageBattlePurpose(engine, player, m.card);
       const atk = engine.getStat(player, z, "atk") || 0;
       return evaluateBattleAttacks(engine, atk, m.card, player) ||
         canBoostGates(engine, player, atk, m.card, attackers) ||
@@ -2874,8 +2989,13 @@ function pickBattleCmd(engine, prompt) {
       if (tracker.cancelledAttacks?.has(a.sequence)) return;
       const card = getCardInfo(engine, a.code);
       const atk = engine.getStat(player, a.sequence, "atk") ?? (card?.atk || 0);
-      const targetScore = bestBattleScore(engine, player, atk, card);
-      const direct = a.can_direct && atk > 0 ? (atk >= opp.lp ? 60000 : 4000) + atk : -Infinity;
+      const targetScore = blocked ? bestBattleScore(engine, player, atk, card) : -Infinity;
+      const direct =
+        a.can_direct && atk > 0
+          ? (board.battleDamageZeroed
+              ? (hasZeroDamageBattlePurpose(engine, player, card) ? 1500 : -Infinity)
+              : (atk >= opp.lp ? 60000 : 4000) + atk)
+          : -Infinity;
       const boost = targetScore <= 0 && canBoostGates(engine, player, atk, card, prompt.attacks);
       const value = Math.max(targetScore, direct, boost ? 500 : 0);
       if (value <= 0) return;
@@ -2961,6 +3081,11 @@ function pickChainCmd(engine, prompt) {
   let bestIdx = -1;
   let bestScore = -1;
 
+  const hasResponseLockCandidate =
+    activeChains.length === 0 &&
+    list.length >= 2 &&
+    list.some((item) => /opponent cannot activate cards or effects in response/i.test(getCardInfo(engine, item.code)?.desc || ""));
+
   list.forEach((c, idx) => {
     const key = `chain:${c.code}:${c.location}:${c.sequence}`;
     if ((tracker.activatedCodes.get(key) || 0) >= 2 && !prompt.forced) return;
@@ -2970,13 +3095,15 @@ function pickChainCmd(engine, prompt) {
     const lowDesc = (card?.desc || "").toLowerCase();
     const roles = getCardRoles(card);
     const comboChain = getComboChainBonus(engine, c, card, player, board);
-    const eff = inspectActivatedEffect(engine, card, c);
+    const eff = inspectActivatedEffect(engine, card, c, true);
+    const effLow = eff.activeText;
 
     if (!prompt.forced) {
       if (comboChain <= -500) return;
       if (holdEffect(engine.aiPlans?.[player], card, engine.players[player], board, c.location === OcgLocation.HAND, false)) return;
       if (eff.delayedSelfWipe && engine.phase !== "BATTLE") return;
       if (board.hasLethalOnBoard && engine.turnPlayer === player && (eff.zeroesBattleDamage || eff.skipsBattlePhase || eff.locksDirectAttack)) return;
+      if (giftsMonsterToOpponent(effLow) && !shouldAcceptOpponentFieldGift(engine, player, card, effLow, board)) return;
       if (chainingOntoSelf && (SELF_CHAIN_NEGATE_OR_DISRUPT.has(name) || roles.isOmniNegate || lowDesc.includes("negate the activation") || lowDesc.includes("negate that effect"))) {
         return;
       }
@@ -3037,12 +3164,31 @@ function pickChainCmd(engine, prompt) {
       const threatVal = evaluateChainThreatScore(topChain?.card);
       sc += 280 + threatVal * 2.4;
     }
-    if (isPlusOneAdvantageDesc(lowDesc) && !isDangerousCostDesc(lowDesc)) sc += 260;
-    // Do NOT blindly spam every MZONE/GRAVE effect on the opponent's turn unless it actually responds to a threat!
-    if (c.location === OcgLocation.MZONE || c.location === OcgLocation.GRAVE) {
-      if (oppIsThreatening && isOffensiveCardDesc(card)) sc += 280;
-      else if (lowDesc.includes("draw") || lowDesc.includes("add 1")) sc += 220;
-      else if (isDangerousCostDesc(lowDesc)) sc -= 120;
+    if (isPlusOneAdvantageDesc(effLow) && !eff.costlyHere) sc += 260;
+    // Score active triggered/quick effect text accurately (supports SEGOC simultaneous triggers such as
+    // Accesscode Talker +3000 ATK + Update Jammer double-attack, while avoiding blind Quick-Effect spam).
+    if (c.location === OcgLocation.MZONE || c.location === OcgLocation.GRAVE || c.location === OcgLocation.REMOVED) {
+      const isTriggerClause = /\b(?:if|when) (?:this card|a |an |another )/i.test(effLow) && !/\(quick effect\)/i.test(effLow);
+      const hasPositiveTriggerPayoff =
+        !eff.costlyHere &&
+        !giftsMonsterToOpponent(effLow) &&
+        (/gains? atk|atk equal to|second attack|attack twice|make up to \d+ attacks|draw \d+|add 1|special summon/i.test(effLow) ||
+          (oppMons + oppSt > 0 && /(?:destroy|banish|send|return) (?:all|\d+) [^.;]*opponent controls/i.test(effLow)) ||
+          /inflict (?:\d+|damage) [^.;]*to your opponent/i.test(effLow));
+      if (isTriggerClause && hasPositiveTriggerPayoff) {
+        sc += 420;
+        // SEGOC Chain-Blocking: place non-response-locked triggers as CL1 so response-locked bosses
+        // (e.g. Accesscode Talker) resolve as the highest Chain Link!
+        if (hasResponseLockCandidate && !/opponent cannot activate cards or effects in response/i.test(lowDesc)) {
+          sc += 85;
+        }
+      } else if (oppIsThreatening && isOffensiveCardDesc({ desc: effLow })) {
+        sc += 280;
+      } else if (effLow.includes("draw") || effLow.includes("add 1")) {
+        sc += 220;
+      } else if (eff.costlyHere) {
+        sc -= 120;
+      }
     }
     if (engine.turnPlayer !== player && oppJustActivated && oppIsThreatening) sc += 180;
     if (sc > bestScore) {
@@ -3127,10 +3273,15 @@ function pickSelectCard(engine, prompt) {
   const isCostMaterial = !removingBackrow && (
     COST_MATERIAL_HINTS.has(hint) ||
     (allOwnCostLoc && !lastIsFriendly && !isRevive && (hint === 504 || isSwapGive || isDangerousCostDesc(lastLowDesc))));
+  const isOwnLinkGainTarget =
+    hint === 551 &&
+    selects.every((s) => s.controller === player && s.location === OcgLocation.GRAVE) &&
+    /gains? atk equal to that monster's link rating/i.test(lastLowDesc);
   const isOffensive =
     !isRevive &&
     !isCostMaterial &&
     !lastIsFriendly &&
+    !isOwnLinkGainTarget &&
     (removingBackrow || OFFENSIVE_HINTS.has(hint) ||
       ((hint === 551 || hint === 514 || hint === 504 || hint === 560 || hint === 577 || hint === 500) &&
         (selects.some((s) => s.controller !== player) ||
@@ -3183,9 +3334,20 @@ function pickSelectCard(engine, prompt) {
             (roles.isStarter ? 180 : 0) +
             (primaryThreatName && info?.name === primaryThreatName ? 480 : 0));
       score = (isOpp ? 10000 : -10000) + (isOpp ? (stat + targetThreat) : -stat - equipValue) + (c.location === OcgLocation.MZONE ? 400 : 200);
+    } else if (isOwnLinkGainTarget) {
+      // Maximize ATK gain from Link Rating (e.g. Accesscode Talker choosing Link-3 Transcode over Link-2 Update Jammer!)
+      score = Number(info?.linkRating || 0) * 1000 + Number(info?.atk || 0);
     } else if (isRevive) {
       const roles = getCardRoles(info);
-      score = scoreMonsterCard(info) + (isOpp ? 80 : 0) + (roles.isOmniNegate ? 400 : 0);
+      const summonToOppForWeasel =
+        giftsMonsterToOpponent(lastLowDesc) &&
+        !/inflict damage to your opponent equal to that monster/i.test(lastLowDesc);
+      if (summonToOppForWeasel) {
+        // Gifting a monster from GY to opponent's field: pick the weakest expendable body, NEVER a high-ATK boss!
+        score = 5000 - scoreMonsterCard(info) - (roles.isOmniNegate || roles.isFloodgate || ELITE_EXTRA_BOSSES.has(info?.name) ? 3500 : 0);
+      } else {
+        score = scoreMonsterCard(info) + (isOpp ? 80 : 0) + (roles.isOmniNegate ? 400 : 0);
+      }
     } else {
       // Friendly (summon, add to hand, equip, set) -> pick strongest combo piece / starter / boss
       const roles = getCardRoles(info);
@@ -3387,6 +3549,23 @@ function pickSelectPosition(engine, prompt) {
   const atk = Number(info?.atk ?? 0);
   const def = Number(info?.def ?? 0);
   const lowDesc = String(info?.desc || "").toLowerCase();
+  const lastActDesc = String(engine.lastActivatedCard?.desc || "").toLowerCase();
+  // When placing a monster onto the opponent's field (e.g. Salamangreat Weasel), put it in the weakest/safest posture!
+  if (giftsMonsterToOpponent(lastActDesc)) {
+    const myBestAtk = Math.max(0, ...(engine.players?.[prompt.player]?.monsters || []).map((m, z) => (m && !m.faceDown ? (engine.getStat(prompt.player, z, "atk") || 0) : 0)));
+    const wantPunchBagAtk =
+      engine.turnPlayer === prompt.player &&
+      engine.phase === "MAIN1" &&
+      !engine._turnDamageZeroed?.[prompt.player] &&
+      atk <= def &&
+      myBestAtk >= atk + 800;
+    const giftOrder = wantPunchBagAtk
+      ? [OcgPosition.FACEUP_ATTACK, OcgPosition.FACEUP_DEFENSE, OcgPosition.FACEDOWN_DEFENSE]
+      : [OcgPosition.FACEUP_DEFENSE, OcgPosition.FACEDOWN_DEFENSE, OcgPosition.FACEUP_ATTACK];
+    for (const pos of giftOrder) {
+      if ((mask & pos) !== 0) return { type: OcgResponseType.SELECT_POSITION, position: pos };
+    }
+  }
   const threat = getBestFieldThreat(engine, prompt.player);
   const isOwnTurn = engine.turnPlayer === prompt.player;
   const isTurnOne = (engine.turn ?? 1) === 1;
@@ -3526,11 +3705,14 @@ export function chooseOcgAiResponse(engine, prompt) {
       const name = card?.name || "";
       const lowDesc = (card?.desc || "").toLowerCase();
       const board = evaluateBoardState(engine, prompt.player);
-      const eff = inspectActivatedEffect(engine, card, prompt);
+      const eff = inspectActivatedEffect(engine, card, prompt, true);
       const activeChains = engine._activeChains || [];
       const topChain = activeChains.length ? activeChains[activeChains.length - 1] : null;
       if (holdEffect(engine.aiPlans?.[prompt.player], card, engine.players[prompt.player], board, prompt.location === OcgLocation.HAND, false) ||
           (name === "Torrential Tribute" && board.ownCount >= board.oppCount)) {
+        return { type: OcgResponseType.SELECT_EFFECTYN, yes: false };
+      }
+      if (giftsMonsterToOpponent(eff.activeText) && !shouldAcceptOpponentFieldGift(engine, prompt.player, card, eff.activeText, board)) {
         return { type: OcgResponseType.SELECT_EFFECTYN, yes: false };
       }
       if (exceedsSafeLpPayment(card, board)) {

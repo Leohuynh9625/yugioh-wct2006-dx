@@ -186,7 +186,20 @@ export function getComboSpecialSummonAdvice(engine, card, sp, player, board) {
   // - Gustav Max (2000 burn) -> Juggernaut Liebe (4000-6000 multi-attack) is for live Battle Phase / lethal pushes,
   //   NEVER for throwing away a live Super Dora when we cannot attack this turn!
   if (name === "Number 81: Superdreadnought Rail Cannon Super Dora") {
-    if (!board.hasLethalOnBoard) return { bonus: 920, allowOverride: true };
+    if (!board.hasLethalOnBoard) {
+      // In Main Phase 1 with Battle Phase open against opponent monsters, do not overlay a >= 3600 ATK
+      // beater (e.g. Sephylon 4000 ATK) down into 3200 ATK Super Dora BEFORE attacking — swing first, overlay in Main 2!
+      if (engine.phase === "MAIN1" && !board.cannotBattleThisTurn && !board.battleDamageZeroed && board.oppCount > 0) {
+        const lv10s = (engine.players[player]?.monsters || [])
+          .map((m, z) => (m && !m.faceDown && Number(m.card?.level || 0) === 10 ? (engine.getStat(player, z, "atk") ?? Number(m.card?.atk || 0)) : null))
+          .filter((a) => a !== null)
+          .sort((a, b) => a - b);
+        if (lv10s.length >= 2 && lv10s[1] >= 3600 && lv10s[1] > board.maxOppAtk) {
+          return { bonus: -650, allowOverride: false };
+        }
+      }
+      return { bonus: 920, allowOverride: true };
+    }
   }
   if (name === "Superdreadnought Rail Cannon Gustav Max") {
     if (board.oppLp <= 2000) return { bonus: 2500, allowOverride: true };

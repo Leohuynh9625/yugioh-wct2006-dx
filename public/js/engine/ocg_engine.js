@@ -780,6 +780,9 @@ export class OcgDuelEngine {
     this._turnDamageZeroed = [];
     this._turnDamageHalved = [];
     this._turnEndSelfWipe = [];
+    this._turnMaxxC = [];
+    this._turnBonusAttacks = [new Map(), new Map()];
+    this._lastSummonedZone = [null, null];
     this._turnSentToGyNames = [new Set(), new Set()];
     this.turnInterrupted = [new Set(), new Set()];
     this._searchSelectedFromDeck = false;
@@ -942,6 +945,9 @@ export class OcgDuelEngine {
     this._turnDamageZeroed = [];
     this._turnDamageHalved = [];
     this._turnEndSelfWipe = [];
+    this._turnMaxxC = [];
+    this._turnBonusAttacks = [new Map(), new Map()];
+    this._lastSummonedZone = [null, null];
     this._turnSentToGyNames = [new Set(), new Set()];
     this.turnInterrupted = [new Set(), new Set()];
     this._searchSelectedFromDeck = false;
@@ -1239,6 +1245,9 @@ export class OcgDuelEngine {
       fork._hiddenOppZones = hiddenOppZones;
       fork.arenaInterrupted = this.arenaInterrupted?.map(names => new Set(names));
       fork.turnInterrupted = this.turnInterrupted?.map(names => new Set(names));
+      fork._turnMaxxC = [...(this._turnMaxxC || [])];
+      fork._turnBonusAttacks = (this._turnBonusAttacks || [new Map(), new Map()]).map((m) => new Map(m));
+      fork._lastSummonedZone = [...(this._lastSummonedZone || [null, null])];
       fork.aiPlans[p.player] = this.aiPlans[p.player];
       fork.aiConfigs = [this.aiConfigs[0], this.aiConfigs[1]];
       fork.opponentMemory = this.opponentMemory.map(cloneSideTelemetry);
@@ -1865,6 +1874,9 @@ export class OcgDuelEngine {
         this._turnDamageZeroed = [];
         this._turnDamageHalved = [];
         this._turnEndSelfWipe = [];
+        this._turnMaxxC = [];
+        this._turnBonusAttacks = [new Map(), new Map()];
+        this._lastSummonedZone = [null, null];
         this._turnSentToGyNames = [new Set(), new Set()];
         return null;
       }
@@ -1886,6 +1898,10 @@ export class OcgDuelEngine {
         } else {
           this.phase = "MAIN1";
         }
+        return null;
+      }
+      case OcgMessageType.SPSUMMONING: {
+        (this._lastSummonedZone ??= [null, null])[m.controller] = m.sequence;
         return null;
       }
       case OcgMessageType.CHAINING: {
@@ -1924,6 +1940,15 @@ export class OcgDuelEngine {
         }
         if (name === "Limiter Removal" || /during the end phase of this turn, destroy those monsters/.test(lowDesc)) {
           (this._turnEndSelfWipe ??= [])[link.owner] = true;
+        }
+        if (name === 'Maxx "C"') {
+          (this._turnMaxxC ??= [])[link.owner] = true;
+        }
+        if (/that (?:link|synchro|xyz|fusion) monster can make a second attack/i.test(lowDesc)) {
+          const z = this._lastSummonedZone?.[link.owner];
+          if (z !== null && z !== undefined) {
+            (this._turnBonusAttacks ??= [new Map(), new Map()])[link.owner]?.set(z, 2);
+          }
         }
         return null;
       }
@@ -2001,6 +2026,9 @@ export class OcgDuelEngine {
         this._turnDamageZeroed = [];
         this._turnDamageHalved = [];
         this._turnEndSelfWipe = [];
+        this._turnMaxxC = [];
+        this._turnBonusAttacks = [new Map(), new Map()];
+        this._lastSummonedZone = [null, null];
         this._turnSentToGyNames = [new Set(), new Set()];
         this._pendingAttackState = null;
         this.emit("turn", { turn: this.turn, turnPlayer: this.turnPlayer });
@@ -2041,6 +2069,9 @@ export class OcgDuelEngine {
       }
       case OcgMessageType.SUMMONING:
       case OcgMessageType.SPSUMMONING: {
+        if (m.type === OcgMessageType.SPSUMMONING) {
+          (this._lastSummonedZone ??= [null, null])[m.controller] = m.sequence;
+        }
         if (this._replaying) return null;
         const isSpecial = m.type === OcgMessageType.SPSUMMONING;
         const card = this.runtime.toWctCard(m.code);
@@ -2130,6 +2161,10 @@ export class OcgDuelEngine {
             this.emit("position", { owner: m.controller, zone: m.sequence, card });
           }
         }
+        return null;
+      }
+      case OcgMessageType.SPSUMMONING: {
+        (this._lastSummonedZone ??= [null, null])[m.controller] = m.sequence;
         return null;
       }
       case OcgMessageType.CHAINING: {
@@ -2224,6 +2259,15 @@ export class OcgDuelEngine {
         }
         if (name === "Limiter Removal" || /during the end phase of this turn, destroy those monsters/.test(lowDesc)) {
           (this._turnEndSelfWipe ??= [])[link.owner] = true;
+        }
+        if (name === 'Maxx "C"') {
+          (this._turnMaxxC ??= [])[link.owner] = true;
+        }
+        if (/that (?:link|synchro|xyz|fusion) monster can make a second attack/i.test(lowDesc)) {
+          const z = this._lastSummonedZone?.[link.owner];
+          if (z !== null && z !== undefined) {
+            (this._turnBonusAttacks ??= [new Map(), new Map()])[link.owner]?.set(z, 2);
+          }
         }
         const attack = this._pendingAttackState;
         if (attack && this.activeAttack) {
