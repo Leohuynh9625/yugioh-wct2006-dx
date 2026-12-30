@@ -1,4 +1,4 @@
-import { RATE, renderCue } from "./duel_sfx.js";
+import { RATE, renderCue, finalBlowRoom } from "./duel_sfx.js";
 
 /**
  * Soft V2 WAV effects with procedural WebAudio fallback for WCT 2006 HD.
@@ -11,7 +11,7 @@ const CUE_LEVELS = {
   spell: 1, trap: .94, chain: .8, battle: .87,
   summon: .93, special: .9, boss: .79, ritual: .76,
   impact: .86, heavy: .85, break: .83,
-  directRush: 1.24, direct: .69, directHeavy: .7, finish: .76,
+  directRush: 1.24, direct: 1.12, directHeavy: 1.26, finish: 1.3,
 };
 
 const VARIANTS = { draw: 3, discard: 2, set: 2, flip: 2, impact: 2, heavy: 2 };
@@ -204,25 +204,26 @@ class SoundEngine {
   setCard() { this._cue("set"); }
   discard() { if (!this._playSample("discard")) this.cardFlip(); }
   mill() { if (!this._playSample("mill")) this.cardFlip(); }
-  handShuffle(durationMs) {
-    if (!this._playSample("handShuffle", durationMs)) this.shuffle(durationMs, 5);
+  handShuffle(gatherMs = 300) {
+    const durationMs = Math.min(300, gatherMs);
+    if (!this._playSample("handShuffle", durationMs)) this.shuffle(durationMs, 4);
   }
 
   // Triggered on board contact, independent of the summon sound at launch.
   summonLand(force = 0) {
     const key = force >= .65 ? "landBoss" : force > 0 ? "landHeavy" : "land";
     if (this._playSample(key)) return;
-    const node = this._gain(.26 + .13 * force);
+    const node = this._gain(.47 + .22 * force);
     if (!node) return;
     const { ctx, g } = node;
     const t = ctx.currentTime;
     const osc = ctx.createOscillator();
-    osc.frequency.setValueAtTime(158, t);
+    osc.frequency.setValueAtTime(245, t);
     osc.frequency.exponentialRampToValueAtTime(72 - 24 * force, t + .05);
-    g.gain.exponentialRampToValueAtTime(.0001, t + .18 + .14 * force);
+    g.gain.exponentialRampToValueAtTime(.0001, t + .32 + .14 * force);
     osc.connect(g);
     osc.start(t);
-    osc.stop(t + .34);
+    osc.stop(t + .47);
   }
 
   ritualSummon() { this._cue("ritual"); }
@@ -464,7 +465,25 @@ class SoundEngine {
 
   chainClank() { this._cue("chain"); }
 
-  finalBlow() { this._cue("finish"); }
+  finalBlow(returnMs) {
+    // Effect damage has no attacking card or return animation.
+    if (returnMs == null) return this._cue("finish");
+    if (returnMs <= 0) return;
+    const ctx = this._ensureCtx();
+    if (!ctx) return;
+    const sample = this.samples.get("finish");
+    const rate = sample?.sampleRate ?? RATE;
+    const seconds = returnMs / 1000;
+    const buffer = ctx.createBuffer(sample?.numberOfChannels ?? 1, Math.max(1, Math.round(rate * seconds)), rate);
+    for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
+      const input = sample ? sample.getChannelData(ch) : renderCue("finish");
+      buffer.copyToChannel(finalBlowRoom(input, rate, ch, seconds), ch);
+    }
+    const voice = ctx.createBufferSource();
+    voice.buffer = buffer;
+    voice.connect(this._output(ctx));
+    voice.start();
+  }
 
   equipAttach() {
     if (this._playSample("equipAttach")) return;

@@ -590,7 +590,7 @@ export class DuelEffects {
         struck = true;
         this.burst(hit,lethal ? 0xff5338 : color,speed,false,lethal ? 2 : strength);
         this.arena.shake(lethal ? .78 : .085*strength);
-        opts.onHit?.();
+        opts.onHit?.(duration * speed - ms);
       }
       if(d && cardMeshes.get(defKey)===d && !d.lift && !d.drop && age>=0) {
         const knock = strength*(1-(1-clamp((age-.016)/.055))**2)*(1-smooth((age-.075)/.19));

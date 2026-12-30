@@ -159,3 +159,28 @@ export function renderCue(name) {
   return out;
 }
 
+
+// Keep the first hit at its original pitch. Stagger the room reflections
+// between channels and roll off the highs at each repeat.
+export function finalBlowRoom(input, rate, channel, seconds) {
+  const out = new Float32Array(Math.round(rate * seconds));
+  out.set(input.subarray(0, out.length));
+  for (const [lag, level, feedback] of [[.087, .39, .57], [.149, .32, .63], [.231, .24, .68]]) {
+    const delay = Math.round((lag + channel * .011) * rate);
+    const line = new Float32Array(delay);
+    const filter = 1 - Math.exp(-2 * Math.PI * 2600 / rate);
+    let low = 0;
+    for (let i = delay; i < out.length; i++) {
+      const index = i % delay;
+      const sample = (input[i - delay] || 0) + feedback * line[index];
+      low += filter * (sample - low);
+      line[index] = low;
+      out[i] += level * low;
+    }
+  }
+  const fade = Math.min(out.length, Math.round(rate * .18));
+  for (let i = 0; i < fade; i++) {
+    out[out.length - 1 - i] *= .5 - .5 * Math.cos(Math.PI * i / fade);
+  }
+  return out;
+}

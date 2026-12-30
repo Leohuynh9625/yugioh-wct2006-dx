@@ -323,33 +323,18 @@ export function renderTournamentScreen(root, ctx) {
 
         <div class="tourney-lobby-layout">
           <section class="tourney-lobby-info">
-            <div class="tourney-crest-badge">${TROPHY_SVG}<span>WORLD CHAMPIONSHIP SERIES</span></div>
-            <h1 class="tourney-lobby-title">32-DUELIST KNOCKOUT CUP</h1>
-            <p class="tourney-lobby-lead">
-              Compete against <strong>31 seeded Duelists</strong> across <strong>5 Best-of-3 knockout rounds</strong> to claim the Championship Trophy.
-            </p>
-
-            <div class="tourney-rules-grid">
-              <div class="tourney-rule-card">
-                <strong>FORMAT</strong>
-                <span>32 Duelists &bull; 5 Rounds (R32 → R16 → QF → SF → Final)</span>
-              </div>
-              <div class="tourney-rule-card">
-                <strong>MATCH RULES</strong>
-                <span>Best-of-3 &bull; Side Decking &bull; Millennium Coin Toss</span>
-              </div>
-              <div class="tourney-rule-card">
-                <strong>ERA &amp; FAIR PLAY</strong>
-                <span>${escapeHtml(activeRuleset)} &bull; Deck Locked &bull; No Pharaoh Atem Assist</span>
-              </div>
-              <div class="tourney-rule-card">
-                <strong>PRIZE POOL</strong>
-                <span>Up to <strong>6,000 DP</strong> + Championship Trophy on License</span>
-              </div>
-            </div>
-
+            <div class="match-pre-tag">WORLD CHAMPIONSHIP</div>
+            <img class="cup-emblem" src="/assets/tournament_crest.svg" alt="">
+            <h1 class="tourney-lobby-title">Knockout Cup</h1>
+            <p class="cup-format">32 Duelists &nbsp; • &nbsp; 5 rounds &nbsp; • &nbsp; Best of 3</p>
+            <div class="cup-prize">Champion <strong>${TOURNAMENT_ROUNDS[4].champDp.toLocaleString("en-US")} DP</strong> + Trophy</div>
+            <div class="cup-caption">Payout if eliminated (DP)</div>
+            <ol class="cup-route">
+              ${TOURNAMENT_ROUNDS.map(round => `<li title="${round.name}"><span>${round.short}</span><b>${round.elimDp.toLocaleString("en-US")}</b></li>`).join("")}
+            </ol>
+            <p class="cup-rules">${escapeHtml(activeRuleset)} &nbsp; • &nbsp; Coin toss &nbsp; • &nbsp; No Atem assist</p>
             <div class="tourney-trophy-strip">
-              <div class="tts-stat"><span>CHAMPIONSHIPS WON</span><strong>${TROPHY_SVG} ${profile.tournamentsWon || 0}</strong></div>
+              <div class="tts-stat"><span>TITLES</span><strong>${TROPHY_SVG} ${profile.tournamentsWon || 0}</strong></div>
               <div class="tts-stat"><span>BEST FINISH</span><strong>${
                 profile.tournamentsWon > 0
                   ? "CHAMPION"
@@ -361,26 +346,28 @@ export function renderTournamentScreen(root, ctx) {
           </section>
 
           <aside class="tourney-lobby-deck">
+            <div class="match-pre-tag">DECK REGISTRATION</div>
             <div class="tourney-deck-stage" id="tourney-lobby-card"></div>
             <div class="tourney-deck-box">
-              <div class="tdb-tag">REGISTERED DECK (LOCKED FOR TOURNAMENT)</div>
               <div class="tdb-name">${escapeHtml(deck.name)}</div>
               <div class="tdb-counts">
                 <span>MAIN <strong>${mainLen}</strong></span>
                 <span>EXTRA <strong>${extraLen}</strong></span>
                 <span>SIDE <strong>${sideLen}</strong>/15</span>
               </div>
-              ${sideLen === 0 ? `<div class="tdb-side-tip">Tip: Add up to 15 Side Deck cards in Deck Studio for Bo3 counter-play!</div>` : ""}
+              <div class="tdb-side-tip ${deckLegal ? "" : "is-invalid"}">
+                ${deckLegal ? "Deck locks on entry. " + (sideLen ? "Side between games." : "Side Deck optional.") : "Main Deck must contain 40–60 cards."}
+              </div>
               <div class="tdb-actions">
                 <button type="button" id="btn-tourney-enter" class="blade-btn blade-gold" ${deckLegal ? "" : "disabled"}>
-                  ENTER 32-DUELIST CHAMPIONSHIP
+                  ENTER TOURNAMENT
                 </button>
                 <div class="tdb-sub-actions">
                   <button type="button" id="btn-tourney-swap" class="blade-btn blade-dark">
                     CHANGE DECK
                   </button>
                   <button type="button" id="btn-tourney-studio" class="blade-btn blade-dark">
-                    EDIT / SIDE DECK
+                    DECK STUDIO
                   </button>
                 </div>
               </div>
@@ -563,6 +550,7 @@ export function renderTournamentScreen(root, ctx) {
 
         <div class="tourney-bracket-shell">
           <section class="tourney-bracket-main">
+            <div class="match-pre-tag">${tourney.status === "active" ? curRoundInfo.name : "FINAL STANDINGS"}</div>
             <div class="tourney-topbar">
               <div class="game-tab-strip" id="tourney-wing-tabs">
                 <button type="button" class="gtab ${activeWing === "wingA" ? "active" : ""}" data-wing="wingA">WING A (16)</button>
@@ -645,8 +633,9 @@ export function renderTournamentScreen(root, ctx) {
         <div class="tourney-scout-actions">
           ${
             tourney.status === "active" && nextOppId
-              ? `<button type="button" id="btn-tourney-play" class="blade-btn blade-gold">
-                   START ${escapeHtml(curRoundInfo.short)} MATCH (BO3)
+              ? `${!isNextOpp ? '<button type="button" class="blade-btn blade-dark" id="btn-tourney-return">BACK TO MATCH</button>' : ""}
+                 <button type="button" id="btn-tourney-play" class="blade-btn blade-gold">
+                   ${isNextOpp ? "START MATCH · BO3" : `PLAY VS ${escapeHtml(tourney.entrants[nextOppId].name)}`}
                  </button>
                  <button type="button" id="btn-tourney-abandon" class="blade-btn blade-danger btn-xs">
                    ABANDON TOURNAMENT
@@ -658,6 +647,12 @@ export function renderTournamentScreen(root, ctx) {
         </div>
       `;
 
+      scoutEl.querySelector("#btn-tourney-return")?.addEventListener("click", () => {
+        scoutedId = nextOppId;
+        root.querySelector(`[data-wing="${tourney.currentRound >= 2 ? "finals" : "wingA"}"]`).click();
+        renderScout();
+        scoutEl.querySelector("#btn-tourney-play")?.focus();
+      });
       const standee = scoutEl.querySelector(".tourney-standee");
       if (standee && ent?.avatarId) {
         standee.onerror = () => {
@@ -742,11 +737,24 @@ export function renderTournamentScreen(root, ctx) {
       treeEl.innerHTML = buildWingColumnsHtml(activeWing);
       treeEl.querySelector(".is-live-match")?.scrollIntoView({ block: "nearest", inline: "nearest" });
       treeEl.querySelectorAll("[data-scout]").forEach((row) => {
+        if (row.dataset.scout === "__player__") return;
+        row.tabIndex = 0;
+        row.setAttribute("role", "button");
+        row.setAttribute("aria-pressed", String(row.dataset.scout === scoutedId));
+        row.addEventListener("keydown", event => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            row.click();
+          }
+        });
         row.addEventListener("click", () => {
           const id = row.dataset.scout;
           if (!id || id === "__player__") return;
           sfx.click();
           scoutedId = id;
+          treeEl.querySelectorAll("[aria-pressed]").forEach(item => {
+            item.setAttribute("aria-pressed", String(item.dataset.scout === id));
+          });
           renderScout();
         });
       });

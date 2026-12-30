@@ -1956,9 +1956,11 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
     const tHold = Math.max(70, Math.round(totalMs * 0.14));
     const tFan = Math.max(140, Math.round(totalMs * 0.28));
 
+    const playRiffle = () => sfx.handShuffle(tGather + tHold);
     strip.classList.add("is-shuffling");
 
     if (side === 1) {
+      playRiffle();
       // Opponent hand is already face-down: gather into 1 stack -> brief riffle -> fan out
       const offsets = cards.map((el) => {
         const r = el.getBoundingClientRect();
@@ -2016,6 +2018,7 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
 
     // Beat 2: Gather face-down cards into 1 center stack
     later(tFlipHalf * 2, () => {
+      playRiffle();
       cards.forEach((el, idx) => {
         const stackRot = ((idx - (cards.length - 1) / 2) * 0.6).toFixed(1);
         el.style.transition = `transform ${tGather}ms cubic-bezier(0.22, 1, 0.36, 1)`;
@@ -2678,7 +2681,6 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
             const packets = arena?.triggerDeckShuffle3D(ev.player, ev.where === "EXTRA" ? "extra" : "deck", beatMs);
             if (packets) sfx.shuffle(beatMs, packets);
           } else if (isHand) {
-            sfx.handShuffle(beatMs);
             animateHandShuffle(ev.player, Math.round(880 * mul));
           } else {
             sfx.cardFlip();
@@ -2844,8 +2846,8 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
             atk: ev.attackerAtk,
             speedMul: strike.speed,
             lethal: strike.lethal,
-            onHit: () => {
-              if (strike.lethal) sfx.finalBlow();
+            onHit: returnMs => {
+              if (strike.lethal) sfx.finalBlow(returnMs);
               else if (strike.directDamage) sfx.directHit(strike.directDamage >= 1500);
               else if (ev.defenderZone !== null) sfx.attackImpact((ev.attackerAtk ?? ev.attackerCard?.atk) >= 2500, ev.attackerCard?.attribute?.toLowerCase());
             },

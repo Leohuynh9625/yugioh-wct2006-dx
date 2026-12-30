@@ -492,9 +492,18 @@ export function evaluateChainThreatScore(topCard) {
   const name = topCard.name || "";
   if (KNOWN_CHOKEPOINTS.has(name)) return 100;
   const r = getCardRoles(topCard);
+  const d = String(topCard.desc || "").toLowerCase();
   let score = 25;
   if (r.isSpecialFromDeck) score += 60;
-  if (r.isDraw) score += 50;
+  if (r.isDraw) {
+    // Multi-draw / advantage draws (+1 or better) are prime choke-points; plain 1-for-1 cantrips
+    // (e.g. Upstart Goblin, Jar of Greed) should not bait out Ash Blossom.
+    const isMultiDraw =
+      /draw [2-9]|draw cards|draw until|draw 1 card for each|draw 1 card, and if you do, draw/.test(d) ||
+      r.isSearcher ||
+      r.isSpecialFromDeck;
+    score += isMultiDraw ? 50 : 15;
+  }
   if (r.isBoardBreaker) score += 55;
   if (r.isOmniNegate) score += 50;
   if (r.isStarter) score += 40;

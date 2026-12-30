@@ -218,7 +218,7 @@ export function genericSynergyBonus(plan, card, action, board, ownPlayer) {
   return 0;
 }
 
-export function planBonus(plan, card, action, board, ownPlayer) {
+export function planBonus(plan, card, action, board, ownPlayer, interrupted = null) {
   const r = plan?.roles.get(card?.name);
   if (!r || board?.hasLethalOnBoard || r.isHandtrap || r.isBattleHandtrap || r.isDirectAtkLock) return 0;
   let value = plan.scores.get(card.name);
@@ -235,9 +235,17 @@ export function planBonus(plan, card, action, board, ownPlayer) {
   if (action === "special" && r.isOmniNegate) value += 60;
   if (action === "search" && r.isSearcher) value += 45;
   if (plan.style === "otk" && board?.oppCount && r.isBoardBreaker) value += 70;
+  if (interrupted?.size) {
+    if (interrupted.has(card.name) && /only (?:use|activate) [^.]*(?:once (?:per|that) turn|effect per turn)|only activate 1 [^.]*per turn/i.test(card.desc || "")) {
+      return -450;
+    }
+    if (!interrupted.has(card.name) && (r.isExtender || r.isStarter || r.isSearcher || action === "special")) {
+      value += 140;
+    }
+  }
   if (board?.hasStrongLead && action !== "search") return 0;
   if (board?.hasBoardLead && !board?.hasStrongLead && action !== "search") {
     value = Math.round(value * (r.isOmniNegate || r.isFloodgate ? 0.85 : 0.45));
   }
-  return Math.min(350, Math.max(0, value));
+  return Math.min(420, Math.max(0, value));
 }

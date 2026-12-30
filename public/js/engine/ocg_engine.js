@@ -738,6 +738,7 @@ export class OcgDuelEngine {
     this.humanSide = options.humanSide ?? 0; // 0 = bottom human, -1 = AI vs AI
     this.arenaSamples = options.arenaSamples;
     this.arenaInterrupted = [new Set(), new Set()];
+    this.turnInterrupted = [new Set(), new Set()];
     this.spectateSide0 = Boolean(options.spectateSide0);
     this.autoResolvePrompts = Boolean(options.autoResolvePrompts);
     this.chainMode = options.chainMode || "AUTO"; // AUTO | ON | OFF
@@ -780,6 +781,7 @@ export class OcgDuelEngine {
     this._turnDamageHalved = [];
     this._turnEndSelfWipe = [];
     this._turnSentToGyNames = [new Set(), new Set()];
+    this.turnInterrupted = [new Set(), new Set()];
     this._searchSelectedFromDeck = false;
     this._activeChains = [];
     this._resolvingSize = null;
@@ -941,6 +943,7 @@ export class OcgDuelEngine {
     this._turnDamageHalved = [];
     this._turnEndSelfWipe = [];
     this._turnSentToGyNames = [new Set(), new Set()];
+    this.turnInterrupted = [new Set(), new Set()];
     this._searchSelectedFromDeck = false;
     this._activeChains = [];
     this._resolvingSize = null;
@@ -1235,6 +1238,7 @@ export class OcgDuelEngine {
       if (fork.players[oppSide]?.fieldSpell?.faceDown) hiddenOppZones.add("F:0");
       fork._hiddenOppZones = hiddenOppZones;
       fork.arenaInterrupted = this.arenaInterrupted?.map(names => new Set(names));
+      fork.turnInterrupted = this.turnInterrupted?.map(names => new Set(names));
       fork.aiPlans[p.player] = this.aiPlans[p.player];
       fork.aiConfigs = [this.aiConfigs[0], this.aiConfigs[1]];
       fork.opponentMemory = this.opponentMemory.map(cloneSideTelemetry);
@@ -1560,8 +1564,9 @@ export class OcgDuelEngine {
       }
       let promptMsg = null;
 
+      const fastReplay = this._searchOnly && this._replaying;
       for (const m of msgs) {
-        const res = this._handleMessage(m);
+        const res = fastReplay ? this._handleSearchReplayMessage(m) : this._handleMessage(m);
         if (res) promptMsg = res;
       }
 
@@ -1687,14 +1692,16 @@ export class OcgDuelEngine {
         _banishedFaceDown: posIsFaceDown(q.position ?? OcgPosition.FACEUP_ATTACK),
       }));
 
+      const isSearchOnly = Boolean(this._searchOnly);
       p.monsters = [null, null, null, null, null, null, null];
       for (let z = 0; z < 7; z++) {
         const q = mzoneQ[z];
         if (!q || !q.code) continue;
         const pos = q.position ?? OcgPosition.FACEUP_ATTACK;
         const card = this.runtime.toWctCard(q.code, q);
-        const uid = this._getOrAssignUid(side, OcgLocation.MZONE, z, q.code);
+        const uid = isSearchOnly ? null : this._getOrAssignUid(side, OcgLocation.MZONE, z, q.code);
         const overlayCards = (q.overlayCards || []).map((oc) => this.runtime.toWctCard(oc));
+        const disabled = Boolean((q.status ?? 0) & 0x4000001);
         p.monsters[z] = {
           uid,
           owner: side,
@@ -1702,6 +1709,7 @@ export class OcgDuelEngine {
           card,
           pos: posToString(pos),
           faceDown: posIsFaceDown(pos),
+          disabled,
           liveAtk: q.attack ?? card.atk ?? 0,
           liveDef: card.frameType === "link" ? null : (q.defense ?? card.def ?? 0),
           baseAtk: q.baseAttack ?? card.atk ?? 0,
@@ -1711,8 +1719,8 @@ export class OcgDuelEngine {
           linkMarker: q.link?.marker ?? card.linkMarker ?? 0,
           overlayCards,
           counters: sumCounters(q.counters),
-          counterMap: q.counters ? { ...q.counters } : null,
-          cardHints: this._cardHintsByUid.get(uid) || null,
+          counterMap: isSearchOnly ? null : (q.counters ? { ...q.counters } : null),
+          cardHints: isSearchOnly ? null : (this._cardHintsByUid.get(uid) || null),
           targetCards: q.targetCards || [],
         };
       }
@@ -1724,17 +1732,20 @@ export class OcgDuelEngine {
         if (!q || !q.code) continue;
         const pos = q.position ?? OcgPosition.FACEDOWN_DEFENSE;
         const card = this.runtime.toWctCard(q.code, q);
-        const uid = this._getOrAssignUid(side, OcgLocation.SZONE, z, q.code);
+        const uid = isSearchOnly ? null : this._getOrAssignUid(side, OcgLocation.SZONE, z, q.code);
+        const disabled = Boolean((q.status ?? 0) & 0x4000001);
         let equippedTo = null;
-        const linkTarget = q.equipCard || (q.targetCards && q.targetCards.find((t) => t.location === OcgLocation.MZONE)) || null;
-        if (linkTarget && linkTarget.location === OcgLocation.MZONE && linkTarget.sequence < 7) {
-          const isTrueEquip = Boolean(q.equipCard) || (card.type || "").toLowerCase().includes("equip");
-          equippedTo = {
-            owner: linkTarget.controller,
-            zone: linkTarget.sequence,
-            uid: null, // resolved right after both sides monsters are built
-            kind: isTrueEquip ? "EQUIP" : "LINK",
-          };
+        if (!isSearchOnly) {
+          const linkTarget = q.equipCard || (q.targetCards && q.targetCards.find((t) => t.location === OcgLocation.MZONE)) || null;
+          if (linkTarget && linkTarget.location === OcgLocation.MZONE && linkTarget.sequence < 7) {
+            const isTrueEquip = Boolean(q.equipCard) || (card.type || "").toLowerCase().includes("equip");
+            equippedTo = {
+              owner: linkTarget.controller,
+              zone: linkTarget.sequence,
+              uid: null, // resolved right after both sides monsters are built
+              kind: isTrueEquip ? "EQUIP" : "LINK",
+            };
+          }
         }
         p.backrow[z] = {
           uid,
@@ -1742,12 +1753,13 @@ export class OcgDuelEngine {
           zone: z,
           card,
           faceDown: posIsFaceDown(pos),
+          disabled,
           equippedTo,
           lscale: q.leftScale ?? card.lscale ?? 0,
           rscale: q.rightScale ?? card.rscale ?? 0,
           counters: sumCounters(q.counters),
-          counterMap: q.counters ? { ...q.counters } : null,
-          cardHints: this._cardHintsByUid.get(uid) || null,
+          counterMap: isSearchOnly ? null : (q.counters ? { ...q.counters } : null),
+          cardHints: isSearchOnly ? null : (this._cardHintsByUid.get(uid) || null),
         };
       }
 
@@ -1756,27 +1768,31 @@ export class OcgDuelEngine {
       if (fq && fq.code) {
         const pos = fq.position ?? OcgPosition.FACEUP_ATTACK;
         const card = this.runtime.toWctCard(fq.code, fq);
-        const fUid = this._getOrAssignUid(side, OcgLocation.FZONE, 0, fq.code);
+        const fUid = isSearchOnly ? null : this._getOrAssignUid(side, OcgLocation.FZONE, 0, fq.code);
+        const disabled = Boolean((fq.status ?? 0) & 0x4000001);
         p.fieldSpell = {
           uid: fUid,
           owner: side,
           zone: "FIELD",
           card,
           faceDown: posIsFaceDown(pos),
+          disabled,
           counters: sumCounters(fq.counters),
-          counterMap: fq.counters ? { ...fq.counters } : null,
-          cardHints: this._cardHintsByUid.get(fUid) || null,
+          counterMap: isSearchOnly ? null : (fq.counters ? { ...fq.counters } : null),
+          cardHints: isSearchOnly ? null : (this._cardHintsByUid.get(fUid) || null),
         };
       }
     }
 
-    // Bind equippedTo.uid onto actual live Monster slot UIDs
-    for (const side of [0, 1]) {
-      for (const eq of this.players[side].backrow) {
-        if (eq?.equippedTo) {
-          const mon = this.players[eq.equippedTo.owner]?.monsters[eq.equippedTo.zone];
-          if (mon) eq.equippedTo.uid = mon.uid;
-          else eq.equippedTo = null;
+    if (!this._searchOnly) {
+      // Bind equippedTo.uid onto actual live Monster slot UIDs
+      for (const side of [0, 1]) {
+        for (const eq of this.players[side].backrow) {
+          if (eq?.equippedTo) {
+            const mon = this.players[eq.equippedTo.owner]?.monsters[eq.equippedTo.zone];
+            if (mon) eq.equippedTo.uid = mon.uid;
+            else eq.equippedTo = null;
+          }
         }
       }
     }
@@ -1833,6 +1849,144 @@ export class OcgDuelEngine {
     attack.protectedCards = null;
   }
 
+  // Minimal replay message handler for search forks (this._searchOnly && this._replaying).
+  // Maintains exact turn/phase/chain/lingering-flag/GY-sent/prompt state with zero string formatting,
+  // zero UI logs/events, zero telemetry writes, and zero extra WASM queries.
+  _handleSearchReplayMessage(m) {
+    switch (m.type) {
+      case OcgMessageType.NEW_TURN: {
+        this.turn = !this._firstTurnSeen ? 1 : this.turn + 1;
+        this._firstTurnSeen = true;
+        this.turnPlayer = m.player;
+        this.arenaInterrupted?.forEach((s) => s.clear());
+        this.turnInterrupted?.forEach((s) => s.clear());
+        this.lastActivatedCard = null;
+        this._turnGuards = [];
+        this._turnDamageZeroed = [];
+        this._turnDamageHalved = [];
+        this._turnEndSelfWipe = [];
+        this._turnSentToGyNames = [new Set(), new Set()];
+        return null;
+      }
+      case OcgMessageType.NEW_PHASE: {
+        const p = m.phase;
+        if (p === OcgPhase.DRAW) this.phase = "DRAW";
+        else if (p === OcgPhase.STANDBY) this.phase = "STANDBY";
+        else if (p === OcgPhase.MAIN1) this.phase = "MAIN1";
+        else if (p === OcgPhase.MAIN2) this.phase = "MAIN2";
+        else if (p === OcgPhase.END) this.phase = "END";
+        else if (
+          p === OcgPhase.BATTLE_START ||
+          p === OcgPhase.BATTLE_STEP ||
+          p === OcgPhase.DAMAGE ||
+          p === OcgPhase.DAMAGE_CAL ||
+          p === OcgPhase.BATTLE
+        ) {
+          this.phase = "BATTLE";
+        } else {
+          this.phase = "MAIN1";
+        }
+        return null;
+      }
+      case OcgMessageType.CHAINING: {
+        const card = this.runtime.toWctCard(m.code);
+        this.lastActivatedCard = card;
+        this._activeChains.push({ chainSize: m.chain_size, card, owner: m.controller, negated: false });
+        return null;
+      }
+      case OcgMessageType.CHAIN_NEGATED:
+      case OcgMessageType.CHAIN_DISABLED: {
+        for (const entry of this._activeChains) {
+          if (entry.chainSize === m.chain_size) {
+            entry.negated = true;
+            if (entry.card?.name) {
+              this.arenaInterrupted?.[entry.owner]?.add(entry.card.name);
+              this.turnInterrupted?.[entry.owner]?.add(entry.card.name);
+            }
+          }
+        }
+        return null;
+      }
+      case OcgMessageType.CHAIN_SOLVED: {
+        const link = this._activeChains.find((l) => l.chainSize === m.chain_size);
+        if (!link || link.negated) return null;
+        const name = link.card?.name;
+        const lowDesc = String(link.card?.desc || "").toLowerCase();
+        if (name === "Waboku" || name === "Hallowed Life Barrier" || name === "Threatening Roar" || /your opponent cannot declare an attack this turn/.test(lowDesc)) {
+          (this._turnGuards ??= [])[link.owner] = name;
+        }
+        if (/your opponent takes no battle damage (?:this turn|for the rest of this turn)/.test(lowDesc) || name === "One Day of Peace") {
+          (this._turnDamageZeroed ??= [])[link.owner] = true;
+          if (name === "One Day of Peace") this._turnDamageZeroed[1 - link.owner] = true;
+        }
+        if (/any battle damage your opponent takes[^.]*is halved/.test(lowDesc)) {
+          (this._turnDamageHalved ??= [])[link.owner] = true;
+        }
+        if (name === "Limiter Removal" || /during the end phase of this turn, destroy those monsters/.test(lowDesc)) {
+          (this._turnEndSelfWipe ??= [])[link.owner] = true;
+        }
+        return null;
+      }
+      case OcgMessageType.CHAIN_END: {
+        this._activeChains = [];
+        this.lastActivatedCard = null;
+        return null;
+      }
+      case OcgMessageType.MOVE: {
+        if (m.to?.location === OcgLocation.GRAVE) {
+          const card = this.runtime.toWctCard(m.card);
+          if (card?.name) {
+            (this._turnSentToGyNames ??= [new Set(), new Set()])[m.to.controller]?.add(card.name);
+          }
+        }
+        return null;
+      }
+      case OcgMessageType.SHUFFLE_DECK: {
+        this._searchSelectedFromDeck = false;
+        return null;
+      }
+      case OcgMessageType.FIELD_DISABLED: {
+        this.disabledZones = parseDisabledFieldMask(m.field_mask);
+        return null;
+      }
+      case OcgMessageType.HINT: {
+        if (m.hint_type === OcgHintType.SELECTMSG) {
+          this.lastSelectMsgCode = Number(m.hint);
+        }
+        return null;
+      }
+      case OcgMessageType.WIN: {
+        if (this.winner === null) this.winner = m.player;
+        return null;
+      }
+      case OcgMessageType.SELECT_IDLECMD:
+      case OcgMessageType.SELECT_BATTLECMD:
+      case OcgMessageType.RETRY:
+      case OcgMessageType.SELECT_CHAIN:
+      case OcgMessageType.SELECT_CARD:
+      case OcgMessageType.SELECT_TRIBUTE:
+      case OcgMessageType.SELECT_SUM:
+      case OcgMessageType.SELECT_UNSELECT_CARD:
+      case OcgMessageType.SELECT_EFFECTYN:
+      case OcgMessageType.SELECT_YESNO:
+      case OcgMessageType.SELECT_OPTION:
+      case OcgMessageType.SELECT_POSITION:
+      case OcgMessageType.SELECT_PLACE:
+      case OcgMessageType.SELECT_DISFIELD:
+      case OcgMessageType.SELECT_COUNTER:
+      case OcgMessageType.SORT_CARD:
+      case OcgMessageType.SORT_CHAIN:
+      case OcgMessageType.ANNOUNCE_RACE:
+      case OcgMessageType.ANNOUNCE_ATTRIB:
+      case OcgMessageType.ANNOUNCE_CARD:
+      case OcgMessageType.ANNOUNCE_NUMBER:
+      case OcgMessageType.ROCK_PAPER_SCISSORS:
+        return m;
+      default:
+        return null;
+    }
+  }
+
   _handleMessage(m) {
     switch (m.type) {
       case OcgMessageType.NEW_TURN: {
@@ -1840,6 +1994,7 @@ export class OcgDuelEngine {
         this._firstTurnSeen = true;
         this.turnPlayer = m.player;
         this.arenaInterrupted?.forEach(names => names.clear());
+        this.turnInterrupted?.forEach(names => names.clear());
         this.lastActivatedCard = null;
         this.activeAttack = null;
         this._turnGuards = [];
@@ -2028,7 +2183,10 @@ export class OcgDuelEngine {
         for (const entry of this._activeChains) {
           if (entry.chainSize === m.chain_size) {
             entry.negated = true;
-            this.arenaInterrupted?.[entry.owner]?.add(entry.card?.name);
+            if (entry.card?.name) {
+              this.arenaInterrupted?.[entry.owner]?.add(entry.card.name);
+              this.turnInterrupted?.[entry.owner]?.add(entry.card.name);
+            }
           }
         }
         if (this._emittedChainLinks) {
