@@ -1,0 +1,40 @@
+INFERNO CORE ARENA  /  GOOGLE FLOW (ĐỢT 1 — THEME 04)
+Phong cách: Núi lửa, dung nham, lò luyện kim cổ đại, tàn lửa, đá obsidian, tinh thể đỏ.
+Bảng màu: Crimson (#DC2626), Molten Orange (#F97316), Molten Gold (#F59E0B), Charcoal Obsidian (#161316).
+Tái sử dụng template đã upload sẵn trong project Google Flow (01-avatar-frame-template.png, 02-board-frame-template.png, 03-board-surface-template.png).
+
+================================================================================
+00  /  BACKGROUND (NỀN TĨNH 16:9)  —  Text-to-Image, 16:9, Nano Banana 3 (2k), x1
+Đầu ra lưu vào: public/assets/arenas/inferno/background.jpg
+================================================================================
+
+Create a wide 16:9 hand-painted stylized fantasy game arena background set inside a colossal subterranean volcanic caldera and ancient dwarven-obsidian forge, Hearthstone-inspired AAA digital card game art direction. Frame the extreme left and extreme right thirds with dramatic dark basalt cliffs, crimson lavafalls, glowing runes, and monumental ancient forged-iron foundry architecture: on the left edge, jagged obsidian columns wrapped in heavy darkened bronze chains, an ancient lion-headed stone forge furnace spilling controlled streams of glowing amber lava, clusters of sharp crimson fire crystals, and flickering iron embers; on the right edge, massive volcanic rock arches, ancient molten-gold anvil pillars, cooling magma channels glowing deep orange-crimson, crimson crystal spires, and drifting warm ash sparks. Keep the entire central region (roughly the middle 55% width and center-to-lower-middle area) completely open, dark, quiet, low-contrast, and unobstructed—filled only with dark smoky basalt shadow, muted charcoal haze, and very faint warm distant ember glow—so a floating 3D duel board and character portrait pop sharply in front without visual glare. Anchor main horizon interest slightly higher in the upper-third for clean top-center framing. Slightly elevated high-angle 3/4 illustration perspective, painterly hand-crafted fantasy finish, crisp rim glow only on the outer sides. Strictly NO duel table, NO floating board, NO card slots, NO cards, NO characters, NO faces, NO boss portraits, NO UI panels, NO HUD, NO text, NO numbers, NO logos, NO watermark.
+
+================================================================================
+01  /  PORTRAIT FRAME  —  Tải/chọn: 01-avatar-frame-template.png (1800 × 1488, 5:4)
+Đầu ra lưu vào: public/assets/arenas/inferno/portrait-frame.png
+================================================================================
+
+Retexture only the gray silhouette of the uploaded template into a volcanic ancient-forge portrait frame crafted from blackened obsidian stone, hammered forged iron, and burnished bronze trims inlaid with glowing molten veins. Keep this exact frontal orthographic outline and canvas placement. Two vertical side pillars reach the bottom edge, angled upper corners join a continuous slim horizontal forged-iron crown, and the bottom remains completely open. Carve crisp angular volcanic basalt bevels, riveted bronze plate brackets, subtle heat-cracked stone grooves, and narrow inlaid magma channels transitioning from glowing crimson-orange on the left to molten amber-gold on the right. Keep all carvings, fractures, runes, and highlights strictly inside the gray silhouette—no tall horns, no flame plumes, no spikes or central gem sticking above or outside the template outline. Rich hand-painted metallic highlights and strong readable beveled planes. Preserve every green area including the center opening and exterior as flat pure chroma green #00FF00. No green reflections, glow, shadows, smoke, or bloom spilling onto the green. No portrait, character, face, cards, text, logos, scenery, bottom bar, or checkerboard. Single flat production asset, full frame visible.
+
+================================================================================
+02  /  BOARD FRAME  —  Tải/chọn: 02-board-frame-template.png (2136 × 1416, 3:2)
+Đầu ra lưu vào: public/assets/arenas/inferno/board-frame.png
+================================================================================
+
+Retexture the gray perimeter of this exact template for the top face of a floating volcanic obsidian and forged-bronze duel table. Perfect orthographic overhead view, parallel edges, original proportions. The outer rectangle fills the entire image edge to edge. Match the original widths exactly: broad left and right side rails and extremely thin top and bottom trims. Keep the rectangular center opening completely solid pure chroma green #00FF00, unchanged. Craft a hand-painted ancient forge frame built from faceted blackened basalt plates, riveted dark iron bevels, subtle etched magma rune lines, and small faceted crimson fire-crystal accents inlaid inside the four corner plates (zero protruding parts). Subtle glowing crimson-orange magma vein along the left rail transitioning through dark smoked-bronze trims to warm molten gold along the right rail. Keep all highlights, textures, and shadows strictly inside the rails. No perspective, no visible side walls, no protruding spikes, crystals, or flames sticking into the green opening, no center emblem, no grid, no card slots, no cards, no letters, no numbers, no characters, no background scene, no checkerboard, and no green spill or reflections. One flat texture only.
+
+================================================================================
+03  /  BOARD SURFACE  —  Text-to-Image (KHÔNG gắn template xám để giữ chất liệu núi lửa/lò rèn riêng biệt!), 3:2, Nano Banana 3 (2k), x1
+Đầu ra lưu vào: public/assets/arenas/inferno/board-surface.jpg
+================================================================================
+
+Create one full-bleed flat overhead orthographic material texture for a volcanic forge duel table surface, completely distinct in color, texture, and craftsmanship from smooth blue-gray stone or brown sandstone. Base material: rich dark charred basalt and rough cast-iron foundry plate—deep smoky soot-charcoal with warm crimson-ember undertones (#231515 to #160F10), tactile hammered volcanic rock pores, matte cooled slag texture, and subtle dark oxidized bronze flecks. Around ONLY the outer perimeter margin (outer 12%), embed understated forged-iron texture details: riveted dark bronze seam strips and deeply recessed, very faint cooling dull-orange magma fissures (restrained glow, never bright or blinding). Keep the inner 76 percent calm, even, dark matte soot-basalt—clearly warm charcoal-crimson forged volcanic rock so bright cyan/red duel card zones stay super sharp and readable. Soft diffuse overhead ambient lighting. Material fills every pixel to all four edges. Strictly NO perspective, NO raised 3D walls, NO thick border frame, NO card slots, NO playing grid, NO center emblem, NO bright lava pools, NO green screen, NO cards, NO text, NO characters.
+
+================================================================================
+04  /  VIDEO LOOP 16:9  —  Image-to-Video (Frames Start+End = inferno-00-background)
+Model: Veo 3.1 - Lite (720p, 8s, x1) -> Download 1080p Upscaled -> optimize ~4-5 MB, mute
+Đầu ra lưu vào: public/assets/arenas/inferno/loop.mp4
+================================================================================
+
+Locked static tripod camera, zero camera movement, zero zoom, zero pan, seamless ambient loop. Animate only subtle environmental atmosphere of the volcanic forge background: slow viscous glowing lava trickling down the outer left and right magma falls, gentle pulsing warmth inside the crimson fire crystals and ancient furnace mouths, sparse tiny glowing embers drifting lazily upward through the dark hazy caldera air. Keep the entire dark central region calm and unobstructed, keep all obsidian cliffs, chains, columns, iron arches, and edges completely rigid and stationary. No explosions, no bright flashes, no new objects, no characters, no text, no duel board. Silent.

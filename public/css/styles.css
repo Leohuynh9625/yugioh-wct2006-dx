@@ -2057,9 +2057,31 @@ html, body {
   height: 100%;
   overflow: hidden;
   background:
+    var(--arena-backdrop, none),
     radial-gradient(ellipse at 50% 45%, rgba(255, 190, 80, 0.14) 0%, rgba(5, 7, 20, 0.72) 78%),
     url("/assets/temple/courtyard.jpg") var(--temple-frame);
 }
+/* Keep the courtyard underneath in case the optional Glitch artwork fails to load. */
+.duel-viewport[data-arena] .duel-detail-panel {
+  background-color: #071322;
+}
+.arena-backdrop-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  transform: translateZ(0);
+  backface-visibility: hidden;
+  transition: opacity .3s;
+}
+.arena-backdrop-video.is-playing { opacity: 1; }
+/* Shade the video beneath the opponent, which follows ::before at the same level. */
+.duel-viewport[data-arena]::before { z-index: 1; }
 .duel-viewport::before {
   content: "";
   position: absolute;
@@ -2136,6 +2158,85 @@ html, body {
   overflow: visible;
   filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.85)) drop-shadow(0 0 20px rgba(0, 245, 255, 0.28));
   transition: filter 0.18s ease, transform 0.18s ease;
+}
+.duel-viewport[data-arena] .opp-boss-standee.is-glitch {
+  width: calc(var(--opp-boss-h, 233px) * .92);
+}
+.duel-viewport[data-arena] .opp-boss-standee::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: calc(var(--opp-boss-h, 233px) * .9936);
+  height: calc(var(--opp-boss-h, 233px) * .82);
+  background: var(--arena-portrait, none) center top / 100% 100% no-repeat;
+  -webkit-mask: var(--arena-mask, none) center / 100% 100% no-repeat;
+  mask: var(--arena-mask, none) center / 100% 100% no-repeat;
+  pointer-events: none;
+}
+/* Shared octagonal portrait framing for non-Glitch arenas using transparent 5:4 frames. */
+.duel-viewport[data-arena]:not([data-arena="glitch"]) .opp-boss-standee:not(.is-glitch) {
+  width: calc(var(--opp-boss-h, 233px) * 1.025);
+  height: calc(var(--opp-boss-h, 233px) * 0.82);
+  align-items: flex-end;
+  justify-content: center;
+  top: var(--opp-boss-top, 10px);
+}
+.duel-viewport[data-arena]:not([data-arena="glitch"]) .opp-boss-standee:not(.is-glitch)::before {
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+}
+.duel-viewport[data-arena]:not([data-arena="glitch"]) .opp-boss-standee:not(.is-glitch)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: radial-gradient(ellipse at 50% 42%, rgba(28, 32, 54, 0.72) 0%, rgba(8, 10, 20, 0.90) 78%);
+  clip-path: polygon(28% 8%, 72% 8%, 87% 30%, 87% 100%, 13% 100%, 13% 30%);
+  pointer-events: none;
+}
+.duel-viewport[data-arena]:not([data-arena="glitch"]) .opp-boss-standee:not(.is-glitch) .opp-boss-img {
+  position: relative;
+  z-index: 1;
+  width: 78%;
+  height: 92%;
+  object-fit: contain;
+  object-position: center bottom;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  -webkit-mask-image: none;
+  mask-image: none;
+  clip-path: polygon(19% 0%, 81% 0%, 100% 24%, 100% 100%, 0% 100%, 0% 24%);
+}
+.duel-viewport[data-arena]:not([data-arena="glitch"]) .opp-boss-standee.is-fallback:not(.is-glitch) .opp-boss-img {
+  width: 74%;
+  height: 91%;
+  object-fit: cover;
+  object-position: center top;
+  clip-path: polygon(19% 0%, 81% 0%, 100% 24%, 100% 100%, 0% 100%, 0% 24%);
+}
+.duel-viewport[data-arena] .opp-boss-glitch {
+  width: 67%;
+  overflow: visible;
+}
+.duel-viewport[data-arena] .opp-boss-glitch .glitch-layer {
+  inset: 8% -14% 0;
+  /* Feather the cloak into the portal without masking the attack glow. */
+  --cloak-edge: linear-gradient(to right, transparent 7%, #000 22% 78%, transparent 93%);
+  -webkit-mask-image: var(--cloak-edge);
+  mask-image: var(--cloak-edge);
+}
+.duel-viewport[data-arena] .opp-boss-glitch :is(.glitch-layer-cyan, .glitch-layer-magenta) {
+  -webkit-mask-image: var(--cloak), var(--cloak-edge);
+  -webkit-mask-composite: source-in;
+  mask-image: var(--cloak), var(--cloak-edge);
+  mask-size: var(--cloak-fit), 100% 100%;
+  mask-position: center top;
+  mask-repeat: no-repeat;
+  mask-composite: intersect;
 }
 .opp-boss-standee.is-glitch .opp-boss-glitch .glitch-scanlines {
   mask-image: radial-gradient(ellipse 46% 62% at 50% 62%, #000 50%, transparent 98%);
@@ -3307,6 +3408,9 @@ html, body {
   opacity: 0;
   animation: goInlineIn 0.35s ease-out forwards;
 }
+.go-inline-actions.victory-actions {
+  top: calc(45% + min(17vw, 32vh));
+}
 :is(.go-inline-actions, .go-actions) .blade-btn {
   min-width: 136px;
   min-height: 38px;
@@ -3389,6 +3493,12 @@ html, body {
 @container (max-width: 880px) {
   .setting-row:not(.setting-row-col), .setting-row-head { grid-template-columns: 1fr; gap: 12px; }
   .setting-row > .blade-btn, .setting-row-head > .blade-btn { width: 100%; }
+}
+@container (max-width: 940px) {
+  .settings-card .game-tab-strip:has([data-arena-mode]) {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 @container (max-width: 480px) {
   .settings-card { padding-inline: 14px; }
@@ -6474,8 +6584,7 @@ body:has(.duel-viewport) #toast-root {
     --face-paint: linear-gradient(160deg,#365467,#101d2c);
     color: #d0e6f0;
     padding-left: 34px;
-    --eye: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23cde4f1' stroke-width='2'%3E%3Cpath d='M2 12Q12 -3 22 12Q12 27 2 12Z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E");
-    &::after { background: var(--eye) 9px center / 17px no-repeat, var(--face-paint); }
+    & > svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); pointer-events: none; }
   }
   & :is(#btn-chain-pass, #btn-ocg-no, #btn-list-cancel, #btn-unsel-cancel, #btn-prompt-cancel) {
     --edge-paint: linear-gradient(150deg,#f4b698,#725662,#ff9374);
@@ -6733,19 +6842,6 @@ body:has(.duel-viewport) #toast-root {
   color: var(--gold);
   margin-bottom: 10px;
 }
-.match-pre-vs {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-  margin-bottom: 20px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid rgba(245, 196, 81, 0.18);
-}
-.mpv-name { font-family: var(--font-display); font-size: 18px; font-weight: 800; color: #f8fafc; }
-.mpv-name.is-p0 { color: #7dd3fc; }
-.mpv-name.is-p1 { color: #fca5a5; }
-.mpv-vs { font-family: var(--font-ui); font-size: 12px; font-weight: 900; color: var(--gold); letter-spacing: 0.16em; }
 .match-pre-body { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .match-pre-title {
   font-family: var(--font-display);
@@ -6758,13 +6854,9 @@ body:has(.duel-viewport) #toast-root {
 .match-pre-title.is-gold { color: #fde047; text-shadow: 0 0 18px rgba(253, 224, 71, 0.35); }
 .match-pre-sub { font-size: 13px; color: #cbd5e1; margin: 0 0 6px; }
 .match-pre-decision {
-  font-family: var(--font-ui);
-  font-size: 16px;
+  font: 700 clamp(21px, 3.4vh, 30px)/1.2 var(--font-ui);
   color: #e2e8f0;
-  padding: 12px 20px;
-  border-radius: 8px;
-  background: rgba(245, 196, 81, 0.1);
-  border: 1px solid rgba(245, 196, 81, 0.35);
+  text-shadow: 0 2px 5px #000a;
 }
 .match-pre-decision span { color: #fde047; font-weight: 900; }
 .coin-call-preview { display: flex; gap: 18px; justify-content: center; margin: 8px 0; }

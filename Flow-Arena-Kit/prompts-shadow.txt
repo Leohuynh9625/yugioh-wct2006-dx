@@ -1,0 +1,40 @@
+SHADOW FORTRESS ARENA  /  GOOGLE FLOW
+Quy tắc gen tiết kiệm quota:
+- Gen từng lớp MỘT, chọn x1, Image (2K nếu có), xem kết quả duyệt xong mới sang lớp tiếp theo.
+- Không sửa/ghi đè các file Glitch và KHÔNG tải thư mục Flow-Arena-Kit/masks lên Flow.
+- Dùng đúng ảnh tham chiếu ghi ở từng bước bên dưới. Nếu Flow xuất JPG hoặc thiếu alpha, cứ giữ file gốc rồi gửi đường dẫn cho AGY xử lý mask/inset riêng.
+
+================================================================================
+00  /  BACKGROUND (NỀN TĨNH 16:9)  —  Không cần tải template, có thể đính kèm shadow-reference.png để lấy style/bảng màu (bỏ hết bàn, HUD, chữ, nhân vật)
+Đầu ra lưu vào: public/assets/arenas/shadow/background.jpg
+================================================================================
+
+Create a wide 16:9 hand-painted dark fantasy game arena background inspired by a gothic shadow fortress perched above misty abyssal ravines, matching the moody slate-stone, stormy indigo-violet sky, and glowing amethyst crystal palette of the reference style. Frame the extreme left and extreme right thirds with detailed gothic architecture: on the left edge, weathered stone battlements, a perched winged stone gargoyle statue, distant gothic spires, and a dark iron brazier burning with eerie violet flame; on the right edge, a jagged dark stone spire with a glowing cyan-tinted rift eye, clusters of luminous purple amethyst crystals, crumbling castle ramparts, iron lanterns with faint cyan/violet glow, and sparse thorny vines along the ledges. Keep the entire central region (roughly the middle 55% width and center-to-lower-middle area) completely open, dark, quiet, low-contrast, and unobstructed—filled only with dim storm clouds, soft rolling purple-navy mist, and faint distant twilight haze—so a floating 3D game board and character portrait can sit cleanly in front. Anchor main horizon interest slightly higher in the upper-third so top-center alignment works cleanly. Slightly elevated high-angle 3/4 fantasy illustration perspective, painterly digital game art finish, crisp silhouette contrast only on the outer sides. Strictly NO duel table, NO floating board, NO card slots, NO cards, NO characters, NO faces, NO boss portraits, NO UI panels, NO HUD, NO text, NO numbers, NO logos, NO watermark.
+
+================================================================================
+01  /  PORTRAIT FRAME  —  Tải lên: Flow-Arena-Kit/01-avatar-frame-template.png (1800 × 1488, gần 5:4)
+Đầu ra lưu vào: public/assets/arenas/shadow/portrait-frame.png (hoặc .jpg nếu Flow không xuất alpha)
+================================================================================
+
+Retexture only the gray silhouette of the uploaded template into a dark gothic shadow fortress portrait frame crafted from forged wrought iron, blackened obsidian stone, and antique pewter metalwork. Keep this exact frontal orthographic outline and canvas placement. Two vertical side pillars reach the bottom edge, angled upper corners join a continuous slim horizontal gothic crown, and the bottom remains completely open. Carve crisp gothic arch moldings, subtle riveted iron bevels, faint weathered stone scratches, and narrow inlaid crystal runes glowing softly with cold blue-violet on the left transitioning through royal indigo to luminous amethyst-purple on the right. Keep all carvings, spikes, runes, and highlights strictly inside the gray silhouette—no tall spires, no protruding gargoyles, no central gem or tall crest sticking above or outside the template outline. Give the metalwork rich hand-painted highlights and strong readable beveled planes. Preserve every green area including the center opening and exterior as flat pure chroma green #00FF00. No green reflections, glow, shadows, fog, or bloom spilling onto the green. No portrait, character, face, cards, text, logos, scenery, bottom bar, or checkerboard. Single flat production asset, full frame visible.
+
+================================================================================
+02  /  BOARD FRAME  —  Tải lên: Flow-Arena-Kit/02-board-frame-template.png (2136 × 1416, gần 3:2)
+Đầu ra lưu vào: public/assets/arenas/shadow/board-frame.png (hoặc .jpg nếu Flow không xuất alpha)
+================================================================================
+
+Retexture the gray perimeter of this exact template for the top face of a floating gothic shadow fortress duel table. Perfect orthographic overhead view, parallel edges, original proportions. The outer rectangle fills the entire image edge to edge. Match the original widths exactly: broad left and right side rails and extremely thin top and bottom trims. Keep the rectangular center opening completely solid pure chroma green #00FF00, unchanged. Craft a hand-painted dark iron, hammered pewter, and carved obsidian stone frame featuring gothic beveled armor plates, subtle recessed stone rune channels, fine ironwork relief, and small inset faceted amethyst crystal accents concentrated in the four corner plates. Subtle cold spectral blue-violet light along the left rail transitioning through dark indigo trims to glowing amethyst-purple along the right rail. Keep all highlights, textures, and shadows strictly inside the rails. No perspective, no visible side walls, no protruding ornaments or crystals sticking into the green opening, no center emblem, no grid, no card slots, no cards, no letters, no numbers, no characters, no background scene, no checkerboard, and no green spill or reflections. One flat texture only.
+
+================================================================================
+03  /  BOARD SURFACE  —  Tải lên: Flow-Arena-Kit/03-board-surface-template.png (2136 × 1416, gần 3:2)
+Đầu ra lưu vào: public/assets/arenas/shadow/board-surface.jpg
+================================================================================
+
+Create one full-bleed flat material texture following the reference canvas and its soft dark value gradient. Straight overhead orthographic view of a single continuous dark obsidian-slate gothic stone playing surface, finely honed matte rock with subtle mineral grain and restrained weathered stone texture. Very low contrast, dark navy-charcoal indigo tone. Add only a few delicate non-glowing hairline cracks and faint dark carved mineral veins near the extreme left and right edges, carrying a whisper of cool slate-blue tint on the far left and dusty muted violet-purple tint on the far right. Keep the inner 85 percent completely quiet, smooth, flat, and visually even so bright glowing gameplay zone outlines and cards remain effortlessly readable. Use soft diffuse ambient lighting. Material fills every pixel to all four edges. No perspective, no raised geometry, no border, no rails, no panels, no tile seams, no card slots, no circles, no runes, no symbols, no grid, no lines of play, no cards, no text, no emblems, no strong reflections, no glowing fog, no particles, no green screen, and no scenery.
+
+================================================================================
+04  /  (TÙY CHỌN) VIDEO LOOP 16:9  —  Chỉ làm sau khi chốt background.jpg
+Dùng Image-to-Video từ background.jpg, camera khóa cố định 100%, tắt tiếng, loop mượt.
+================================================================================
+
+Locked static tripod camera, zero camera movement, zero zoom, zero pan, seamless ambient loop. Animate only subtle environmental atmosphere of the gothic shadow fortress background: gentle purple flames flickering inside the left stone brazier, slow faint shimmering pulse inside the amethyst crystals and distant cyan rift eye on the right, drifting low violet-navy storm clouds and soft curling mist moving slowly across the distant background sky and chasm. Keep the entire dark central region calm and unobstructed, keep all stone architecture, gargoyle, spires, and edges completely rigid and stationary. No lightning flashes, no sudden bursts, no new objects, no characters, no text, no duel board. Silent.

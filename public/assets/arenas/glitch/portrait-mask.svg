@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2272 1817" preserveAspectRatio="none">
+  <!-- Inset from the JPEG's green boundary to keep chroma spill out at HUD scale. -->
+  <path fill="white" d="M160 1817 V1715 L100 1771 V1311 L160 1251 V888
+    L107 938 V639 L160 585 V483 L618 26 H1654 L2112 483 V585
+    L2165 639 V938 L2112 888 V1251 L2172 1311 V1771 L2112 1715 V1817
+    H1971 V532 L1576 138 H696 L301 532 V1817 Z"/>
+</svg>

@@ -22,6 +22,15 @@ function dispose(obj) {
   // Texture ownership stays with ThreeArena.
 }
 
+function alignCardEdge(edge, mesh) {
+  edge.position.copy(mesh.position);
+  edge.quaternion.copy(mesh.quaternion);
+  // Keep the glow above the visible side even for face-down cards.
+  edge.translateY(Math.cos(mesh.rotation.z) < 0 ? -.033 : .033);
+  edge.rotateX(-Math.PI/2);
+  edge.scale.set(2.16,2.64,1).multiplyScalar(mesh.scale.x);
+}
+
 function sprite(scene, kind, color, size) {
   const material = new T.ShaderMaterial({
     uniforms: { ink:{value:new T.Color(color).convertLinearToSRGB()}, time:{value:0}, flash:{value:1}, intensity:{value:0}, shine:{value:0} },
@@ -199,20 +208,22 @@ export class DuelEffects {
     }, [mesh]);
   }
 
-  directCharge(ev, ms) {
+  attackCharge(ev, ms) {
+    this.cardGlow(ev.attackerOwner + "-monsters-" + ev.attackerZone, 0xff1020, ms);
+  }
+
+  cardGlow(key, color, ms, reverse = false) {
     const {scene, cardMeshes} = this.arena;
-    const key = ev.attackerOwner + "-monsters-" + ev.attackerZone;
     const entry = cardMeshes.get(key);
     if (!entry) return;
-    const seal = sprite(scene, "seal", tint(ev.attackerCard, 0xff593c), 4.6);
-    seal.position.copy(entry.targetPos);
-    seal.position.y += .04;
+    const edge = sprite(scene, "edge", color, 1);
     this.play(ms, elapsed => {
       if (cardMeshes.get(key) !== entry) return false;
       const t = elapsed / ms;
-      seal.scale.setScalar((1.2 - .6 * t) * smooth(t / .16) * smooth((1 - t) / .18));
-      seal.material.uniforms.time.value = t * 2;
-    }, [seal]);
+      alignCardEdge(edge, entry.mesh);
+      edge.material.uniforms.time.value = (reverse ? ms - elapsed : elapsed) / 550;
+      edge.material.uniforms.intensity.value = smooth(t / .12) * smooth((1 - t) / .25);
+    }, [edge]);
   }
 
   activate(ev,kind,ms) {
@@ -262,11 +273,7 @@ export class DuelEffects {
       mesh.position.y += (monster ? .3 : .81)*lift + (turn < 1 ? .8*Math.sin(Math.PI*turn) : 0);
       mesh.rotation.set((monster ? .18 : .39)*lift,yaw,Math.PI*(1-turn));
       if (!onBoard) mesh.scale.setScalar(field ? 1 : Math.min(1,lift*2));
-      edge.position.copy(mesh.position);
-      edge.quaternion.copy(mesh.quaternion);
-      edge.translateY(.033);
-      edge.rotateX(-Math.PI/2);
-      edge.scale.set(2.16,2.64,1).multiplyScalar(mesh.scale.x);
+      alignCardEdge(edge, mesh);
       shader.time.value = u*1.75;
       shader.intensity.value = smooth(u/.16)*fade;
       shader.shine.value = monster && age>=0 ? 1.4*Math.exp(-age*11) : 0;

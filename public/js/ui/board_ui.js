@@ -30,8 +30,11 @@ import { synthesizeBossSideDeck, computeAiSideSwap, decideAiTurnOrder, createBan
 import { runCoinTossAndTurnChoiceOverlay, runSideDeckOverlay } from "./match_overlays.js";
 import { openGameModal, openConfirmModal } from "./ui_kit.js";
 import { AtemTagController, checkAtemAwakening, isAtemTagAllowed } from "../engine/atem_tag.js";
+import { mountArenaTheme, resolveArenaTheme } from "./arena_theme.js";
 import { ThreeArena, summonForce } from "./three_arena.js";
 import { createHdCard, renderCardInspector, createInspectorHover, scrollInspectorDescription, artCropUrl, artFullUrl, escapeHtml, createGlitchAvatarHtml, SVG_ICONS } from "./card_render.js";
+import { burstPortrait, chargePortrait, portraitBurstDuration } from "./portrait_burst.js";
+import { createVictoryRenderer, victoryLabels } from "./victory.js";
 import { resolveCardSkin, createInspectorFoilHost } from "./card_foil.js";
 import { listCounters } from "../data/counters.js";
 
@@ -171,8 +174,6 @@ export function startDuelScreen(root, ctx, config) {
 
     const toss = runCoinTossAndTurnChoiceOverlay(root, {
       isSpectate,
-      p0Name: p0DisplayName,
-      p1Name: p1DisplayName,
       chooserSide: series.lastLoser,
       p0PreferSecond,
       p1PreferSecond,
@@ -301,6 +302,7 @@ export function startDuelScreen(root, ctx, config) {
 function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCallbacks) {
   const { byId, resolveCard, resolveList, profile, saveProfile, onExit } = ctx;
   const { mode, cpuOpponent, puzzle, playerDeck } = config;
+  const theme = resolveArenaTheme(cpuOpponent, mode, profile.settings?.arenaMode);
 
   let destroyed = false;
   let aiTimer = null;
@@ -761,6 +763,7 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
 
   // Initialize True WebGL 3D Duel Arena + Optional Duel FX Overlay
   const duelViewport = root.querySelector("#duel-viewport");
+  const stopBackdrop = mountArenaTheme(duelViewport, theme);
   const arenaHost = root.querySelector("#three-canvas-host");
   function viewportToLocalPt(vx, vy) {
     if (!duelViewport) return { x: vx, y: vy };
@@ -839,6 +842,8 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
   }
 
   arena = new ThreeArena(arenaHost, {
+    arenaTheme: theme,
+    paintBackdrop: stopBackdrop?.paint,
     ruleset: activeRuleset,
     onHoverZone: (info) => {
       hover?.cancel();
@@ -973,7 +978,10 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
     const vpW = fe.viewportW;
     const bossH = Math.round(Math.min(vpW * 0.21, Math.max(150, fe.y * 1.24)));
     const bossTop = Math.max(4, Math.round(fe.y - bossH * 0.76));
-    const cardW = Math.round(Math.max(30, Math.min(50, vpW * 0.033, bossH * 0.18)));
+    // Keep the Glitch hand proportional to the portal on large displays.
+    const cardW = theme && cpuOpponent?.isGlitchBoss
+      ? Math.round(bossH * 0.19)
+      : Math.round(Math.max(30, Math.min(50, vpW * 0.033, bossH * 0.18)));
     const cardH = Math.round(cardW * 1.46);
     oppCardMetrics = { w: cardW, maxSpan: Math.max(cardW, Math.min(bossH, fe.spanW * 0.50)) };
     vp.style.setProperty("--opp-anchor-x", `${fe.x.toFixed(1)}px`);
@@ -1010,6 +1018,7 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
   if (window.YugiohDuelFX && duelViewport) {
     try {
       duelFX = new window.YugiohDuelFX(duelViewport, {
+        renderVictory: createVictoryRenderer(),
         sfx: !sfx.muted,
         slowMo: false,
         zIndex: 90,
@@ -1643,6 +1652,7 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
 
   function cleanup() {
     destroyed = true;
+    stopBackdrop?.();
     bgm.onStateChange = prevBgmListener || null;
     bgm.fadeOutDuel(420);
     if (aiTimer) clearTimeout(aiTimer);
@@ -2650,16 +2660,11 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
       case "counterChange": {
         const isGain = ev.delta > 0;
         const info = ev.counterInfo || {};
-        scheduleVisualBeat(Math.round(540 * mul), () => {
+        const beatMs = Math.round(540 * mul);
+        scheduleVisualBeat(beatMs, () => {
           sfx.click();
           markCounterPulse(ev.owner, ev.row, ev.zone);
-          if (arena) {
-            arena.triggerCounterOrb3D(ev.owner, ev.row, ev.zone, parseInt(String(info.color || "#a855f7").slice(1), 16), isGain);
-            const scr = arena.getZoneScreenCenter(ev.owner, ev.row, ev.zone);
-            if (scr) {
-              vfx.floatingNumber({ x: scr.x, y: scr.y - 30 }, `${isGain ? "+" : "−"}${Math.abs(ev.delta)} ${info.short || "CTR"}`, info.color || "#a855f7", 1.0);
-            }
-          }
+          arena?.duelEffects.cardGlow(`${ev.owner}-${ev.row}-${ev.zone}`, info.color || "#a855f7", beatMs, !isGain);
           pushActionCallout({
             tag: `${(info.name || "COUNTER").toUpperCase()} ${isGain ? "+" : "−"}${Math.abs(ev.delta)}`,
             tagClass: "ac-counter",
@@ -2817,7 +2822,7 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
             };
           }
           showBanner(`${ev.attackerCard?.name || "Monster"} (${attackValue ?? "?"} ATK) → ${tgtName}`);
-          if (ev.isDirect) arena?.duelEffects.directCharge(ev, atkBeatMs);
+          arena?.duelEffects.attackCharge(ev, atkBeatMs);
         }, { blockInput: ev.isDirect });
         break;
       }
@@ -2908,7 +2913,9 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
         const beatOpts = strike
           ? { coalesceKind: "attackImpact", coalesceStaggerMs: Math.round((strike.lethal ? 430 : 270) * strike.speed) }
           : {};
-        const damageMs = Math.max(lpDur + (lethal ? 530 : 160), strike?.lethal ? Math.ceil(920 * strike.speed) : 0);
+        const burstMs = lethal ? portraitBurstDuration(spd) : 0;
+        const burstDelay = burstMs > 530 ? Math.round(lpDur * 1.75) : lpDur;
+        const damageMs = Math.max(burstDelay + (burstMs || 160), strike?.lethal ? Math.ceil(920 * strike.speed) : 0);
         scheduleVisualBeat(damageMs, () => {
           animateLp(ev.side, ev.lp);
           triggerLpDamageHit(ev.side, ev.amount, ev.lp);
@@ -2920,7 +2927,17 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
             else sfx.attackImpact(ev.amount >= 1500);
           }
           if (ev.lp <= 2500) bgm.escalateDuelTier(2);
-          if (lethal) lethalHoldUntil = Math.max(lethalHoldUntil, performance.now() + lpDur + 360);
+          if (lethal) {
+            lethalHoldUntil = Math.max(lethalHoldUntil, performance.now() + damageMs);
+            if (burstMs > 530) chargePortrait(duelViewport, ev.side, burstDelay);
+            const tid = setTimeout(() => {
+              calloutTimers.delete(tid);
+              if (destroyed) return;
+              burstPortrait(duelViewport, ev.side, burstMs);
+              if (burstMs > 530) arena.shake(.45);
+            }, burstDelay);
+            calloutTimers.add(tid);
+          }
           if (!ev.isCost) arena.shake(lethal ? .78 : damageShake(ev.amount));
         }, beatOpts);
         break;
@@ -3677,6 +3694,11 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
     return null;
   }
 
+  const hideTrayButton = `<button id="btn-tray-collapse" class="blade-btn blade-dark btn-xs" title="View field">
+    <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/>
+    </svg>HIDE TRAY</button>`;
+
   function wireTrayCollapse(tray, expandText) {
     const collapseBtn = tray.querySelector("#btn-tray-collapse");
     const expandBtn = tray.querySelector("#btn-tray-expand");
@@ -3851,7 +3873,7 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
           <span class="prompt-trigger-text">${p.forced ? "Mandatory Chain Effect!" : "Activate Trap, Quick-Play Spell, or Effect?"}</span>
         </div>
         <div class="prompt-bar-actions">
-          <button id="btn-tray-collapse" class="blade-btn blade-dark btn-xs" title="View field">HIDE TRAY</button>
+          ${hideTrayButton}
           ${p.forced ? "" : `<button id="btn-chain-pass" class="blade-btn blade-dark btn-xs">PASS</button>`}
         </div>
       </div>
@@ -3961,7 +3983,7 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
           <span class="prompt-trigger-text">${escapeHtml(hint)}</span>
         </div>
         <div class="prompt-bar-actions">
-          <button id="btn-tray-collapse" class="blade-btn blade-dark btn-xs" title="View field">HIDE TRAY</button>
+          ${hideTrayButton}
           <button id="btn-list-confirm" class="blade-btn blade-gold btn-xs" disabled>CONFIRM</button>
           ${canBackOut ? `<button id="btn-list-cancel" class="blade-btn blade-dark btn-xs">CANCEL</button>` : ""}
         </div>
@@ -4127,7 +4149,7 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
           <span class="prompt-trigger-text">${escapeHtml(rawHint)}</span>
         </div>
         <div class="prompt-bar-actions">
-          <button id="btn-tray-collapse" class="blade-btn blade-dark btn-xs">HIDE TRAY</button>
+          ${hideTrayButton}
           ${p.can_finish ? `<button id="btn-unsel-finish" class="blade-btn blade-gold btn-xs">FINISH</button>` : ""}
           ${(p.can_cancel || engine.canRollbackHumanAction()) ? `<button id="btn-unsel-cancel" class="blade-btn blade-dark btn-xs">CANCEL</button>` : ""}
         </div>
@@ -4192,7 +4214,7 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
           ${card ? `<span class="prompt-trigger-text">${escapeHtml(card.name)}</span>` : ""}
         </div>
         <div class="prompt-bar-actions">
-          <button id="btn-tray-collapse" class="blade-btn blade-dark btn-xs">HIDE TRAY</button>
+          ${hideTrayButton}
         </div>
       </div>
       <div class="prompt-tray-body">
@@ -4245,7 +4267,7 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
           <span class="prompt-trigger-text">${escapeHtml(srcCard?.name || engine.lastHintMsg || "Select one effect option")}</span>
         </div>
         <div class="prompt-bar-actions">
-          <button id="btn-tray-collapse" class="blade-btn blade-dark btn-xs" title="View field">HIDE TRAY</button>
+          ${hideTrayButton}
           ${engine.canRollbackHumanAction() ? `<button id="btn-prompt-cancel" class="blade-btn blade-dark btn-xs">CANCEL</button>` : ""}
         </div>
       </div>
@@ -4350,7 +4372,7 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
           <span class="prompt-trigger-text">Click highlighted 3D Zone or button below (${count} needed)</span>
         </div>
         <div class="prompt-bar-actions">
-          <button id="btn-tray-collapse" class="blade-btn blade-dark btn-xs" title="View field">HIDE TRAY</button>
+          ${hideTrayButton}
           ${engine.canRollbackHumanAction() ? `<button id="btn-prompt-cancel" class="blade-btn blade-dark btn-xs">CANCEL</button>` : ""}
         </div>
       </div>
@@ -4811,7 +4833,9 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
         if (isDraw) {
           duelFX.playDraw({ totalDp: 0, walletDp: profile.dp, subtitle: gameSub });
         } else if (won) {
-          duelFX.playVictory({ totalDp: 0, walletDp: profile.dp, subtitle: gameSub });
+          duelFX.playVictory({ totalDp: 0, walletDp: profile.dp, subtitle: gameSub,
+            victory: { royal: false, badge: "GAME " + finishedGameNum + " WON",
+              detail: isSpectate ? gameSub : `MATCH SCORE ${series.wins[0]} - ${series.wins[1]}` } });
         } else {
           duelFX.playDefeat({ totalDp: 0, walletDp: profile.dp, subtitle: gameSub });
         }
@@ -4828,6 +4852,7 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
       if (duelFX && duelViewport) {
         actionsHost = document.createElement("div");
         actionsHost.className = "go-inline-actions";
+        if (won && !isDraw) actionsHost.classList.add("victory-actions");
         actionsHost.innerHTML = `
           <button id="btn-go-next-bo3" class="blade-btn blade-gold">${escapeHtml(nextLabel)}</button>
           <button id="btn-go-exit" class="blade-btn blade-dark">${config.isTournament ? "FORFEIT MATCH" : "EXIT MATCH"}</button>
@@ -4975,10 +5000,16 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
               : `- ${String(reason || "DUEL FINISHED").toUpperCase()}${scoreTag} -`;
       if (isDraw && !isBo3) {
         duelFX.playDraw({ totalDp: rewardDp, walletDp: profile.dp, subtitle: subText });
-      } else if (matchWon && (tourneyOutcome?.becameChampion || /exodia|final countdown|destiny board|special|vennominaga/i.test(reason || ""))) {
-        duelFX.playSpecialWin({ totalDp: rewardDp, walletDp: profile.dp, subtitle: subText });
       } else if (matchWon) {
-        duelFX.playVictory({ totalDp: rewardDp, walletDp: profile.dp, subtitle: subText });
+        const champion = tourneyOutcome?.becameChampion;
+        const special = /exodia|final countdown|destiny board|special|vennominaga/i.test(reason || "");
+        const victory = victoryLabels({
+          champion, special, tournament: config.isTournament, spectate: isSpectate,
+          atem: atemTagged, tier: cpuOpponent?.tier, puzzle: mode === "puzzle", bo3: isBo3, subtitle: subText,
+        });
+        const options = { totalDp: rewardDp, walletDp: profile.dp, subtitle: subText, victory };
+        if (champion || special) duelFX.playSpecialWin(options);
+        else duelFX.playVictory(options);
       } else if (atemFailed) {
         duelFX.playAtemFall({ totalDp: rewardDp, walletDp: profile.dp, subtitle: subText });
       } else {
@@ -4999,6 +5030,7 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
     if (duelFX && duelViewport) {
       actionsHost = document.createElement("div");
       actionsHost.className = "go-inline-actions";
+      if (matchWon && !(isDraw && !isBo3)) actionsHost.classList.add("victory-actions");
       actionsHost.innerHTML = primaryBtnHtml;
       duelViewport.appendChild(actionsHost);
     } else {

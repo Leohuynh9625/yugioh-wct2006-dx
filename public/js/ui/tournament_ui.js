@@ -324,7 +324,7 @@ export function renderTournamentScreen(root, ctx) {
         <div class="tourney-lobby-layout">
           <section class="tourney-lobby-info">
             <div class="match-pre-tag">WORLD CHAMPIONSHIP</div>
-            <img class="cup-emblem" src="/assets/tournament_crest.svg" alt="">
+            <img class="cup-emblem" src="/assets/tournament_crest.png" alt="">
             <h1 class="tourney-lobby-title">Knockout Cup</h1>
             <p class="cup-format">32 Duelists &nbsp; • &nbsp; 5 rounds &nbsp; • &nbsp; Best of 3</p>
             <div class="cup-prize">Champion <strong>${TOURNAMENT_ROUNDS[4].champDp.toLocaleString("en-US")} DP</strong> + Trophy</div>
@@ -487,7 +487,7 @@ export function renderTournamentScreen(root, ctx) {
       `;
     };
 
-    const crest = '<img class="tb-crest" src="/assets/tournament_crest.svg" alt="">';
+    const crest = '<img class="tb-crest" src="/assets/tournament_crest.png" alt="">';
     const buildWingColumnsHtml = (wing) => {
       if (wing !== "finals") {
         const a = wing === "wingA";

@@ -19,8 +19,6 @@ import { createDeckStripRow } from "./ui_kit.js";
 export function runCoinTossAndTurnChoiceOverlay(root, opts) {
   const {
     isSpectate = false,
-    p0Name = "YOU",
-    p1Name = "OPPONENT",
     chooserSide = null,
     p0PreferSecond = false,
     p1PreferSecond = false,
@@ -64,94 +62,75 @@ export function runCoinTossAndTurnChoiceOverlay(root, opts) {
     .filter(Boolean)
     .join(" • ");
 
+  const toss = chooserSide !== 0 && chooserSide !== 1;
   root.innerHTML = `
     <div class="vault-screen-bg match-pre-stage">
       <div class="match-pre-card" id="match-pre-card">
         <div class="match-pre-tag">${escapeHtml(matchTag)}</div>
-        <div class="match-pre-vs">
-          <span class="mpv-name is-p0">${escapeHtml(p0Name)}</span>
-          <span class="mpv-vs">VS</span>
-          <span class="mpv-name is-p1">${escapeHtml(p1Name)}</span>
+        <h2 class="match-pre-title">${toss ? "MILLENNIUM COIN TOSS" : "TURN ORDER"}</h2>
+        <div class="match-pre-body${toss ? " has-toss" : ""}" id="match-pre-body">
+          <div class="match-pre-visual"></div>
+          <div class="match-pre-status" aria-live="polite"></div>
         </div>
-        <div id="match-pre-body" class="match-pre-body"></div>
       </div>
     </div>
   `;
 
-  const bodyEl = root.querySelector("#match-pre-body");
-  let resultCoin = "";
-
-  const showTurnChoiceButtons = (headline) => {
-    if (finished) return;
-    bodyEl.innerHTML = `
-      ${resultCoin}
-      <h2 class="match-pre-title is-gold">${escapeHtml(headline)}</h2>
-      <div class="match-pre-actions">
-        <button type="button" id="btn-go-first" class="blade-btn blade-gold match-choice-btn">
-          <strong>GO FIRST</strong>
-        </button>
-        <button type="button" id="btn-go-second" class="blade-btn blade-dark match-choice-btn">
-          <strong>GO SECOND</strong>
-        </button>
-      </div>
-    `;
-    bodyEl.querySelector("#btn-go-first")?.addEventListener("click", () => {
-      sfx.activateSpell();
-      finish({ startingPlayer: 0 });
-    });
-    bodyEl.querySelector("#btn-go-second")?.addEventListener("click", () => {
-      sfx.activateSpell();
-      finish({ startingPlayer: 1 });
-    });
+  const visual = root.querySelector(".match-pre-visual");
+  const status = root.querySelector(".match-pre-status");
+  const reveal = (html) => {
+    status.innerHTML = `<div class="match-pre-reveal">${html}</div>`;
   };
 
-  const announceAutoTurnChoice = async (deciderSide, reasonText) => {
+  const announceChoice = async (side, startingPlayer) => {
     if (finished) return;
-    const deciderName = deciderSide === 0 ? p0Name : p1Name;
-    const preferSecond = deciderSide === 0 ? p0PreferSecond : p1PreferSecond;
-    const startingPlayer = preferSecond ? 1 - deciderSide : deciderSide;
-    const choiceWord = preferSecond ? "GO SECOND" : "GO FIRST";
-
-    bodyEl.innerHTML = `
-      ${resultCoin}
-      <h2 class="match-pre-title">${escapeHtml(reasonText)}</h2>
+    reveal(`
       <div class="match-pre-decision">
-        <strong>${escapeHtml(deciderName)}</strong> chose to <span>${choiceWord}</span>
+        <strong class="${side === 0 ? "is-you" : "is-opps"}">${side === 0 ? "You" : "Opps"}</strong>
+        chose to <span>${startingPlayer === side ? "GO FIRST" : "GO SECOND"}</span>
       </div>
-      <div class="match-pre-actions">
-        <button type="button" id="btn-pre-proceed" class="blade-btn blade-gold btn-xs">START DUEL</button>
-      </div>
-    `;
-    bodyEl.querySelector("#btn-pre-proceed")?.addEventListener("click", () => {
-      sfx.click();
-      finish({ startingPlayer });
-    });
+    `);
     await wait(isSpectate ? 950 : 1250);
     finish({ startingPlayer });
+  };
+
+  const chooseTurn = (side) => {
+    if (finished) return;
+    if (isSpectate || side === 1) {
+      const second = side === 0 ? p0PreferSecond : p1PreferSecond;
+      return announceChoice(side, second ? 1 - side : side);
+    }
+    reveal(`
+      <div class="match-pre-actions">
+        <button type="button" id="btn-go-first" class="blade-btn blade-gold match-choice-btn"><strong>GO FIRST</strong></button>
+        <button type="button" id="btn-go-second" class="blade-btn blade-dark match-choice-btn"><strong>GO SECOND</strong></button>
+      </div>
+    `);
+    for (const [index, button] of status.querySelectorAll(".match-choice-btn").entries()) {
+      button.addEventListener("click", () => {
+        sfx.activateSpell();
+        announceChoice(0, index);
+      });
+    }
   };
 
   const runCoinFlipAnimation = async (calledHeads) => {
     if (finished) return;
     const isHeads = Math.random() < 0.5;
-    resultCoin = `<img class="match-result-coin" src="/assets/coin_${isHeads ? "heads" : "tails"}.png" alt="${isHeads ? "Heads" : "Tails"}">`;
     const playerWonToss = isSpectate ? isHeads : calledHeads === isHeads;
     const coinWinner = playerWonToss ? 0 : 1;
     const flipMs = isSpectate ? 860 : 1080;
 
     sfx.cardFlip?.();
-    bodyEl.innerHTML = `
-      <h2 class="match-pre-title">MILLENNIUM COIN TOSS</h2>
-      <p class="match-pre-sub">${
-        isSpectate
-          ? `Tossing coin between ${escapeHtml(p0Name)} &amp; ${escapeHtml(p1Name)}...`
-          : `You called <strong>${calledHeads ? "HEADS" : "TAILS"}</strong>`
-      }</p>
+    visual.innerHTML = `
       <div class="coin3d-wrap">
         <div class="coin3d" style="--end:${isHeads ? "0deg" : "180deg"}; --flip-ms:${flipMs}ms">
           <div class="coin-face coin-heads"><img src="/assets/coin_heads.png" alt="HEADS" /></div>
           <div class="coin-face coin-tails"><img src="/assets/coin_tails.png" alt="TAILS" /></div>
         </div>
       </div>
+    `;
+    status.innerHTML = `
       <div class="chance-result ${playerWonToss ? "is-good" : "is-bad"}" style="--reveal-delay:${Math.round(flipMs * 0.92)}ms">
         ${isHeads ? "HEADS" : "TAILS"}
       </div>
@@ -160,27 +139,14 @@ export function runCoinTossAndTurnChoiceOverlay(root, opts) {
     await wait(flipMs + 520);
     if (finished) return;
 
-    root.querySelector(".match-pre-vs")?.remove();
-    if (!isSpectate && coinWinner === 0) {
-      sfx.packRip?.(false);
-      showTurnChoiceButtons("YOU WON THE COIN TOSS!");
-    } else {
-      const winnerName = coinWinner === 0 ? p0Name : p1Name;
-      await announceAutoTurnChoice(coinWinner, `${winnerName} WON THE COIN TOSS`);
-    }
+    if (!isSpectate && playerWonToss) sfx.packRip?.(false);
+    chooseTurn(coinWinner);
   };
 
   const promise = new Promise((resolve) => {
     resolveFn = resolve;
-
-    if (chooserSide === 0 || chooserSide === 1) {
-      // Game 2 / Game 3: Loser of previous game picks turn order
-      if (!isSpectate && chooserSide === 0) {
-        showTurnChoiceButtons(`GAME ${gameNumber} • CHOOSE TURN ORDER`);
-      } else {
-        const loserName = chooserSide === 0 ? p0Name : p1Name;
-        announceAutoTurnChoice(chooserSide, `GAME ${gameNumber} • ${loserName} CHOOSES TURN ORDER`);
-      }
+    if (!toss) {
+      chooseTurn(chooserSide);
       return;
     }
 
@@ -190,9 +156,7 @@ export function runCoinTossAndTurnChoiceOverlay(root, opts) {
       return;
     }
 
-    bodyEl.innerHTML = `
-      <h2 class="match-pre-title is-gold">MILLENNIUM COIN TOSS</h2>
-      <p class="match-pre-sub">Call Heads or Tails — the winner decides who goes First or Second.</p>
+    visual.innerHTML = `
       <div class="coin-call-preview">
         <button type="button" id="btn-call-heads" class="coin-call-card">
           <img src="/assets/coin_heads.png" alt="HEADS" />
@@ -205,11 +169,11 @@ export function runCoinTossAndTurnChoiceOverlay(root, opts) {
       </div>
     `;
 
-    bodyEl.querySelector("#btn-call-heads")?.addEventListener("click", () => {
+    visual.querySelector("#btn-call-heads")?.addEventListener("click", () => {
       sfx.click();
       runCoinFlipAnimation(true);
     });
-    bodyEl.querySelector("#btn-call-tails")?.addEventListener("click", () => {
+    visual.querySelector("#btn-call-tails")?.addEventListener("click", () => {
       sfx.click();
       runCoinFlipAnimation(false);
     });

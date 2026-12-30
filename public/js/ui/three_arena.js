@@ -1,3 +1,4 @@
+import { strand } from "./activation_shaders.js";
 import { SpectatorCamera } from "./spectator_camera.js";
 import { chainStage } from "./chain_stage.js";
 import { DuelEffects } from "./duel_effects.js";
@@ -67,6 +68,66 @@ export function computeZoneCoords() {
   return coords;
 }
 
+// One non-interactive mesh. Concentric strips fade away from the bright core
+// along both the top lip and the vertical faces, without a bloom pass.
+function buildArenaRim({ width, depth, height }, [left, right]) {
+  const positions = [], colors = [], indices = [];
+  const leftColor = new THREE.Color(left), rightColor = new THREE.Color(right);
+  const white = new THREE.Color(0xffffff);
+  const bands = [
+    // inset, elevation, alpha, white mix
+    [.20, .012, 0, 0], [.10, .012, .42, 0], [.063, .012, 1, .15],
+    [.022, .012, 1, .72], [-.01, .012, .98, .12], [-.01, -.11, .24, 0],
+    [-.01, -.20, .06, 0], [-.01, -.27, .82, 0], [-.01, -.30, 1, .25],
+    [-.01, -height, 0, 0],
+  ];
+  for (const [inset, y, alpha, mix] of bands) {
+    const x = width / 2 - inset, z = depth / 2 - inset;
+    const start = positions.length / 3;
+    for (const [px, pz] of [[-x,-z], [x,-z], [x,z], [-x,z]]) {
+      positions.push(px, y, pz);
+      const c = (px < 0 ? leftColor : rightColor).clone().lerp(white, mix);
+      colors.push(c.r, c.g, c.b, alpha);
+    }
+    if (!start) continue;
+    for (let i = 0; i < 4; i++) {
+      const a = start + i, b = start + (i + 1) % 4;
+      indices.push(a - 4, b - 4, a, a, b - 4, b);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 4));
+  geometry.setIndex(indices);
+  return new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
+    vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    toneMapped: false,
+  }));
+}
+
+// Sample only the four rails of the Flow artwork. Leave a margin against
+// the chroma green opening so minification cannot tint the inner edge.
+function buildArenaFrame({ width, depth }, map, [insetU, insetV]) {
+  const positions = [], uvs = [], indices = [];
+  for (const inner of [false, true]) {
+    const x = width / 2 - (inner ? 1.35 : 0);
+    const z = depth / 2 - (inner ? .25 : 0);
+    const u = inner ? insetU : 0;
+    const v = inner ? insetV : 0;
+    positions.push(-x, .012, -z, x, .012, -z, x, .012, z, -x, .012, z);
+    uvs.push(u, 1-v, 1-u, 1-v, 1-u, v, u, v);
+  }
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4;
+    indices.push(i, i+4, j, j, i+4, j+4);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  return new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map, alphaTest: .5, toneMapped: false }));
+}
+
 export class ThreeArena {
   constructor(container, callbacks = {}) {
     this.container = container;
@@ -125,8 +186,6 @@ export class ThreeArena {
     this.pendingBossSlams = new Map();
     this.equipTetherGroup = new THREE.Group();
     this.scene.add(this.equipTetherGroup);
-    this.attackArcGroup = new THREE.Group();
-    this.scene.add(this.attackArcGroup);
     this._activeAttack = null;
     this._equipLinks = [];
     this._lastHighlights = {};
@@ -143,7 +202,7 @@ export class ThreeArena {
     this._animate();
   }
 
-  _loadTexture(url) {
+  _loadTexture(url, onError) {
     if (this.texCache.has(url)) return this.texCache.get(url);
     const tex = this.texLoader.load(
       url,
@@ -153,9 +212,7 @@ export class ThreeArena {
         loaded.needsUpdate = true;
       },
       undefined,
-      () => {
-        // Keep cardBackTex as safe fallback if image fails
-      }
+      onError
     );
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = this.maxAniso;
@@ -198,12 +255,17 @@ export class ThreeArena {
   }
 
   _buildTable() {
-    const playmatTex = this._loadTexture("/assets/playmat_arena.png");
+    const theme = this.callbacks.arenaTheme;
+    const classic = "/assets/playmat_arena.png";
     const topMat = new THREE.MeshStandardMaterial({
-      map: playmatTex,
       roughness: 0.65,
       metalness: 0.14,
     });
+    topMat.map = theme?.surface
+      ? this._loadTexture(theme.surface, () => {
+          if (!this.disposed) topMat.map = this._loadTexture(classic);
+        })
+      : this._loadTexture(classic);
     const sideMat = new THREE.MeshStandardMaterial({
       color: 0x111728,
       roughness: 0.5,
@@ -215,6 +277,22 @@ export class ThreeArena {
     table.receiveShadow = true;
     this.scene.add(table);
 
+    if (theme) {
+      const rim = buildArenaRim(tableGeo.parameters, theme.rim);
+      this.scene.add(rim);
+      const url = theme.frame;
+      if (!url) return;
+      const texture = this.texLoader.load(url, (map) => {
+        if (this.disposed) return;
+        map.colorSpace = THREE.SRGBColorSpace;
+        map.anisotropy = this.maxAniso;
+        // Replace only the top four bands after loading. Keep the side glow.
+        rim.geometry.setDrawRange(4 * 4 * 6, Infinity);
+        this.scene.add(buildArenaFrame(tableGeo.parameters, map, theme.frameInset));
+      });
+      this.texCache.set(url, texture);
+      return;
+    }
     // Brushed gold outer rim trim
     const rimGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(17.84, 0.52, 11.84));
     const rimMat = new THREE.LineBasicMaterial({ color: 0xd4af37, transparent: true, opacity: 0.55 });
@@ -702,24 +780,6 @@ export class ThreeArena {
   triggerControlMove3D(fromSide, fromZone, toSide, toZone) {
     const dstKey = `${toSide}-monsters-${toZone}`;
     this.pendingControlSlides.set(dstKey, { fromSide, fromZone });
-    const srcObj = this.zoneMap.get(`${fromSide}-monsters-${fromZone}`);
-    const dstObj = this.zoneMap.get(dstKey);
-    if (srcObj && dstObj) {
-      const orbGeo = new THREE.SphereGeometry(0.22, 14, 14);
-      const orbMat = new THREE.MeshBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.92 });
-      const orb = new THREE.Mesh(orbGeo, orbMat);
-      orb.position.set(srcObj.info.x, 0.45, srcObj.info.z);
-      this.scene.add(orb);
-      this.fxObjects.push({
-        mesh: orb,
-        type: "soulArc",
-        life: 0.62,
-        maxLife: 0.62,
-        startPos: new THREE.Vector3(srcObj.info.x, 0.45, srcObj.info.z),
-        endPos: new THREE.Vector3(dstObj.info.x, 0.35, dstObj.info.z),
-        arcHeight: 1.8,
-      });
-    }
   }
 
   triggerSummonEffect(side, row, zone, colorHex = 0xf5c451, isBoss = false, summonKind = "NORMAL", fromDeck = false, cutInDelaySec = 0, skip3dFx = false) {
@@ -801,71 +861,14 @@ export class ThreeArena {
   triggerAttackLunge(attSide, attZone, defSide, defZone, opts = {}) {
     if (this._activeAttack) {
       this._activeAttack = null;
-      this._refreshAttackIndicator3D();
       this._refreshZoneAndTetherHighlights();
     }
     const attKey = `${attSide}-monsters-${attZone}`;
     this.duelEffects.attack(attKey, defSide, defZone, opts);
   }
 
-  /** Red rotating reticle + drop cone on a card that just became the target of an effect. */
   triggerTargetLock3D(side, row, zone) {
-    const zObj = this.zoneMap.get(`${side}-${row}-${zone}`);
-    if (!zObj) return;
-    const pos = zObj.group.position;
-    const reticle = new THREE.Mesh(
-      new THREE.RingGeometry(0.78, 0.95, 4, 1),
-      new THREE.MeshBasicMaterial({ color: 0xff2e4c, side: THREE.DoubleSide, transparent: true, opacity: 0.95 })
-    );
-    reticle.rotation.x = -Math.PI / 2;
-    reticle.position.set(pos.x, 0.07, pos.z);
-    this.scene.add(reticle);
-    this.fxObjects.push({ mesh: reticle, type: "targetReticle", life: 1.25, maxLife: 1.25 });
-
-    const cone = new THREE.Mesh(
-      new THREE.ConeGeometry(0.22, 0.5, 4),
-      new THREE.MeshBasicMaterial({ color: 0xff2e4c, transparent: true, opacity: 0.95 })
-    );
-    cone.rotation.x = Math.PI;
-    cone.position.set(pos.x, 1.9, pos.z);
-    this.scene.add(cone);
-    this.fxObjects.push({ mesh: cone, type: "targetCone", life: 1.25, maxLife: 1.25, baseY: 1.9 });
-  }
-
-  /** Counter gained/lost: small glowing orb drops in (gain) or bursts (loss) above the zone. */
-  triggerCounterOrb3D(side, row, zone, colorHex = 0xa855f7, isGain = true) {
-    const zObj = this.zoneMap.get(`${side}-${row}-${zone}`);
-    if (!zObj) return;
-    const pos = zObj.group.position;
-    const orb = new THREE.Mesh(
-      new THREE.SphereGeometry(0.2, 16, 16),
-      new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.95 })
-    );
-    if (isGain) {
-      orb.position.set(pos.x, 2.4, pos.z);
-      this.scene.add(orb);
-      this.fxObjects.push({
-        mesh: orb,
-        type: "soulArc",
-        life: 0.55,
-        maxLife: 0.55,
-        startPos: new THREE.Vector3(pos.x + 0.9, 2.4, pos.z - 0.6),
-        endPos: new THREE.Vector3(pos.x, 0.3, pos.z),
-        arcHeight: 0.8,
-      });
-    } else {
-      orb.position.set(pos.x, 0.35, pos.z);
-      this.scene.add(orb);
-      this.fxObjects.push({ mesh: orb, type: "counterBurst", life: 0.5, maxLife: 0.5 });
-    }
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.3, 0.46, 28),
-      new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
-    );
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.set(pos.x, 0.06, pos.z);
-    this.scene.add(ring);
-    this.fxObjects.push({ mesh: ring, type: "ring", life: 0.55 + (isGain ? 0.35 : 0), maxLife: 0.55, delay: isGain ? 0.35 : 0, maxScale: 2.4 });
+    this.duelEffects.cardGlow(`${side}-${row}-${zone}`, 0xff1020, 1250);
   }
 
   // Split the whole deck, interleave small packets from both halves, then
@@ -991,13 +994,13 @@ export class ThreeArena {
         mid,
         new THREE.Vector3(p2.x, 0.16, p2.z)
       );
-      const tubeGeo = new THREE.TubeGeometry(curve, 22, isFocused ? 0.052 : 0.024, 8, false);
-      const tubeMat = new THREE.MeshBasicMaterial({
-        color: isFocused ? 0xfde047 : 0x34d399,
-        transparent: true,
-        opacity: isFocused ? 0.96 : 0.42,
+      const tether = strand(curve, isFocused ? 0 : 1, {
+        ink: { value: new THREE.Color(isFocused ? 0xfde047 : 0x34d399).convertLinearToSRGB() },
+        intensity: { value: isFocused ? 0.85 : 0.32 },
+        time: { value: 0 }
       });
-      this.equipTetherGroup.add(new THREE.Mesh(tubeGeo, tubeMat));
+      tether.material.uniforms.limit.value = 1;
+      this.equipTetherGroup.add(tether);
     }
 
     const aa = this._activeAttack;
@@ -1067,63 +1070,6 @@ export class ThreeArena {
       zObj.fillMat.color.setHex(col);
       zObj.fillMat.opacity = fillOp;
     }
-  }
-
-  _refreshAttackIndicator3D() {
-    while (this.attackArcGroup.children.length) {
-      const child = this.attackArcGroup.children.pop();
-      child.geometry?.dispose();
-      child.material?.dispose();
-    }
-    const aa = this._activeAttack;
-    if (!aa) return;
-    const srcPos = this.zoneMap.get(`${aa.attackerOwner}-monsters-${aa.attackerZone}`)?.group.position;
-    if (!srcPos) return;
-    const dstPos = aa.defenderZone !== null
-      ? (this.zoneMap.get(`${aa.defenderOwner}-monsters-${aa.defenderZone}`)?.group.position || new THREE.Vector3(0, 0.25, 0))
-      : new THREE.Vector3(0, 0.25, aa.defenderOwner === 0 ? 5.6 : -5.6);
-
-    // 1. Fiery aura ring under the attacking monster
-    const srcRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.74, 1.02, 36),
-      new THREE.MeshBasicMaterial({ color: 0xff6b2c, side: THREE.DoubleSide, transparent: true, opacity: 0.95 })
-    );
-    srcRing.rotation.x = -Math.PI / 2;
-    srcRing.position.set(srcPos.x, 0.06, srcPos.z);
-    srcRing.userData.isAttackRing = true;
-    this.attackArcGroup.add(srcRing);
-
-    // 2. Crimson target reticle ring if attacking a monster
-    if (aa.defenderZone !== null) {
-      const dstRing = new THREE.Mesh(
-        new THREE.RingGeometry(0.72, 0.98, 36),
-        new THREE.MeshBasicMaterial({ color: 0xff1e42, side: THREE.DoubleSide, transparent: true, opacity: 0.95 })
-      );
-      dstRing.rotation.x = -Math.PI / 2;
-      dstRing.position.set(dstPos.x, 0.06, dstPos.z);
-      dstRing.userData.isAttackRing = true;
-      this.attackArcGroup.add(dstRing);
-    }
-
-    // 3. Elevated 3D attack arc + gold arrowhead from attacker to target
-    const startPt = new THREE.Vector3(srcPos.x, 1.05, srcPos.z);
-    const endPt = new THREE.Vector3(dstPos.x, 0.42, dstPos.z);
-    const midPt = new THREE.Vector3((startPt.x + endPt.x) / 2, 2.55, (startPt.z + endPt.z) / 2);
-    const curve = new THREE.QuadraticBezierCurve3(startPt, midPt, endPt);
-    const tube = new THREE.Mesh(
-      new THREE.TubeGeometry(curve, 28, 0.065, 10, false),
-      new THREE.MeshBasicMaterial({ color: 0xff3b3b, transparent: true, opacity: 0.92 })
-    );
-    this.attackArcGroup.add(tube);
-
-    const tangent = curve.getTangent(1).normalize();
-    const cone = new THREE.Mesh(
-      new THREE.ConeGeometry(0.24, 0.56, 16),
-      new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.98 })
-    );
-    cone.position.copy(endPt);
-    cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tangent);
-    this.attackArcGroup.add(cone);
   }
 
   _makeCardMesh(artId, hideFront = false) {
@@ -1325,6 +1271,7 @@ export class ThreeArena {
         spawnDelay,
       };
       this.cardMeshes.set(key, entry);
+      if (ctrlSlide) this.duelEffects.cardGlow(key, 0x00e5ff, 720);
     } else if (artId && !slot.faceDown && slot.card.isToken) {
       // A scan may arrive after the local illustration. Reuse the same mesh.
       entry.mesh.userData.frontMat.map = this._loadTexture(cardArtUrl(artId));
@@ -1382,13 +1329,12 @@ export class ThreeArena {
       });
     }
 
-    // 2. Highlight zone frames + live 3D Equip tethers + Active Attack Arc
+    // 2. Highlight zone frames + live 3D Equip tethers
     this._lastHighlights = highlights || {};
     this._activeAttack = engine.activeAttack || null;
     this._disabledKeys = new Set((engine.disabledZones || []).map((z) => `${z.owner}-${z.row}-${z.zone}`));
     this._equipLinks = this._collectEquipLinks(engine);
     this._refreshZoneAndTetherHighlights();
-    this._refreshAttackIndicator3D();
 
     // 3. Sync Monsters, Backrow, Field, GY top card
     const activeKeys = new Set();
@@ -1501,6 +1447,7 @@ export class ThreeArena {
     const dt = Math.min(0.05, (now - this.lastTime) / 1000);
     this.lastTime = now;
 
+    this.callbacks.paintBackdrop?.(now);
     this.fieldArt.tick(dt);
 
     // Subtle torch flicker
@@ -1530,12 +1477,8 @@ export class ThreeArena {
     this.camera.position.z = this.baseCamPos.z + cam.z - (this.baseCamPos.z - .45) * cam.push;
     this.camera.lookAt(-.35 + cam.x + sx * .52, sy * .38, .45 + cam.z);
 
-    // Pulse active attack rings/arc
-    if (this.attackArcGroup.children.length) {
-      const pulse = 1 + Math.sin(now * 0.01) * 0.1;
-      for (const ch of this.attackArcGroup.children) {
-        if (ch.userData.isAttackRing) ch.scale.set(pulse, pulse, 1);
-      }
+    for (const link of this.equipTetherGroup.children) {
+      link.material.uniforms.time.value = now / 1800;
     }
 
     // Card mesh smooth interpolation + airborne active attack stance + 3-beat attack lunge
@@ -1589,7 +1532,7 @@ export class ThreeArena {
         m.rotation.x += (tiltX - m.rotation.x) * Math.min(1, dt * 11);
         if (m.userData.frontMat) {
           m.userData.frontMat.emissive.setHex(0xff3b1f);
-          m.userData.frontMat.emissiveIntensity = 0.26 + 0.22 * Math.abs(Math.sin(now * 0.01));
+          m.userData.frontMat.emissiveIntensity = 0.06 + 0.06 * Math.abs(Math.sin(now * 0.01));
         }
       } else {
         m.position.lerp(entry.targetPos, Math.min(1, dt * 14));
@@ -1644,27 +1587,6 @@ export class ThreeArena {
         fx.mesh.material.opacity = (1 - p) * 0.45;
       } else if (fx.type === "cardTransfer") {
         fx.update(p);
-      } else if (fx.type === "soulArc") {
-        fx.mesh.position.lerpVectors(fx.startPos, fx.endPos, p);
-        fx.mesh.position.y += Math.sin(p * Math.PI) * (fx.arcHeight || 1.8);
-        const s = 1 - p * 0.4;
-        fx.mesh.scale.setScalar(s);
-        fx.mesh.material.opacity = 1 - p * 0.35;
-      } else if (fx.type === "targetReticle") {
-        fx.mesh.rotation.z += dt * 3.2;
-        const pulse = 1 + Math.sin(p * Math.PI * 4) * 0.08;
-        const s = (1.6 - Math.min(1, p * 3) * 0.6) * pulse;
-        fx.mesh.scale.set(s, s, 1);
-        fx.mesh.material.opacity = p > 0.75 ? (1 - p) / 0.25 : 0.95;
-      } else if (fx.type === "targetCone") {
-        fx.mesh.position.y = fx.baseY - Math.min(1, p * 3) * 0.7 + Math.sin(p * Math.PI * 6) * 0.06;
-        fx.mesh.rotation.y += dt * 4;
-        fx.mesh.material.opacity = p > 0.75 ? (1 - p) / 0.25 : 0.95;
-      } else if (fx.type === "counterBurst") {
-        const s = 1 + p * 2.4;
-        fx.mesh.scale.setScalar(s);
-        fx.mesh.position.y = 0.35 + p * 0.9;
-        fx.mesh.material.opacity = (1 - p) * 0.9;
       } else if (fx.type === "vortexRing") {
         const s = 0.8 + Math.sin(p * Math.PI) * 1.4;
         fx.mesh.scale.set(s, s, 1);

@@ -1,3 +1,4 @@
+import { activationShaders } from "../public/js/ui/activation_shaders.js";
 import assert from "node:assert/strict";
 import * as T from "../public/js/vendor/three.module.min.js";
 import { ThreeArena } from "../public/js/ui/three_arena.js";
@@ -56,10 +57,15 @@ for (const side of [0,1]) for (const speed of [.65,1,1.35]) {
   assert.ok(front.dot(arena.camera.getWorldDirection(new T.Vector3())) < -.99);
   drain();
   arena._loadTexture = () => { throw Error("Hidden card art was requested"); };
-  fx.directCharge({attackerOwner:side,attackerZone:0},760*speed);
+  fx.attackCharge({attackerOwner:side,attackerZone:0},760*speed);
   const charge = [...fx.jobs][0];
   charge.update(charge.duration/2);
-  assert.ok(charge.objects[0].scale.x > 0);
+  const [edge] = charge.objects;
+  assert.equal(charge.objects.length, 1);
+  assert.ok(edge.material.fragmentShader.includes(activationShaders.edge));
+  assert.equal(edge.material.uniforms.intensity.value, 1);
+  assert.ok(edge.material.uniforms.ink.value.r > .99 && edge.material.uniforms.ink.value.b < .2);
+  assert.equal(edge.scale.x, 2.16 * cardMeshes.get(side+"-monsters-0").mesh.scale.x);
   const key = side+"-monsters-0";
   cardMeshes.delete(key);
   fx.tick(charge.start+charge.duration*.6);
@@ -71,6 +77,19 @@ for (const side of [0,1]) for (const speed of [.65,1,1.35]) {
     drain();
     assert.equal(entry.mesh.rotation.z,Math.PI);
     assert.ok(entry.mesh.position.distanceTo(entry.targetPos)<1e-6);
+  }
+  for (const loss of [false,true]) {
+    fx.cardGlow(key, "#a855f7", 540*speed, loss);
+    const [pulse] = fx.jobs;
+    pulse.update(pulse.duration*.25);
+    assert.equal(pulse.objects.length, 1);
+    const [glow] = pulse.objects;
+    assert.ok(glow.position.y > a.mesh.position.y, "Glow must clear a face-down card");
+    assert.ok(glow.material.fragmentShader.includes(activationShaders.edge));
+    const startTime = glow.material.uniforms.time.value;
+    pulse.update(pulse.duration*.75);
+    assert.equal(glow.material.uniforms.time.value < startTime, loss);
+    drain();
   }
   a.targetRotY=side*Math.PI;
   a.targetRotZ=0;

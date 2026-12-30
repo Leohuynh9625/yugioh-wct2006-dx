@@ -67,6 +67,7 @@ MIME_MAP = {
     ".wav": "audio/wav",
     ".flac": "audio/flac",
     ".m4a": "audio/mp4",
+    ".mp4": "video/mp4",
 }
 
 PROFILE_LOCK = threading.Lock()
@@ -558,26 +559,49 @@ class WCTHandler(BaseHTTPRequestHandler):
 
         ext = target.suffix.lower()
         ctype = MIME_MAP.get(ext) or mimetypes.guess_type(str(target))[0] or "application/octet-stream"
-        data = target.read_bytes()
         range_hdr = self.headers.get("Range")
-        if range_hdr and ctype.startswith("audio/"):
-            m_rng = re.match(r"bytes=(\d*)-(\d*)", range_hdr.strip())
-            if m_rng:
-                total = len(data)
-                start = int(m_rng.group(1)) if m_rng.group(1) else 0
-                end = int(m_rng.group(2)) if m_rng.group(2) else total - 1
-                start = max(0, min(start, max(0, total - 1)))
-                end = max(start, min(end, max(0, total - 1)))
-                chunk = data[start:end + 1]
-                self.send_response(206)
-                self.send_header("Content-Type", ctype)
-                self.send_header("Accept-Ranges", "bytes")
-                self.send_header("Content-Range", f"bytes {start}-{end}/{total}")
-                self.send_header("Content-Length", str(len(chunk)))
+        if ctype.startswith(("audio/", "video/")):
+            st = target.stat()
+            total = st.st_size
+            etag = f'"{st.st_mtime_ns:x}-{total:x}"'
+            if not range_hdr and self.headers.get("If-None-Match") == etag:
+                self.send_response(304)
+                self.send_header("ETag", etag)
                 self.send_header("Cache-Control", "no-cache")
                 self.end_headers()
-                self.wfile.write(chunk)
                 return
+            if range_hdr:
+                m_rng = re.match(r"bytes=(\d*)-(\d*)", range_hdr.strip())
+                if m_rng:
+                    start = int(m_rng.group(1)) if m_rng.group(1) else 0
+                    end = int(m_rng.group(2)) if m_rng.group(2) else total - 1
+                    start = max(0, min(start, max(0, total - 1)))
+                    end = max(start, min(end, max(0, total - 1)))
+                    length = end - start + 1
+                    with target.open("rb") as fh:
+                        fh.seek(start)
+                        chunk = fh.read(length)
+                    self.send_response(206)
+                    self.send_header("Content-Type", ctype)
+                    self.send_header("Accept-Ranges", "bytes")
+                    self.send_header("Content-Range", f"bytes {start}-{end}/{total}")
+                    self.send_header("Content-Length", str(len(chunk)))
+                    self.send_header("ETag", etag)
+                    self.send_header("Cache-Control", "no-cache")
+                    self.end_headers()
+                    self.wfile.write(chunk)
+                    return
+            data = target.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        data = target.read_bytes()
         self._send_bytes(200, data, ctype, "no-cache")
 
     def do_POST(self) -> None:

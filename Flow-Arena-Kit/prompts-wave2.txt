@@ -1,0 +1,83 @@
+WAVE 2 ARENA PROMPTS  /  GOOGLE FLOW (06. Abyssal Ocean → 13. Cosmic Nexus)
+Quy tắc vàng (đã xác nhận qua Đợt 1):
+- 00 background.jpg: 16:9, pure text-to-image (không gắn template), trung tâm tối thoáng 55%.
+- 01 portrait-frame.png: 5:4, gắn 01-avatar-frame-template.png, chroma #00FF00, giữ khít silhouette.
+- 02 board-frame.png: 3:2, gắn 02-board-frame-template.png, chroma #00FF00, viền mảnh trên/dưới.
+- 03 board-surface.jpg: 3:2, PURE TEXT-TO-IMAGE (KHÔNG gắn template xám!) để mỗi sân có chất liệu/màu sắc/viền trong riêng biệt!
+- 04 loop.mp4: Video Frames Start+End = 00-background, Veo 3.1 - Lite (720p, 8s, x1, 10 credits), tải 1080p Upscaled (0 cr), nén ~4-5 MB không tiếng.
+
+================================================================================
+06. ABYSSAL OCEAN (ocean) — rim: [0x22d3ee, 0x1d4ed8]
+Bosses: cpu_t1_mako, cpu_t4_dartz, cpu_t5_shark, cpu_t2_bastion_misawa
+================================================================================
+(Đang chạy trên Flow — xem log gửi subagent cho prompt đầy đủ.)
+
+================================================================================
+07. MYSTIC FOREST (forest) — rim: [0x4ade80, 0xd97706]
+Bosses: cpu_kuriboh, cpu_t1_weevil, cpu_t1_rex, cpu_t1_chumley_huffington, cpu_t3_tyranno_hassleberry, cpu_t5_akiza_izinski, cpu_t6_yuri, cpu_t6_spectre
+================================================================================
+- 00 BG: Ancient enchanted forest sanctuary at twilight; colossal mossy world-tree roots, glowing emerald/amber fireflies, twisted ivy arches, carved druid stone totems on far left/right; deep shadowed mossy forest floor open center.
+- 01 PF: Carved dark ancient heartwood & moss-veined ironwood with inlaid emerald leaf veins left transitioning to warm golden amber sap-gems right.
+- 02 BF: Ancient ironwood & mossy granite perimeter with delicate carved vine relief and four corner glowing emerald/amber leaf gems.
+- 03 BS (no template): Rich dark mossy forest-walnut heartwood & slate-bark slab (#142118 to #0B130E) with delicate outer perimeter recessed elven vine/leaf filigree inlaid in muted antique bronze & moss-jade.
+- 04 VID: Gently floating emerald/amber fireflies, swaying distant hanging vines & soft misty shafts.
+
+================================================================================
+08. CYBER FACTORY (cyber_factory) — rim: [0x38bdf8, 0xf59e0b]
+Bosses: cpu_cyber, cpu_t6_cyber_infinity, cpu_t3_crowler, cpu_t3_keith, cpu_t1_tristan_taylor, cpu_t1_syrus_truesdale, cpu_t2_alister, cpu_t5_anna_kaboom, cpu_t6_aporia
+================================================================================
+- 00 BG: Massive steampunk-industrial cyber foundry; giant brass turbines, spinning interlocking gears, electric arc coils, riveted steel catwalks on left/right; dark matte grated-oil shadow floor open center.
+- 01 PF: Brushed gunmetal steel, copper hydraulic pipes & riveted industrial brass bevels; electric cyan-blue capacitor tubes left to warm amber-copper gauges right.
+- 02 BF: Heavy machined steel & tarnished brass gears perimeter with subtle circuit rivets and four corner glowing arc-glass capacitors.
+- 03 BS (no template): Dark oiled titanium-graphite steel deck plate (#191D23 to #0F1216) with fine brushed metal grain and delicate outer perimeter recessed chevron hazard/copper-busbar seam trim (subtle, matte, no glare).
+- 04 VID: Slow steadily rotating distant brass gears/turbines, subtle cyan electric arc shimmer along outer coils, drifting warm steam wisps.
+
+================================================================================
+09. CELESTIAL REALM (celestial) — rim: [0xfef08a, 0x93c5fd]
+Bosses: cpu_t1_tea_gardner, cpu_t1_serenity_wheeler, cpu_t2_mai, cpu_t3_alexis_rhodes, cpu_t3_zigfried_von_schroeder, cpu_t4_noah_kaiba, cpu_t4_sartorius_kumar, cpu_t4_adrian_gecko
+================================================================================
+- 00 BG: High-altitude celestial sky palace above a twilight sea of clouds; gleaming alabaster marble arches, gilded sun-angel wing pillars, floating golden lanterns on far left/right; calm dimmed indigo-pearl cloud courtyard open center.
+- 01 PF: Gleaming alabaster porcelain-marble & brushed white-gold filigree with radiant pearl-ivory left transitioning to soft celestial sky-blue & gold right.
+- 02 BF: Carved pearl-marble & gilded gold bevel rails with four faceted sky-opal corner gems and delicate feather-wing relief inside rails.
+- 03 BS (no template): Deep twilight-celestial smoked pearl & indigo-quartz polished stone (#1B2336 to #111624) with fine cloud-pearl veining and delicate outer perimeter inlaid white-gold starburst/feather filigree trim.
+- 04 VID: Slow billowing twilight clouds drifting below horizon, gentle shimmer in gilded halos & hanging golden star lanterns, soft drifting feather/light motes.
+
+================================================================================
+10. WARRIOR COLOSSEUM (colosseum) — rim: [0xef4444, 0xfbbf24]
+Bosses: cpu_hero, cpu_t3_jaden, cpu_t4_aster, cpu_t3_rafael, cpu_t3_chazz_princeton, cpu_t5_shay_obsidian, cpu_t6_the_gore
+================================================================================
+- 00 BG: Grand ancient Roman gladiator colosseum at sunset/dusk; tiered sandstone amphitheater arches, bronze hero statues, billowing crimson/gold war banners & burning victory braziers on left/right; dark shadowed arena sand open center.
+- 01 PF: Weathered Roman travertine marble, hammered battle-bronze & crimson lacquer strips; crimson-bronze left transitioning to burnished imperial gold right.
+- 02 BF: Chiseled arena travertine & riveted bronze shield-plates perimeter with four corner inlaid garnet/gold crest gems.
+- 03 BS (no template): Dark packed terracotta-arena slate & smoked umber-marble (#271B18 to #17100E) with subtle dusty sand grain and delicate outer perimeter Roman laurel-wreath & bronze-stud border trim.
+- 04 VID: Gently fluttering crimson/gold war banners on outer edges, warm flickering victory braziers, drifting golden sunset dust motes.
+
+================================================================================
+11. ARCANE LIBRARY (arcane) — rim: [0xa78bfa, 0x38bdf8]
+Bosses: cpu_darkmagus, cpu_t2_arkana, cpu_copycat, cpu_t1_duke_devlin, cpu_t2_johnny_steps, cpu_t4_yugi_muto
+================================================================================
+- 00 BG: Towering mystical grand library; curved mahogany bookshelves rising into shadows, softly levitating open spellbooks, brass astrolabes, glowing arcane candle chandeliers & subtle rune circles on left/right; dim midnight-plum study floor open center.
+- 01 PF: Carved antique mahogany wood, ornate brass book-clasp filigree & luminous arcane amethyst/cyan rune strips (violet left to cerulean-blue right).
+- 02 BF: Dark polished mahogany & aged brass astrolabe bevels with faint inlaid gold constellation lines and four corner glowing sapphire/amethyst gems.
+- 03 BS (no template): Deep nocturnal plum-mahogany inlaid leather & lacquered dark slate (#1B1424 to #100C16) with fine subtle wood/leather grain and delicate outer perimeter gilded astrolabe/constellation arc border.
+- 04 VID: Gentle floating spellbooks softly bobbing, slowly rotating outer brass astrolabe rings, warm flickering candles & faint floating arcane dust.
+
+================================================================================
+12. NEO CITY (neo_city) — rim: [0x06b6d4, 0xf43f5e]
+Bosses: cpu_playmaker_link, cpu_t6_firewall_singularity, cpu_t5_revolver, cpu_t6_ghost_gal, cpu_t5_blue_angel, cpu_t5_crow_hogan, cpu_t2_espa_roba, cpu_yusei_synchro
+================================================================================
+- 00 BG: Sleek rainy futuristic cyberpunk skyline rooftop at night; towering neon glass skyscrapers, distant holographic billboard silhouettes (no readable text!), rain-slick metallic railings & glowing streetlamps left/right; dark wet matte rooftop pad open center.
+- 01 PF: Anodized carbon-fiber chassis, sleek brushed titanium edges & crisp recessed LED neon strips (electric cyan left to hot coral-magenta right).
+- 02 BF: Machined matte carbon-titanium & frosted glass light-bar perimeter with four corner glowing cyan/magenta prism diodes.
+- 03 BS (no template): Dark matte wet-asphalt carbon-composite hex-weave surface (#121822 to #0A0E14) with ultra-subtle micro carbon texture and delicate outer perimeter recessed cyan/rose neon-trace hairline strip.
+- 04 VID: Subtle steady rain streaks on outer neon glow, gently pulsing distant skyline tower lights & soft shimmering rooftop puddles.
+
+================================================================================
+13. COSMIC NEXUS (cosmic) — rim: [0x818cf8, 0xc084fc]
+Bosses: cpu_t5_kite, cpu_t6_cosmic_quasar, cpu_yuma_xyz, cpu_yuya_pendulum, cpu_t6_z_one, cpu_t3_celina
+================================================================================
+- 00 BG: Deep interstellar space sanctuary; floating crystalline asteroid monoliths, a ringed gas planet far left, glowing violet-blue nebula arms, ancient celestial star-gate arches far right; vast calm deep-space starfield open center.
+- 01 PF: Sleek obsidian-titanium starship stone & iridescent opal-brass trim inlaid with luminous astral indigo/cyan stars left transitioning to cosmic violet-gold right.
+- 02 BF: Dark meteoric basalt & inlaid brass astronomical arc perimeter with four corner faceted nebula-opal gems.
+- 03 BS (no template): Deep interstellar velvet-indigo obsidian & fine meteorite gold-dust flecks (#0D1126 to #060814) with delicate outer perimeter recessed gilded zodiac/orbital ring trim & subtle star-node inlays.
+- 04 VID: Very slow swirling distant nebula wisps, gentle twinkling outer stars, subtle pulsing glow inside the celestial star-gate ring.

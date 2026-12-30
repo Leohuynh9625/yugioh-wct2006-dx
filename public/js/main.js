@@ -3,6 +3,7 @@
  * Zero web-dashboard navbars, zero raw <select> chrome, zero emojis.
  */
 
+import { ARENA_MODES, arenaMode } from "./ui/arena_theme.js";
 import { prepareIntro } from "./ui/intro.js";
 import { gameHeader } from "./ui/game_header.js";
 import { arenaReports, mountArenaReports } from "./ui/arena_report.js";
@@ -1253,6 +1254,7 @@ function renderAiArena(root, ctx) {
       },
       cpuOpponent: {
         id: "arena_ai2",
+        bossId: ai2.bossId || ai2Boss.id,
         tier: 6, // Keep AUTO on MR5 for both sides.
         name: ai2.name,
         rewardDp: 0,
@@ -1270,6 +1272,7 @@ function renderAiArena(root, ctx) {
 
 function renderSettings(root, ctx) {
   const icon = (path) => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
+  const activeArenaMode = arenaMode(ctx.profile.settings?.arenaMode);
   const activeRulesetPref = ctx.profile.settings?.ruleset || "AUTO";
   const activeBanlist = ctx.profile.settings?.banlist || "TCG";
   const tcgName = ctx.banlist?.lists?.TCG?.name || "Not loaded";
@@ -1314,6 +1317,16 @@ function renderSettings(root, ctx) {
               <button class="gtab ${activeBanlist === "TCG" ? "active" : ""}" data-banlist="TCG">TCG</button>
               <button class="gtab ${activeBanlist === "OCG" ? "active" : ""}" data-banlist="OCG">OCG</button>
               <button class="gtab ${activeBanlist === "OFF" ? "active" : ""}" data-banlist="OFF">OFF</button>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <h4>${icon("M3 7l9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4")}DUEL ARENA</h4>
+              <p>Auto follows the boss and your motion settings. Classic restores the original board. Static skips video. Animated plays video when available.</p>
+            </div>
+            <div class="game-tab-strip" role="group" aria-label="Duel arena">
+              ${ARENA_MODES.map(value => `<button type="button" class="gtab ${activeArenaMode === value ? "active" : ""}" data-arena-mode="${value}" aria-pressed="${activeArenaMode === value}">${value}</button>`).join("")}
             </div>
           </div>
 
@@ -1576,6 +1589,17 @@ function renderSettings(root, ctx) {
       notify(`Banlist set to ${btn.dataset.banlist}`, "success");
     });
   });
+
+  const arenaButtons = root.querySelectorAll("[data-arena-mode]");
+  arenaButtons.forEach(btn => btn.addEventListener("click", async () => {
+    sfx.click();
+    ctx.profile.settings.arenaMode = btn.dataset.arenaMode;
+    for (const option of arenaButtons) {
+      option.classList.toggle("active", option === btn);
+      option.setAttribute("aria-pressed", String(option === btn));
+    }
+    await saveProfile();
+  }));
 
   root.querySelectorAll("[data-speed]").forEach((btn) => {
     btn.addEventListener("click", async () => {

@@ -880,6 +880,11 @@
         }
       }
 
+      // Keep the scenario audio above. A missing sprite falls back to the legacy HUD.
+      if (this.opts.victory && this.options.renderVictory?.(
+        this.hud, this.opts, this.elapsed, this.width, this.height, this.dpr
+      )) return;
+
       // Render WebGL2 3D Shards & Embers over transparent canvas
       const gl = this.gl;
       if (gl) {
