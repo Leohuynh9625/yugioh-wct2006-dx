@@ -1,6 +1,6 @@
 # Bàn giao · đọc trước khi làm tiếp
 
-**Tiếp theo** — nếu người dùng yêu cầu triển khai, làm thử **Main Menu c909** trên nhánh local `final-overhaul`. Đọc AGENTS.md, DESIGN.md và [kế hoạch phiên đầu](IMPLEMENTATION_PLAN.md). Chỉ cần mở ảnh `c909*.webp` trong `C:\Users\Admin\Desktop\VISUAL YUGIOH`. Ảnh gốc ở ngoài Git, khi đổi máy cần mang theo thư mục này. Tên đầy đủ và SHA-256 có ở [manifest](ASSET_MANIFEST.json).
+**Tiếp theo** — nếu người dùng yêu cầu triển khai, làm thử **Main Menu c909** trên nhánh `final-overhaul`. Đọc AGENTS.md, DESIGN.md và [kế hoạch phiên đầu](IMPLEMENTATION_PLAN.md). Chỉ cần mở ảnh `c909*.webp` trong `docs/final/references`. Ảnh đã đi cùng nhánh Git. Tên đầy đủ và SHA-256 có ở [manifest](ASSET_MANIFEST.json).
 
 - Đã làm tài liệu. Chưa sửa UI, tạo asset hoặc phát hành phiên bản mới. Mục tiêu thử đầu tiên là dùng lại gateway.jpg, title_duelist.png và ultimate_masters.svg. Chụp trạng thái gốc trước.
 - Kiểm tra git status. Hai thay đổi data/banlist.json và data/update_meta.json đã có trước phiên, để nguyên. Không chạm save, không build lại EXE. Khi thử JS/CSS dùng F5 trên môi trường thử độc lập.
