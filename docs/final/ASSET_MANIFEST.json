@@ -1,0 +1,641 @@
+{
+  "baseline": "1803d03",
+  "referenceFolder": "Desktop/VISUAL YUGIOH",
+  "references": [
+    {
+      "id": "1a6b",
+      "screen": "finals",
+      "file": "1a6b9f95-6522-49d3-8077-13876226fd2b.webp",
+      "px": [
+        1308,
+        736
+      ],
+      "mode": "RGB",
+      "sha256": "93329f9a12820bbe6fa8bd31241e7e7814390a491ce68eb35dd58ab5849b2f13"
+    },
+    {
+      "id": "1e62",
+      "screen": "phase",
+      "file": "1e625a79-2f84-40b7-8e4a-cb72ef718dd9.webp",
+      "px": [
+        1344,
+        756
+      ],
+      "mode": "RGB",
+      "sha256": "0b902dd08b297b3548cc8c2454a585685963b468badc45505aa13fed50fad2a2"
+    },
+    {
+      "id": "25ab",
+      "screen": "shop",
+      "file": "25ab4a16-27de-4e24-af73-9736f7c18148.webp",
+      "px": [
+        1308,
+        736
+      ],
+      "mode": "RGB",
+      "sha256": "2eac8b629a42e76057535ff63f8e9b64883e9b49da4fb862ad07d2567af89570"
+    },
+    {
+      "id": "28b8",
+      "screen": "atem",
+      "file": "28b83ccc-0219-4394-99a9-11ac3167521f.webp",
+      "px": [
+        1344,
+        756
+      ],
+      "mode": "RGB",
+      "sha256": "1cc84813a693f0da57ea617e9c256adafd98deedfd412dc92f0c2bddae03271b"
+    },
+    {
+      "id": "32b7",
+      "screen": "prompt",
+      "file": "32b7dae8-5947-437d-af01-77e81eb671a2.webp",
+      "px": [
+        1320,
+        736
+      ],
+      "mode": "RGB",
+      "sha256": "9cae91fa07598c9683f11ecb992f227500e415fb5a9f3f708d02f00a4eb4a07c"
+    },
+    {
+      "id": "3c15",
+      "screen": "reveal",
+      "file": "3c156979-7110-47b8-9f49-f4a1b1bf3a2f.webp",
+      "px": [
+        1344,
+        756
+      ],
+      "mode": "RGB",
+      "sha256": "4836602fc934ff453ddfcfdfee8ce573f558980f814bdba2bf29fa36f6cb7aa5"
+    },
+    {
+      "id": "6d26",
+      "screen": "arena",
+      "file": "6d2687ca-7551-448d-8206-5640538dfd86.webp",
+      "px": [
+        1308,
+        736
+      ],
+      "mode": "RGB",
+      "sha256": "8b0ba634b7349c436b374fa50a76738ba59764eee755a848fed723d9739fbdf6"
+    },
+    {
+      "id": "9f39",
+      "screen": "settings",
+      "file": "9f390e50-cf95-4fce-aee9-a080f03ddf4b.webp",
+      "px": [
+        1308,
+        736
+      ],
+      "mode": "RGB",
+      "sha256": "456542f2cacafbef0930df708c5c62b8df3afba55fa2cbcfd7ac3b943132bfba"
+    },
+    {
+      "id": "a274",
+      "screen": "campaign",
+      "file": "a274f192-7444-4a8b-8b91-b2d56f3dd01a.webp",
+      "px": [
+        1308,
+        736
+      ],
+      "mode": "RGB",
+      "sha256": "3cc33ea64481ebbd1ba911f37fc35f39e85871aa2f83483514222ef454cb6ab0"
+    },
+    {
+      "id": "a2f0",
+      "screen": "toss",
+      "file": "a2f0e81b-125f-410c-87e7-5aeb709457e3.webp",
+      "px": [
+        1344,
+        756
+      ],
+      "mode": "RGB",
+      "sha256": "f27630b15274b22b4460c050f971ccb662fcd17b9b27e829cf29c45e2079b17f"
+    },
+    {
+      "id": "a6dd",
+      "screen": "pile",
+      "file": "a6dd600b-212a-4d42-a698-d1adeb1a47be.webp",
+      "px": [
+        1344,
+        756
+      ],
+      "mode": "RGB",
+      "sha256": "cc33d760b1ffa553289345e8cbd621d6b439d06ea87bebec2ad710fd969cfbf0"
+    },
+    {
+      "id": "abee",
+      "screen": "bracket",
+      "file": "abee58b0-452c-4528-8558-08a7e7e50310.webp",
+      "px": [
+        1367,
+        736
+      ],
+      "mode": "RGB",
+      "sha256": "8620b669fbced57ae0be30a0dba0943fec39fe330ec58226dbf379edc5c3e1f4"
+    },
+    {
+      "id": "c909",
+      "screen": "hub",
+      "file": "c909cdf7-7018-49bf-a151-e953b935f275.webp",
+      "px": [
+        1308,
+        736
+      ],
+      "mode": "RGB",
+      "sha256": "e6a1c8c39aa995f02dc339b484959d8398d2574860b63a2854c4be393399f814"
+    },
+    {
+      "id": "c9e5",
+      "screen": "deck",
+      "file": "c9e5b170-7a95-4a6e-ae93-6612b3b9a4de.webp",
+      "px": [
+        1308,
+        736
+      ],
+      "mode": "RGB",
+      "sha256": "85f45ad25be8b485bc455b8386916755f5370d999bde177b78f946629e6e3da8"
+    }
+  ],
+  "existing": [
+    {
+      "path": "public/assets/arena_vs.png",
+      "use": "arena",
+      "bytes": 508619,
+      "px": [
+        1254,
+        1254
+      ],
+      "mode": "RGB"
+    },
+    {
+      "path": "public/assets/auto_arena_bg.png",
+      "use": "candidate",
+      "bytes": 2395549,
+      "px": [
+        1672,
+        941
+      ],
+      "mode": "RGB"
+    },
+    {
+      "path": "public/assets/campaign_magic_circle.png",
+      "use": "campaign",
+      "bytes": 1555902,
+      "px": [
+        1254,
+        1254
+      ],
+      "mode": "RGBA"
+    },
+    {
+      "path": "public/assets/card_back.png",
+      "use": "duel",
+      "bytes": 1467813,
+      "px": [
+        864,
+        1152
+      ],
+      "mode": "RGB"
+    },
+    {
+      "path": "public/assets/coin_heads.png",
+      "use": "toss",
+      "bytes": 221091,
+      "px": [
+        512,
+        512
+      ],
+      "mode": "RGBA"
+    },
+    {
+      "path": "public/assets/coin_tails.png",
+      "use": "toss",
+      "bytes": 204624,
+      "px": [
+        512,
+        512
+      ],
+      "mode": "RGBA"
+    },
+    {
+      "path": "public/assets/playmat_arena.png",
+      "use": "duel",
+      "bytes": 1429762,
+      "px": [
+        1344,
+        756
+      ],
+      "mode": "RGB"
+    },
+    {
+      "path": "public/assets/shop_bg.png",
+      "use": "candidate",
+      "bytes": 1110795,
+      "px": [
+        1344,
+        756
+      ],
+      "mode": "RGB"
+    },
+    {
+      "path": "public/assets/sunset_temple_bg.jpg",
+      "use": "candidate",
+      "bytes": 166512,
+      "px": [
+        1024,
+        576
+      ],
+      "mode": "RGB"
+    },
+    {
+      "path": "public/assets/temple/canal.jpg",
+      "use": "tournament",
+      "bytes": 669582,
+      "px": [
+        2688,
+        1512
+      ],
+      "mode": "RGB"
+    },
+    {
+      "path": "public/assets/temple/capital.jpg",
+      "use": "intro",
+      "bytes": 709190,
+      "px": [
+        2688,
+        1512
+      ],
+      "mode": "RGB"
+    },
+    {
+      "path": "public/assets/temple/citadel.jpg",
+      "use": "campaign",
+      "bytes": 554121,
+      "px": [
+        2688,
+        1512
+      ],
+      "mode": "RGB"
+    },
+    {
+      "path": "public/assets/temple/courtyard.jpg",
+      "use": "duel",
+      "bytes": 687535,
+      "px": [
+        2688,
+        1512
+      ],
+      "mode": "RGB"
+    },
+    {
+      "path": "public/assets/temple/gateway.jpg",
+      "use": "hub",
+      "bytes": 699239,
+      "px": [
+        2688,
+        1512
+      ],
+      "mode": "RGB"
+    },
+    {
+      "path": "public/assets/temple/guardians.jpg",
+      "use": "candidate",
+      "bytes": 693693,
+      "px": [
+        2688,
+        1512
+      ],
+      "mode": "RGB"
+    },
+    {
+      "path": "public/assets/temple/library.jpg",
+      "use": "gallery",
+      "bytes": 781366,
+      "px": [
+        2688,
+        1512
+      ],
+      "mode": "RGB"
+    },
+    {
+      "path": "public/assets/temple/obelisk.jpg",
+      "use": "vault",
+      "bytes": 665331,
+      "px": [
+        2688,
+        1512
+      ],
+      "mode": "RGB"
+    },
+    {
+      "path": "public/assets/temple/passage.jpg",
+      "use": "side",
+      "bytes": 782250,
+      "px": [
+        2688,
+        1512
+      ],
+      "mode": "RGB"
+    },
+    {
+      "path": "public/assets/temple/portal.jpg",
+      "use": "toss",
+      "bytes": 669844,
+      "px": [
+        2688,
+        1512
+      ],
+      "mode": "RGB"
+    },
+    {
+      "path": "public/assets/temple/rotunda.jpg",
+      "use": "arena",
+      "bytes": 805254,
+      "px": [
+        2688,
+        1512
+      ],
+      "mode": "RGB"
+    },
+    {
+      "path": "public/assets/temple/shop-vault.png",
+      "use": "shop",
+      "bytes": 2143605,
+      "px": [
+        1672,
+        941
+      ],
+      "mode": "RGB"
+    },
+    {
+      "path": "public/assets/temple/workbench.jpg",
+      "use": "deck",
+      "bytes": 548887,
+      "px": [
+        2688,
+        1512
+      ],
+      "mode": "RGB"
+    },
+    {
+      "path": "public/assets/title_bg.png",
+      "use": "candidate",
+      "bytes": 1199084,
+      "px": [
+        1344,
+        756
+      ],
+      "mode": "RGB"
+    },
+    {
+      "path": "public/assets/title_duelist.png",
+      "use": "hub",
+      "bytes": 1278347,
+      "px": [
+        1402,
+        1122
+      ],
+      "mode": "RGBA"
+    },
+    {
+      "path": "public/assets/title_temple.png",
+      "use": "candidate",
+      "bytes": 2091117,
+      "px": [
+        1673,
+        940
+      ],
+      "mode": "RGB"
+    },
+    {
+      "path": "public/assets/tournament_crest.png",
+      "use": "tournament",
+      "bytes": 2080191,
+      "px": [
+        1536,
+        1024
+      ],
+      "mode": "RGBA"
+    },
+    {
+      "path": "public/assets/tournament_crest.svg",
+      "use": "candidate",
+      "bytes": 1406,
+      "vector": true
+    },
+    {
+      "path": "public/assets/ultimate_masters.svg",
+      "use": "hub",
+      "bytes": 7669,
+      "vector": true
+    },
+    {
+      "path": "public/assets/vault_pedestal.png",
+      "use": "shop",
+      "bytes": 1782082,
+      "px": [
+        2172,
+        724
+      ],
+      "mode": "RGBA"
+    }
+  ],
+  "collections": [
+    {
+      "path": "public/assets/avatars/104",
+      "files": 81,
+      "bytes": 2312575,
+      "formats": [
+        ".png"
+      ]
+    },
+    {
+      "path": "public/assets/avatars/400",
+      "files": 81,
+      "bytes": 27580944,
+      "formats": [
+        ".png"
+      ]
+    },
+    {
+      "path": "public/assets/avatars/standee",
+      "files": 82,
+      "bytes": 56876912,
+      "formats": [
+        ".png"
+      ]
+    },
+    {
+      "path": "public/assets/arenas",
+      "files": 83,
+      "bytes": 238819390,
+      "formats": [
+        ".jpg",
+        ".md",
+        ".mp4",
+        ".png",
+        ".svg"
+      ]
+    },
+    {
+      "path": "public/assets/victory",
+      "files": 8,
+      "bytes": 12351537,
+      "formats": [
+        ".png"
+      ]
+    },
+    {
+      "path": "public/assets/fonts",
+      "files": 2,
+      "bytes": 13828,
+      "formats": [
+        "",
+        ".woff2"
+      ]
+    },
+    {
+      "path": "public/assets/cursors",
+      "files": 10,
+      "bytes": 7919,
+      "formats": [
+        ".png",
+        ".svg"
+      ]
+    },
+    {
+      "path": "public/assets/sfx",
+      "files": 75,
+      "bytes": 11744664,
+      "formats": [
+        ".wav"
+      ]
+    },
+    {
+      "path": "public/assets/bgm",
+      "files": 20,
+      "bytes": 44207909,
+      "formats": [
+        ".md",
+        ".mp3"
+      ]
+    },
+    {
+      "path": "public/assets/audio",
+      "files": 1,
+      "bytes": 181,
+      "formats": [
+        ".md"
+      ]
+    }
+  ],
+  "proposals": [
+    {
+      "id": "surface",
+      "scope": [
+        "all"
+      ],
+      "method": "CSS",
+      "size": "fluid",
+      "brief": "Nền than nâu, viền đồng 1px, tách chữ khỏi họa tiết.",
+      "status": "proposed"
+    },
+    {
+      "id": "buttons",
+      "scope": [
+        "all"
+      ],
+      "method": "CSS",
+      "size": "fluid",
+      "brief": "3 biến thể DX, 6 trạng thái. Nhãn HTML, không raster.",
+      "status": "proposed"
+    },
+    {
+      "id": "corners",
+      "scope": [
+        "hub",
+        "modal",
+        "deck"
+      ],
+      "method": "SVG",
+      "size": "viewBox 0 0 48 48",
+      "brief": "Một góc trong suốt, lật bốn phía. Nét tối thiểu 1px khi hiển thị.",
+      "status": "proposed"
+    },
+    {
+      "id": "divider",
+      "scope": [
+        "hub",
+        "modal"
+      ],
+      "method": "SVG",
+      "size": "viewBox 0 0 128 24",
+      "brief": "Huy hiệu cánh cân đối, đường ngang hai bên bằng CSS.",
+      "status": "proposed"
+    },
+    {
+      "id": "deck-plaque",
+      "scope": [
+        "hub",
+        "arena"
+      ],
+      "method": "CSS + SVG",
+      "size": "fluid",
+      "brief": "Ghép góc và dải tên, giữ đúng tỉ lệ lá bài.",
+      "status": "proposed"
+    },
+    {
+      "id": "sunlight",
+      "scope": [
+        "hub"
+      ],
+      "method": "CSS",
+      "size": "fluid",
+      "brief": "Radial gradient sau vai nhân vật, không phủ menu.",
+      "status": "proposed"
+    },
+    {
+      "id": "grain",
+      "scope": [
+        "all"
+      ],
+      "method": "Photoshop / WebP",
+      "size": "512x512",
+      "brief": "Chỉ khi nền quá phẳng. Texture lặp liền mạch, không chữ, không viền.",
+      "status": "conditional"
+    },
+    {
+      "id": "hall",
+      "scope": [
+        "hub"
+      ],
+      "method": "AI / WebP",
+      "size": "2560x1440",
+      "brief": "Chỉ khi gateway thất bại ở test crop. Đền trống, trục sáng giữa, hai bên tối, không UI hay người.",
+      "status": "conditional"
+    },
+    {
+      "id": "ring",
+      "scope": [
+        "atem",
+        "campaign"
+      ],
+      "method": "SVG",
+      "size": "viewBox 0 0 512 512",
+      "brief": "Thử campaign_magic_circle trước. Tâm trong suốt cho chân dung.",
+      "status": "conditional"
+    },
+    {
+      "id": "phase-band",
+      "scope": [
+        "phase",
+        "reveal"
+      ],
+      "method": "CSS + SVG",
+      "size": "fluid",
+      "brief": "Dùng lại divider, co theo tiêu đề, không chặn trỏ chuột.",
+      "status": "proposed"
+    }
+  ]
+}
