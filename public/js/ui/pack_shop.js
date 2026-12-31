@@ -131,16 +131,12 @@ export function renderPackShop(root, ctx) {
     display.style.setProperty("--foil", pack.color || "#72eaff");
     display.innerHTML = `
       <div class="vault-showcase">
+        <div class="vault-pedestal" aria-hidden="true"></div>
         <div class="vault-grip" title="${escapeHtml(pack.subtitle)} • Drag to tilt">
           ${wrapperHtml(pack)}
         </div>
       </div>
       <button class="vault-feature" title="Inspect ${escapeHtml(featured.name)}">
-        <svg class="vault-frame" viewBox="0 0 260 360" preserveAspectRatio="none" aria-hidden="true">
-          <path d="M15 2H245L258 15V345L245 358H15L2 345V15Z"/>
-          <path class="vault-corners" d="M2 34V15L15 2H34 M226 2H245L258 15V34
-            M258 326V345L245 358H226 M34 358H15L2 345V326"/>
-        </svg>
         <img src="${artFullUrl(featured)}" alt="Inspect ${escapeHtml(featured.name)}">
       </button>`;
     attachPackTilt(find(".vault-grip"));
@@ -231,6 +227,29 @@ export function renderPackShop(root, ctx) {
   }
 }
 
+// Coordinates belong to the uncropped 16:9 photograph, not the viewport.
+function unsealScene(rare) {
+  const fires = [
+    // Wall torch cores sit slightly inward from their pools of light.
+    [25.08, 41.15, 1.25], [74.91, 41.01, -1.25],
+    [28.09, 60.74, 0], [72.03, 60.85, 0],
+  ];
+  const dust = Array.from({ length: rare ? 52 : 36 }, (_, i) => {
+    const x = 30 + (i * 17.37) % 41;
+    const y = 48 + (i * 13.79) % 34;
+    const duration = (rare ? 3.5 : 6) + (i % 7) * .51;
+    return `<i style="left:${x}%;top:${y}%;--drift:${i % 2 ? 1 : -1}cqh;animation-duration:${duration}s;animation-delay:-${(i * 1.71) % duration}s"></i>`;
+  });
+  return `
+    <span class="unseal-chamber" aria-hidden="true">
+      <span class="unseal-rays"></span>
+      ${fires.map(([x,y,core], i) => `
+        <span class="unseal-fire" style="left:${x}%;top:${y}%;--core:${core * 10}%;--phase:-${i * 1.73}s"></span>`).join("")}
+      <span class="unseal-ring"></span>
+      <span class="unseal-dust">${dust.join("")}</span>
+    </span>`;
+}
+
 function openPackCeremony(pack, pulledItems, onClose) {
   const root = document.getElementById("modal-root");
   const pageSize = 10;
@@ -240,34 +259,24 @@ function openPackCeremony(pack, pulledItems, onClose) {
   const revealed = new Set();
   let page = 0;
   let opening = false;
-  let timer;
+  let flash;
   root.innerHTML = `
     <div class="modal-backdrop pack-ceremony-bg" role="dialog" aria-label="Open booster">
       <div class="pack-ceremony-modal">
-        <button type="button" class="pack-intro" aria-label="Unseal pack">
-          <span class="pack-fan" aria-hidden="true">
-            ${Array.from({length: 5}, (_, i) => `<img src="/assets/card_back.png" alt="" style="--i:${i-2}">`).join("")}
-          </span>
+        ${unsealScene(rare)}
+        <button type="button" class="pack-intro" aria-label="Unseal ${escapeHtml(pack.name)}">
           ${wrapperHtml(pack)}
-          <span class="pack-flare"></span>
-          <span class="pack-hint">CLICK TO UNSEAL</span>
         </button>
+        <span class="unseal-burst" aria-hidden="true"></span>
         <div class="ceremony-stage-wrap hidden">
-          <div class="ceremony-header">
-            <div>
-              <div class="ceremony-tag">${escapeHtml(pack.code)} &middot; ${pulledItems.length} CARDS</div>
-              <h2>${escapeHtml(pack.name)}</h2>
-            </div>
-            <div class="ceremony-controls">
-              <button id="btn-reveal-all" class="blade-btn blade-gold">REVEAL ALL</button>
-              <button id="btn-close-ceremony" class="blade-btn blade-dark">FINISH</button>
-            </div>
+          <div class="ceremony-controls">
+            <button id="btn-reveal-all" class="blade-btn blade-gold">REVEAL ALL</button>
+            <button id="btn-close-ceremony" class="blade-btn blade-dark">FINISH</button>
           </div>
-          <div class="pack-cards-stage"></div>
+          <div class="pack-cards-stage" role="group"></div>
           <div class="pack-pages${pages === 1 ? " hidden" : ""}">
-            <button class="blade-btn blade-dark">PREV</button>
-            <span aria-live="polite"></span>
-            <button class="blade-btn blade-dark">NEXT</button>
+            <button type="button" aria-label="Previous page"><img src="/assets/shared/controls/arrow-prev.png" alt="" draggable="false"></button>
+            <button type="button" aria-label="Next page"><img src="/assets/shared/controls/arrow-next.png" alt="" draggable="false"></button>
           </div>
         </div>
       </div>
@@ -278,13 +287,14 @@ function openPackCeremony(pack, pulledItems, onClose) {
   const stage = find(".pack-cards-stage");
   const all = find("#btn-reveal-all");
   const close = find("#btn-close-ceremony");
-  const [prev, label, next] = find(".pack-pages").children;
+  const burst = find(".unseal-burst");
+  const [prev, next] = find(".pack-pages").children;
   intro.style.setProperty("--foil", pack.color || "#72eaff");
-  intro.style.setProperty("--glow", rare ? "#ffcc65" : "#70e7ff");
+  intro.style.setProperty("--glow", rare ? "#ffe59b" : "#f6b150");
 
   function updateControls() {
     all.disabled = revealed.size === pulledItems.length;
-    label.textContent = `PACKS ${page * 2 + 1} - ${page * 2 + 2} / ${pulledItems.length / 5}`;
+    stage.setAttribute("aria-label", `${pack.name}, page ${page + 1} of ${pages}`);
     prev.disabled = page === 0;
     next.disabled = page === pages - 1;
   }
@@ -325,9 +335,15 @@ function openPackCeremony(pack, pulledItems, onClose) {
     slot.setAttribute("aria-label", card.name);
   }
 
-  function finishIntro() {
-    clearTimeout(timer);
+  function finishIntro(fade = false) {
+    if (!intro.isConnected) return;
+    flash?.cancel();
     intro.remove();
+    if (fade) {
+      burst.animate([{opacity: 1}, {opacity: 1, offset: .12}, {opacity: 0}], {
+        duration: 460, easing: "ease-out",
+      });
+    }
     results.classList.remove("hidden");
     all.focus({preventScroll: true});
   }
@@ -340,8 +356,14 @@ function openPackCeremony(pack, pulledItems, onClose) {
     sfx.packRip(rare);
     if (reduced) return finishIntro();
     intro.classList.add("opening");
-    intro.querySelector(".pack-hint").textContent = "CLICK TO SKIP";
-    timer = setTimeout(finishIntro, 1040);
+    intro.setAttribute("aria-label", "Skip opening");
+    // Swap scenes at full white, even if the browser drops a frame.
+    flash = burst.animate([
+      { opacity: 0, offset: 0 },
+      { opacity: 0, offset: .55 },
+      { opacity: 1, offset: 1 },
+    ], { duration: 550, easing: "ease-in", fill: "forwards" });
+    flash.onfinish = () => finishIntro(true);
   };
   prev.onclick = () => showPage(page - 1);
   next.onclick = () => showPage(page + 1);

@@ -68,7 +68,7 @@ export function renderCardGallery(root, ctx) {
   let showcaseIdx = 0;
   let activeRarity = 3;
   let autoTilt = true;
-  let showInfo = false;
+  let showInfo = true;
   let viewer = null;
 
   root.innerHTML = `
@@ -89,7 +89,9 @@ export function renderCardGallery(root, ctx) {
             </div>
           </div>
           <div class="trunk-toolbar-row">
-            <input id="gal-search" class="game-input trunk-search-input" type="text" placeholder="Search card name, archetype, race or effect..." />
+            <div class="gallery-search-field">
+              <input id="gal-search" class="game-input trunk-search-input" type="text" aria-label="Search cards" placeholder="Search card name, archetype, race or effect..." />
+            </div>
             <div class="ban-split-wrap" id="gal-ban-split-wrap">
               <div id="gal-btn-banlist-unified" class="gtab gtab-ban-unified" role="group">
                 <span id="gal-banlist-filter" class="ban-uni-main" title="Filter Forbidden &amp; Limited cards">
@@ -119,41 +121,42 @@ export function renderCardGallery(root, ctx) {
           </div>
         </div>
 
-        <div class="gallery-grid" id="gal-grid"></div>
-
-        <div class="trunk-pager">
-          <button id="gal-prev-page" class="blade-btn blade-dark">PREV</button>
-          <span id="gal-pager-info">PAGE 1</span>
-          <button id="gal-next-page" class="blade-btn blade-dark">NEXT</button>
+        <div class="gallery-tray">
+          <div class="gallery-grid" id="gal-grid">
+            <nav class="gallery-pages" aria-label="Gallery pages">
+              <span id="gal-pager-info" aria-live="polite"></span>
+              <button type="button" id="gal-prev-page" aria-label="Previous page"><img src="/assets/shared/controls/arrow-prev.png" alt="" draggable="false" /></button>
+              <button type="button" id="gal-next-page" aria-label="Next page"><img src="/assets/shared/controls/arrow-next.png" alt="" draggable="false" /></button>
+            </nav>
+          </div>
         </div>
       </div>
 
       <div id="gal-showcase" class="gallery-showcase-overlay hidden">
         <div class="gallery-showcase-topbar">
-          <div class="gallery-showcase-title-group">
-            <span class="gallery-showcase-name" id="gal-sc-name"></span>
-            <span class="gallery-showcase-rdesc" id="gal-sc-rdesc"></span>
-          </div>
-          <div class="gallery-rarity-strip" id="gal-sc-rarities">
-            ${RARITIES.map((r) => `<button type="button" class="gtab gtab-sm" data-rarity="${r.id}">${r.label}</button>`).join("")}
-          </div>
+          ${gameHeader("foil", "FOIL SHOWCASE", profile.dp, "GALLERY")}
           <div class="gallery-showcase-actions">
-            <button type="button" id="gal-sc-equip-skin" class="blade-btn blade-gold btn-xs" title="Save this foil style as your duel skin for this card">★ SET MY SKIN</button>
-            <button type="button" id="gal-sc-reset-skin" class="blade-btn blade-dark btn-xs hidden" title="Clear custom skin for this card">RESET</button>
+            <button type="button" id="gal-sc-equip-skin" class="blade-btn blade-gold btn-xs" aria-pressed="false">★ SKIN OFF</button>
             <button type="button" id="gal-sc-autotilt" class="gtab active">AUTO-TILT: ON</button>
-            <button type="button" id="gal-sc-info-btn" class="gtab">INFO</button>
-            <button type="button" id="gal-sc-close" class="blade-btn blade-danger btn-xs">✕ CLOSE</button>
+            <button type="button" id="gal-sc-info-btn" class="gtab active" aria-controls="gal-info-drawer" aria-expanded="true">INFO</button>
           </div>
         </div>
 
         <div class="gallery-showcase-body">
-          <div class="gallery-showcase-stage">
-            <button type="button" id="gal-sc-prev" class="gallery-nav-arrow left" title="Previous card (←)">‹</button>
-            <canvas id="gal-gl-canvas" class="gallery-gl-canvas"></canvas>
-            <div id="gal-sc-loading" class="gallery-loading-pill hidden">Loading HD Scan...</div>
-            <button type="button" id="gal-sc-next" class="gallery-nav-arrow right" title="Next card (→)">›</button>
+          <div class="gallery-viewer">
+            <div class="gallery-showcase-stage">
+              <button type="button" id="gal-sc-prev" aria-label="Previous card" class="gallery-nav-arrow left" title="Previous card (←)"><img src="/assets/shared/controls/arrow-prev.png" alt="" draggable="false" /></button>
+              <canvas id="gal-gl-canvas" class="gallery-gl-canvas"></canvas>
+              <div id="gal-sc-loading" class="gallery-loading-pill hidden">Loading HD Scan...</div>
+              <button type="button" id="gal-sc-next" aria-label="Next card" class="gallery-nav-arrow right" title="Next card (→)"><img src="/assets/shared/controls/arrow-next.png" alt="" draggable="false" /></button>
+            </div>
+            <div class="gallery-rarity-strip" id="gal-sc-rarities">
+              ${RARITIES.map((r) => `<button type="button" class="gtab gtab-sm" data-rarity="${r.id}" title="${escapeHtml(r.desc || r.label)}">${r.label}</button>`).join("")}
+            </div>
           </div>
-          <aside id="gal-info-drawer" class="gallery-info-drawer hidden"></aside>
+          <aside id="gal-info-drawer" class="gallery-info-drawer">
+            <div class="gallery-info-content"></div>
+          </aside>
         </div>
         <div class="gallery-lights" role="group" aria-label="Gallery lighting">
           <strong>LIGHTING</strong>
@@ -165,14 +168,12 @@ export function renderCardGallery(root, ctx) {
   `;
 
   const gridEl = root.querySelector("#gal-grid");
+  const pager = root.querySelector(".gallery-pages");
   const pagerEl = root.querySelector("#gal-pager-info");
   const showcaseEl = root.querySelector("#gal-showcase");
   const canvasEl = root.querySelector("#gal-gl-canvas");
-  const scNameEl = root.querySelector("#gal-sc-name");
-  const scRdescEl = root.querySelector("#gal-sc-rdesc");
   const scLoadingEl = root.querySelector("#gal-sc-loading");
   const equipSkinBtn = root.querySelector("#gal-sc-equip-skin");
-  const resetSkinBtn = root.querySelector("#gal-sc-reset-skin");
   const autoBtn = root.querySelector("#gal-sc-autotilt");
   const infoBtn = root.querySelector("#gal-sc-info-btn");
   const infoDrawerEl = root.querySelector("#gal-info-drawer");
@@ -227,7 +228,17 @@ export function renderCardGallery(root, ctx) {
     const slice = filtered.slice(startIdx, startIdx + PAGE_SIZE);
     pagerEl.textContent = `PAGE ${page + 1} / ${totalPages} (${filtered.length.toLocaleString()} cards)`;
 
-    gridEl.innerHTML = "";
+    gridEl.scrollTop = 0;
+    // Keep the pager mounted so it retains focus across page changes.
+    gridEl.querySelectorAll(".size-grid, .gallery-empty").forEach(item => item.remove());
+    pager.querySelector("#gal-prev-page").disabled = page === 0;
+    pager.querySelector("#gal-next-page").disabled = page === totalPages - 1;
+    if (!slice.length) {
+      const empty = document.createElement("p");
+      empty.className = "gallery-empty";
+      empty.textContent = "No cards match these filters.";
+      gridEl.insertBefore(empty, pager);
+    }
     slice.forEach((c, offset) => {
       const idx = startIdx + offset;
       const customSkin = profile.cardSkins?.[c.id];
@@ -258,13 +269,15 @@ export function renderCardGallery(root, ctx) {
         sfx.click();
         openShowcase(idx);
       });
-      gridEl.appendChild(hd);
+      gridEl.insertBefore(hd, pager);
     });
   }
 
+  const infoContent = infoDrawerEl.querySelector(".gallery-info-content");
   function renderInfoDrawer(card) {
+    infoContent.scrollTop = 0;
     if (!card) {
-      infoDrawerEl.innerHTML = "";
+      infoContent.innerHTML = "";
       return;
     }
     const isMon = card.atk !== null && card.atk !== undefined;
@@ -279,7 +292,7 @@ export function renderCardGallery(root, ctx) {
       ? `<div class="gal-info-sets"><strong>PACKS / SETS:</strong> ${card.sets.slice(0, 6).map((s) => escapeHtml(s)).join(" • ")}</div>`
       : "";
 
-    infoDrawerEl.innerHTML = `
+    infoContent.innerHTML = `
       <div class="gal-info-title">${escapeHtml(card.name)}</div>
       <div class="gal-info-tags">
         <span class="insp-tag">${escapeHtml(card.type || card.frameType || "Card")}</span>
@@ -327,20 +340,20 @@ export function renderCardGallery(root, ctx) {
   power.addEventListener("keydown", e => {
     if (e.key === "Escape") closeShowcase();
   });
-  canvasEl.setAttribute("aria-label", "Drag or hover to tilt / Left and right arrows switch card / Esc closes");
+  canvasEl.setAttribute("aria-label", "Drag or hover to tilt / Scroll or use left and right arrows to switch cards / Esc closes");
 
   function syncRarityButtons() {
     root.querySelectorAll("#gal-sc-rarities .gtab").forEach((b) => {
       b.classList.toggle("active", Number(b.dataset.rarity) === activeRarity);
     });
-    scRdescEl.textContent = RARITIES[activeRarity]?.desc || "";
-    scRdescEl.title = scRdescEl.textContent;
     const card = filtered[showcaseIdx];
     const savedSkin = card ? profile.cardSkins?.[card.id] : undefined;
-    const hasSaved = savedSkin !== undefined;
-    const isExactSaved = hasSaved && Number(savedSkin) === activeRarity;
-    equipSkinBtn.textContent = isExactSaved ? "★ EQUIPPED" : "★ SET MY SKIN";
-    resetSkinBtn.classList.toggle("hidden", !hasSaved);
+    const equipped = Number(savedSkin) === activeRarity;
+    equipSkinBtn.setAttribute("aria-pressed", String(equipped));
+    equipSkinBtn.textContent = equipped ? "★ SKIN ON" : "☆ SKIN OFF";
+    equipSkinBtn.title = equipped ? "Remove this skin and restore the default" : "Equip the selected foil for this card";
+    equipSkinBtn.classList.toggle("blade-gold", equipped);
+    equipSkinBtn.classList.toggle("blade-dark", !equipped);
   }
 
   function loadShowcaseCard(idx) {
@@ -350,8 +363,6 @@ export function renderCardGallery(root, ctx) {
     const savedSkin = profile.cardSkins?.[card.id];
     activeRarity = savedSkin !== undefined ? Number(savedSkin) : defaultRarityIndex(card);
     syncRarityButtons();
-    scNameEl.textContent = `${card.name} (${showcaseIdx + 1}/${filtered.length.toLocaleString()})`;
-    scNameEl.title = scNameEl.textContent;
     renderInfoDrawer(card);
 
     if (viewer) {
@@ -371,6 +382,8 @@ export function renderCardGallery(root, ctx) {
     showcaseIdx = idx;
     showcaseEl.classList.remove("hidden");
     showcaseOpen = true;
+    root.querySelector(".gallery-layout").inert = true;
+    root.querySelector("#gal-btn-back").inert = true;
     if (!viewer) {
       viewer = createCardFoilViewer(canvasEl, {
         mode: "showcase",
@@ -384,7 +397,7 @@ export function renderCardGallery(root, ctx) {
       closeShowcase();
       return;
     }
-    root.querySelector("#gal-sc-close").focus({ preventScroll: true });
+    root.querySelector("#foil-btn-back").focus({ preventScroll: true });
     syncLighting();
     viewer.start();
     loadShowcaseCard(idx);
@@ -393,6 +406,8 @@ export function renderCardGallery(root, ctx) {
   function closeShowcase() {
     showcaseOpen = false;
     showcaseEl.classList.add("hidden");
+    root.querySelector(".gallery-layout").inert = false;
+    root.querySelector("#gal-btn-back").inert = false;
     viewer?.stop();
     const destination = Math.floor(showcaseIdx / PAGE_SIZE);
     if (page !== destination) {
@@ -420,7 +435,6 @@ export function renderCardGallery(root, ctx) {
     sfx.click();
     page = next;
     renderGrid();
-    gridEl.scrollTop = 0;
     return true;
   }
 
@@ -443,8 +457,7 @@ export function renderCardGallery(root, ctx) {
     if (!delta || !galBanModeMenu?.classList.contains("hidden")) return;
     e.preventDefault();
     if (showcaseOpen) {
-      sfx.click();
-      loadShowcaseCard(showcaseIdx + delta);
+      stepCard(delta);
     } else {
       changePage(delta);
     }
@@ -627,26 +640,26 @@ export function renderCardGallery(root, ctx) {
   equipSkinBtn.addEventListener("click", async () => {
     const card = filtered[showcaseIdx];
     if (!card) return;
-    if (!profile.cardSkins) profile.cardSkins = {};
-    profile.cardSkins[card.id] = activeRarity;
+    const remove = Number(profile.cardSkins[card.id]) === activeRarity;
+    const rarity = activeRarity;
+    if (remove) {
+      delete profile.cardSkins[card.id];
+      activeRarity = defaultRarityIndex(card);
+      viewer?.setRarity(activeRarity);
+    } else {
+      profile.cardSkins[card.id] = rarity;
+    }
     syncRarityButtons();
     renderGrid();
-    await saveProfile();
-    sfx.activateSpell();
-    notify(`Saved "${RARITIES[activeRarity]?.name}" skin for ${card.name}!`, "success");
-  });
-
-  resetSkinBtn.addEventListener("click", async () => {
-    const card = filtered[showcaseIdx];
-    if (!card) return;
-    if (profile.cardSkins) delete profile.cardSkins[card.id];
-    activeRarity = defaultRarityIndex(card);
-    viewer?.setRarity(activeRarity);
-    syncRarityButtons();
-    renderGrid();
-    await saveProfile();
-    sfx.click();
-    notify(`Reset ${card.name} to default rarity (${RARITIES[activeRarity]?.name}).`, "info");
+    equipSkinBtn.disabled = true;
+    try {
+      await saveProfile();
+      if (remove) sfx.click();
+      else sfx.activateSpell();
+      notify(remove ? `Reset ${card.name} to default rarity.` : `Saved "${RARITIES[rarity].name}" skin for ${card.name}!`, "success");
+    } finally {
+      equipSkinBtn.disabled = false;
+    }
   });
 
   autoBtn.addEventListener("click", () => {
@@ -661,21 +674,46 @@ export function renderCardGallery(root, ctx) {
     sfx.click();
     showInfo = !showInfo;
     infoBtn.classList.toggle("active", showInfo);
+    infoBtn.setAttribute("aria-expanded", String(showInfo));
     infoDrawerEl.classList.toggle("hidden", !showInfo);
   });
 
-  root.querySelector("#gal-sc-close").addEventListener("click", () => {
+  root.querySelector("#foil-btn-back").addEventListener("click", () => {
     sfx.click();
     closeShowcase();
   });
-  root.querySelector("#gal-sc-prev").addEventListener("click", () => {
+
+  function stepCard(delta) {
+    if (filtered.length < 2) return;
     sfx.click();
-    loadShowcaseCard(showcaseIdx - 1);
-  });
-  root.querySelector("#gal-sc-next").addEventListener("click", () => {
-    sfx.click();
-    loadShowcaseCard(showcaseIdx + 1);
-  });
+    loadShowcaseCard(showcaseIdx + delta);
+  }
+  root.querySelector("#gal-sc-prev").addEventListener("click", () => stepCard(-1));
+  root.querySelector("#gal-sc-next").addEventListener("click", () => stepCard(1));
+
+  // One wheel notch or trackpad gesture per card. Keep the info drawer independently scrollable.
+  let lastWheel = -Infinity;
+  let wheelDelta = 0;
+  let lastTurn = -Infinity;
+  root.querySelector(".gallery-viewer").addEventListener("wheel", e => {
+    if (!showcaseOpen || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey ||
+        !e.deltaY || Math.abs(e.deltaX) > Math.abs(e.deltaY) ||
+        document.querySelector("#modal-root > *")) return;
+    e.preventDefault();
+    const now = performance.now();
+    if (now - lastWheel > 110 || Math.sign(e.deltaY) !== Math.sign(wheelDelta)) {
+      wheelDelta = 0;
+      lastTurn = -Infinity;
+    }
+    lastWheel = now;
+    wheelDelta += e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 100 : 1);
+    // Allow repeated physical notches without following a trackpad's fading tail.
+    const notch = e.deltaMode !== 0 || Math.abs(e.deltaY) >= 90;
+    if (Math.abs(wheelDelta) >= 24 && (lastTurn === -Infinity || (notch && now - lastTurn >= 75))) {
+      lastTurn = now;
+      stepCard(Math.sign(wheelDelta));
+    }
+  }, { passive: false });
 
   renderGrid();
 

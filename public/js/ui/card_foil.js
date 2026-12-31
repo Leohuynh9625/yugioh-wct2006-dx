@@ -115,8 +115,12 @@ export function createCardFoilViewer(canvas, { onLoadState, mode = "showcase" } 
       float cardW = 813.0 / 1185.0;
       vec3 p = vec3(aPos.x * cardW, aPos.y * cardH, uDepthOffset);
 
+      vUv = aUv;
       if (uPass < 0.5) {
-        p.xy *= 1.03;
+        // Extend the shadow mesh beyond the entire fade, keeping its UV footprint fixed.
+        vec2 spread = ${isInspector ? "vec2(1.0)" : "vec2(1.22, 1.15)"};
+        p.xy *= 1.03 * spread;
+        vUv = (aUv - 0.5) * spread + 0.5;
       }
 
       float cy = cos(uRot.y);
@@ -137,7 +141,6 @@ export function createCardFoilViewer(canvas, { onLoadState, mode = "showcase" } 
       float zPersp = max(0.8, camDist - p.z);
       vec2 clipXY = vec2(p.x * camDist * uAspect.x, p.y * camDist * uAspect.y);
 
-      vUv = aUv;
       gl_Position = vec4(clipXY, -p.z * 0.25, zPersp);
     }
   `;
@@ -672,12 +675,13 @@ export function createCardFoilViewer(canvas, { onLoadState, mode = "showcase" } 
       lightTitleText = ["xyz", "link", "spell", "trap"].includes(ft) ? 1.0 : 0.0;
 
       const artKey = card?.artId ?? card?.id ?? 0;
+      // Returning to the displayed card also cancels pending loads for skipped cards.
+      const seq = ++loadSeq;
       if (lastArtKey === artKey && texReady) {
         onLoadState?.("ready");
         return;
       }
 
-      const seq = ++loadSeq;
       onLoadState?.("loading");
 
       const img = new Image();
