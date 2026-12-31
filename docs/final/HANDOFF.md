@@ -1,5 +1,27 @@
 # Bàn giao · tiếp tục trên máy khác
 
+## Mở gói · chờ duyệt trước commit
+
+- Đã gắn unseal-chamber.jpg (1920×1080) và bỏ CTA cùng hai vòng xoay. Gói rộng 39cqh, phát sáng khi hover, bấm mở chuyển trắng sang lưới bài trong cùng phòng. Mũi tên hai bên thay thanh phân trang. Đã cập nhật giao diện trong public/assets/shop vào openPackCeremony và styles.css. CSS dùng chung stage 16:9 cho cảnh và lửa. Gốc khói hai đuốc lệch 1,25% chiều rộng ảnh về phía tâm để bám lõi sáng.
+- Chrome headless với profile giả, ảnh [1600×940](previews/unseal-1600x940.jpg), [1120×720](previews/unseal-1120x720.jpg), [hover](previews/unseal-hover-1600.jpg), [burst](previews/unseal-energy.jpg), [reveal](previews/reveal-1120x720.jpg). Khớp tọa độ bốn ngọn lửa, tâm và bán kính vòng bệ ở cả hai cỡ. Đạt 6 lượt mở thường, skip, reduced motion, lật riêng, REVEAL ALL, phân trang và FINISH. Đã đo tín hiệu packRip và packRare trên Web Audio. Nhịp requestAnimationFrame khoảng 100 Hz trong mẫu 2,5 giây mỗi cỡ, chưa đo WebView2.
+- node --check public/js/ui/pack_shop.js, node tools/test_design_system.mjs và git diff --check đạt. Chưa stage hoặc commit. Giữ nguyên hồ sơ và ba tệp data tự đồng bộ.
+
+## Card Shop 25ab · chờ duyệt trước commit
+
+Đã tích hợp 5 PNG sRGB RGBA trong public/assets/shop (1,06 MB), thay phần hiển thị trong public/js/ui/pack_shop.js và public/css/styles.css. Giữ logic mua và mở gói. Chưa stage hay commit.
+
+- AST/SOD [1600×940](previews/shop-ast_sod-1600x940.jpg) · [1120×720](previews/shop-ast_sod-1120x720.jpg). TLM/CRV [1600×940](previews/shop-tlm_crv-1600x940.jpg) · [1120×720](previews/shop-tlm_crv-1120x720.jpg).
+- Chrome headless với hồ sơ giả. Đã thử 20 gói, lọc, kéo, zoom, thiếu DP, OPEN 1/10, mở từng lá, REVEAL ALL, đổi trang và FINISH. Không lỗi console. Đạt node --check pack_shop.js, test_design_system.mjs và git diff --check. Chưa thử WebView2.
+- Chờ người dùng duyệt. styles.css có thay đổi Gallery từ trước. Không stage data tự đồng bộ hoặc chạm hồ sơ thật.
+
+## Card Gallery · 31/12/2026
+
+Bốn asset đã duyệt trong gallery-flow/review được chép nguyên bản vào public/assets/gallery. Đã tích hợp trong public/css/card_gallery.css và public/js/ui/card_gallery.js. Chờ duyệt WebView2, chưa commit Gallery. Không stage data tự đồng bộ hoặc đụng hồ sơ người chơi.
+
+- [Danh sách 1600](previews/gallery-list-1600.jpg) · [1120](previews/gallery-list-1120.jpg) · [1308](previews/gallery-list-1308.jpg) · [1920](previews/gallery-list-1920.jpg). 28 lá/trang trên lưới 10×3. [Phân trang trong hai ô cuối](previews/gallery-page2-1920.jpg). Tăng khoảng đệm thanh lọc, dùng lại khung Flow và 5 PNG trong public/assets/shared/controls. Màn foil bỏ CLOSE, cuộn để đổi lá, cuộn INFO riêng, bấm GALLERY để trở về.
+- [Foil 1600](previews/gallery-foil-1600.jpg) · [1120](previews/gallery-foil-1120.jpg). INFO mở mặc định. 9-slice 135 px → 54 px hai trục, thử 340×760 với văn bản dài. Đã bỏ tên và chú thích phía trên lá, làm mềm bóng trong card_foil.js và ẩn góc quạt ở khay danh sách. Nút SKIN ON/OFF thay cho hai nút riêng, đã thử bật, đổi foil, chuyển lá và tắt bằng hồ sơ giả.
+- Chrome headless, profile giả, xếp ảnh cache trước để chụp. Đã thử lọc, phân trang, đổi lá, foil, đèn, INFO, lưu/reset skin giả, trở về. Đạt node --check, test_design_system, test_grid_paging, test_deck_codes, git diff --check. Chưa thử WebView2 hoặc đo hiệu năng.
+
 ## Campaign a274 · 31/12/2026
 
 Đã triển khai trên final-overhaul, chờ duyệt WebView2. Phần Options, Header, Auto Arena, Button và Modal Tier 1 đã duyệt nằm ở commit be9844a.
