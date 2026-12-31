@@ -805,16 +805,16 @@ function renderCampaign(root, ctx, bossId) {
         : cpu.avatarId
           ? `<img src="/assets/avatars/400/${escapeHtml(cpu.avatarId)}.png" alt="${escapeHtml(cpu.name)}" />`
           : `<img src="${artCropUrl(avCard)}" alt="${escapeHtml(cpu.name)}" />`;
+      const deckLabel = escapeHtml(customGlitch?.name || "Custom");
       const glitchMetaHtml = cpu.isGlitchBoss
         ? `<div class="plaque-glitch-meta">${
             customGlitch?.mainIds?.length
-              ? `${escapeHtml(customGlitch.name || "Custom")} [${customGlitch.mainIds.length}/${(customGlitch.fusionIds || []).length}]`
+              ? `<span title="${deckLabel}">${deckLabel}</span> [${customGlitch.mainIds.length}/${(customGlitch.fusionIds || []).length}]`
               : "Default: Apex Chaos [40/6]"
           }</div>`
         : "";
-      const action = unlocked ? `DUEL • ${reward(cpu.rewardDp)}` : "LOCKED";
-      const title = `<span class="camp-title">${escapeHtml(cpu.title)}</span>`;
-      const nameLabel = `<strong class="camp-name">${escapeHtml(cpu.name)}</strong>`;
+      const title = `<span class="camp-title${cpu.title.length > 22 ? " long-title" : ""}">${escapeHtml(cpu.title)}</span>`;
+      const nameLabel = `<strong class="camp-name${cpu.name.length > 16 ? " long-name" : ""}">${escapeHtml(cpu.name)}</strong>`;
       const cardEl = document.createElement("article");
       cardEl.className = "camp-card";
       cardEl.innerHTML = `
@@ -874,8 +874,8 @@ function renderCampaign(root, ctx, bossId) {
             ${glitchMetaHtml}
             ${cpu.isGlitchBoss ? '<button class="camp-import">IMPORT DECK</button>' : ""}
             <div class="match-fmt-toggle" role="group" aria-label="Match format">
-              <button type="button" class="mft-opt ${curFmt === "bo1" ? "active" : ""}" data-mfmt="bo1">SINGLE (Bo1)</button>
-              <button type="button" class="mft-opt ${curFmt === "bo3" ? "active" : ""}" data-mfmt="bo3">MATCH (Bo3)</button>
+              <button type="button" class="mft-opt ${curFmt === "bo1" ? "active" : ""}" data-mfmt="bo1" aria-pressed="${curFmt === 'bo1'}">SINGLE (Bo1)</button>
+              <button type="button" class="mft-opt ${curFmt === "bo3" ? "active" : ""}" data-mfmt="bo3" aria-pressed="${curFmt === 'bo3'}">MATCH (Bo3)</button>
             </div>
             <button class="camp-duel" ${unlocked ? "" : "disabled"}>
               ${unlocked ? fmtAction : "LOCKED · WIN 2 IN PREV TIER"}
@@ -893,7 +893,10 @@ function renderCampaign(root, ctx, bossId) {
             ctx.profile.settings ??= {};
             ctx.profile.settings.matchFormat = nextFmt;
             await saveProfile();
-            selectBoss();
+            if (btn.isConnected) {
+              selectBoss();
+              preview.querySelector('.mft-opt.active').focus({ preventScroll: true });
+            }
           });
         });
         preview.querySelector(".camp-duel").onclick = duel;

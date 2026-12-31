@@ -73,3 +73,12 @@ Chrome headless với hồ sơ thử, chặn font ngoài và tự cập nhật. 
 - Người dùng đã duyệt toàn bộ phần Options, Header, Auto Arena, Button và Modal Deck Analysis (`ok roi`). Chưa commit.
 
 **Bước tiếp theo (bàn giao Codex)** — commit các thay đổi sạch lên `final-overhaul` (bỏ qua 3 file tự đồng bộ `data/banlist.json`, `data/passcode_aliases.json`, `data/update_meta.json`), sau đó triển khai **Campaign (`a274`)** tái sử dụng `temple/citadel.jpg`, `campaign_magic_circle.png`, `arena/start-duel.png`, `options/`, `shared/header/`, `shared/modal/`. Nếu cần thêm ảnh mới (như khung chân dung boss), có thể dùng Google Flow (`Nano Banana 3`, `2K`, `0 credits`, text-to-image).
+
+## Campaign a274 · 31/12/2026
+
+Đã triển khai trên final-overhaul, chờ duyệt WebView2. Phần Options, Header, Auto Arena, Button và Modal Tier 1 đã duyệt nằm ở commit be9844a.
+
+- Campaign dùng nền citadel, vòng vàng, khung đồng bốn góc, lưới 4 × 2 và nút đấu của Arena. Đổi BO1/BO3 giữ focus. Tên deck Glitch dài có tooltip và luôn hiện số lá.
+- Chrome headless với hồ sơ giả, API lưu giả và ảnh cache nội bộ. [1120×720](previews/campaign-1120.jpg) · [1308×736](previews/campaign-1308.jpg) · [1600×940](previews/campaign-1600.jpg) · [1920×1080](previews/campaign-1920.jpg) · [Glitch](previews/campaign-glitch.jpg).
+- Đạt kiểm tra chọn boss, khóa tier, phân trang, BO1/BO3, Glitch, ESC, quay lại, tên deck 40 ký tự, cú pháp main.js, design_system, boss_profiles, ruleset_eras (96/96), arena_boss_match. Chưa đo hiệu năng hoặc thử trận trực tiếp qua WebView2.
+- Tiếp theo mở Campaign bằng F5 để duyệt. Không stage ba tệp tự đồng bộ trong data và không chạm hồ sơ người chơi.
