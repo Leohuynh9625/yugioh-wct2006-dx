@@ -379,6 +379,7 @@ function renderTitleMenu(root, ctx) {
   root.innerHTML = `
     <div class="title-screen">
       <img class="title-duelist" src="/assets/title_duelist.png" alt="" draggable="false" />
+      <span class="title-embers" aria-hidden="true"></span>
       <!-- Top-Right Duelist License & System Buttons -->
       <div class="title-top-hud">
         <a href="/ui-kit.html" class="dx-entry">DX · UI KIT</a>

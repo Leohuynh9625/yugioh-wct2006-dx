@@ -1,6 +1,6 @@
 # Định hướng mỹ thuật · Đền đá dưới nắng chiều
 
-Mẫu chính **c909** cho menu, **9f39** cho màn dày dữ liệu, **1e62** cho đấu trường. Các mã là đầu tên ảnh WebP trong thư mục VISUAL YUGIOH. Màu và kích thước bên dưới là đề xuất để thử, chưa được duyệt.
+Mẫu chính **c909** cho menu, **9f39** cho màn dày dữ liệu, **1e62** cho đấu trường. Các mã là đầu tên ảnh WebP trong thư mục docs/final/references. Màu và kích thước bên dưới là đề xuất để thử, chưa được duyệt.
 
 ## Bố cục và chất liệu
 

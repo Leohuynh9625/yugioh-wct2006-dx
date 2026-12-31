@@ -1,10 +1,10 @@
 # Bàn giao · đọc trước khi làm tiếp
 
-**Tiếp theo** — nếu người dùng yêu cầu triển khai, làm thử **Main Menu c909** trên nhánh `final-overhaul`. Đọc AGENTS.md, DESIGN.md và [kế hoạch phiên đầu](IMPLEMENTATION_PLAN.md). Chỉ cần mở ảnh `c909*.webp` trong `docs/final/references`. Ảnh đã đi cùng nhánh Git. Tên đầy đủ và SHA-256 có ở [manifest](ASSET_MANIFEST.json).
+**Tiếp theo** — xem [menu gốc](previews/hub-before-1308.jpg), [bản thử](previews/hub-after-1308.jpg) và [c909](references/c909cdf7-7018-49bf-a151-e953b935f275.webp). Chờ phản hồi về Main Menu trước khi thay đổi các màn khác. Nhánh GitHub private là `final-overhaul`. 14 ảnh gốc có trong docs/final/references. Dùng nhánh này khi đổi máy, gói chuyển máy 4df5f80 chỉ chứa bản cũ.
 
-- Đã làm tài liệu. Chưa sửa UI, tạo asset hoặc phát hành phiên bản mới. Mục tiêu thử đầu tiên là dùng lại gateway.jpg, title_duelist.png và ultimate_masters.svg. Chụp trạng thái gốc trước.
+- Thay đổi giới hạn ở hub trong public/css/styles.css và renderTitleMenu của public/js/main.js. Dùng 3 SVG hub-* cho huy hiệu, hoa văn và chất liệu. Giữ logo, nhân vật và nền gateway gốc. Không tạo ảnh AI. Chưa đổi UI Kit hay phát hành.
 - Kiểm tra git status. Hai thay đổi data/banlist.json và data/update_meta.json đã có trước phiên, để nguyên. Không chạm save, không build lại EXE. Khi thử JS/CSS dùng F5 trên môi trường thử độc lập.
 - [Art Bible](ART_BIBLE.md) và [quy tắc UI](DESIGN_SYSTEM.md) là đề xuất. Khi cần màn khác xem đúng dòng trong [bảng đối chiếu](SCREEN_SPECIFICATIONS.md). Xem [lộ trình](MASTER_PLAN.md) khi chuyển pha.
 - Kết thúc bằng [QA](QA_CHECKLIST.md), cập nhật [tiến độ](PROGRESS.md) và thay đoạn Tiếp theo ở đây. Ưu tiên review một màn trước khi chuyển sang toàn bộ game.
 
-**Câu bắt đầu phiên mới** — “Đọc AGENTS.md và docs/final/HANDOFF.md. Triển khai bản thử Main Menu theo c909 bằng asset có sẵn, chụp trước/sau. Chưa sửa các màn khác.”
+**Câu bắt đầu phiên mới** — “Đọc AGENTS.md, DESIGN.md và docs/final/HANDOFF.md trên nhánh final-overhaul. Xem bản thử Main Menu và các nhận xét của tôi trước khi làm tiếp.”

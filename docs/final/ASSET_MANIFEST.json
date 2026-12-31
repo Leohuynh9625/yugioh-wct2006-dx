@@ -439,6 +439,24 @@
         724
       ],
       "mode": "RGBA"
+    },
+    {
+      "path": "public/assets/hub-crest.svg",
+      "use": "hub",
+      "bytes": 1662,
+      "vector": true
+    },
+    {
+      "path": "public/assets/hub-engraving.svg",
+      "use": "hub",
+      "bytes": 494,
+      "vector": true
+    },
+    {
+      "path": "public/assets/hub-grain.svg",
+      "use": "hub",
+      "bytes": 311,
+      "vector": true
     }
   ],
   "collections": [
@@ -549,7 +567,7 @@
       "method": "CSS",
       "size": "fluid",
       "brief": "3 biến thể DX, 6 trạng thái. Nhãn HTML, không raster.",
-      "status": "proposed"
+      "status": "hub-prototype"
     },
     {
       "id": "corners",
@@ -583,7 +601,7 @@
       "method": "CSS + SVG",
       "size": "fluid",
       "brief": "Ghép góc và dải tên, giữ đúng tỉ lệ lá bài.",
-      "status": "proposed"
+      "status": "hub-prototype"
     },
     {
       "id": "sunlight",
@@ -593,17 +611,17 @@
       "method": "CSS",
       "size": "fluid",
       "brief": "Radial gradient sau vai nhân vật, không phủ menu.",
-      "status": "proposed"
+      "status": "hub-prototype"
     },
     {
       "id": "grain",
       "scope": [
         "all"
       ],
-      "method": "Photoshop / WebP",
-      "size": "512x512",
-      "brief": "Chỉ khi nền quá phẳng. Texture lặp liền mạch, không chữ, không viền.",
-      "status": "conditional"
+      "method": "SVG",
+      "size": "160x160",
+      "brief": "Mẫu nhiễu lặp bằng feTurbulence trong hub-grain.svg.",
+      "status": "hub-prototype"
     },
     {
       "id": "hall",

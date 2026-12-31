@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 66">
+  <defs>
+    <linearGradient id="metal" x2="0" y2="1">
+      <stop stop-color="#fff6b0"/><stop offset=".28" stop-color="#da993b"/>
+      <stop offset=".45" stop-color="#ffeb9b"/><stop offset=".55" stop-color="#94511a"/>
+      <stop offset=".85" stop-color="#efb65a"/><stop offset="1" stop-color="#764519"/>
+    </linearGradient>
+    <radialGradient id="sun"><stop stop-color="#fff"/><stop offset=".38" stop-color="#ffeb87"/><stop offset="1" stop-color="#a4550b"/></radialGradient>
+    <g id="wing" stroke="#321e10" stroke-linejoin="round" stroke-width="1.5">
+      <path fill="url(#metal)" d="M101 27L4 10Q24 46 88 51L108 44Z"/>
+      <path fill="#514339" d="M96 31L11 15Q39 47 98 46Z"/>
+      <path fill="#243246" stroke="#e3bc76" d="M94 32L13 16L34 30L57 39L83 44L99 43ZM91 32L80 43M80 30L69 41M68 28L57 38M55 25L45 34M42 22L33 28"/>
+      <path fill="url(#metal)" d="M102 24L8 11L20 20L87 33L72 43L98 36L87 53L110 40Z"/>
+      <path fill="none" stroke="#fff3b4" d="M24 16L88 26"/>
+    </g>
+  </defs>
+  <use href="#wing"/><use href="#wing" transform="translate(240 0) scale(-1 1)"/>
+  <g stroke="#482606" fill="url(#metal)" stroke-width="1.5">
+    <path d="M120 2L126 19L143 10L136 27L154 32L136 38L142 54L126 45L120 64L114 45L98 54L104 38L86 32L104 27L97 10L114 19Z"/>
+    <circle cx="120" cy="32" r="19"/>
+    <path d="M86 32Q120 1 154 32Q120 63 86 32Z"/>
+    <path fill="#321602" d="M95 32Q120 12 145 32Q120 52 95 32Z"/>
+    <circle cx="120" cy="32" r="11" fill="url(#sun)"/>
+    <circle cx="120" cy="32" r="5" fill="#3c210b"/>
+  </g>
+  <circle cx="117" cy="29" r="2.5" fill="#fffdd2"/>
+</svg>
