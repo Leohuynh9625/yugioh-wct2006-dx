@@ -222,8 +222,7 @@ html, body {
   overflow: hidden;
   width: 100%;
   height: 100%;
-  --bronze: linear-gradient(123deg,#623c18,#ffe6a0 12%,#966031 25%,#dcb779 41%,#785128 57%,#fff1b2 80%,#855326);
-  --stone: url("/assets/hub-grain.svg"), linear-gradient(170deg,#423327,#201a16 74%,#38291d);
+  --font-ui: "WCT Chakra Petch", "Chakra Petch", "Segoe UI", sans-serif;
   background: #352114;
   display: flex;
   align-items: center;
@@ -251,8 +250,7 @@ html, body {
   background: radial-gradient(ellipse at 34% 20%,#ffc76d31,transparent 43%),
     linear-gradient(120deg,transparent 25%,#ffcc7336 35%,transparent 46%),
     linear-gradient(0deg,#f8ae5b40,transparent 24%);
-  border-block: 5px ridge #926b40;
-  box-shadow: inset 0 0 0 2px #2c170b, inset 0 0 0 4px #bb925585, inset 0 0 64px #29130a9c;
+  box-shadow: inset 0 0 64px #29130a9c;
 }
 .title-embers {
   position: absolute;
@@ -311,28 +309,24 @@ html, body {
   filter: drop-shadow(0 3px 3px #1d0c07b0);
 }
 .title-screen .title-top-hud > :is(a, button, div) {
-  position: relative;
-  isolation: isolate;
   height: max(30px, calc(2.28 * var(--u)));
   border: none;
-  clip-path: polygon(5px 0,calc(100% - 5px) 0,100% 5px,100% calc(100% - 5px),calc(100% - 5px) 100%,5px 100%,0 calc(100% - 5px),0 5px);
-  background: var(--bronze);
-  font-size: inherit;
+  clip-path: none;
+  background: url("/assets/hub/hud.png") center 49% / 103% 216% no-repeat;
+  font: 700 1em/1 var(--font-ui);
   color: #ffdfa2;
-  padding-inline: 1em;
+  padding-inline: 1.3em;
   letter-spacing: .025em;
 }
-.title-top-hud > *::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: 2px;
-  clip-path: inherit;
-  background: var(--stone);
-  box-shadow: inset 0 0 0 1px #211306,inset 0 0 0 2px #ffd69142;
+.title-screen .title-top-hud .game-icon-btn {
+  width: max(30px, calc(2.28 * var(--u)));
+  padding: 0;
+  background: url("/assets/hub/hud-icon.png") center / 104% 104% no-repeat;
 }
-.title-screen .title-top-hud .game-icon-btn { width: max(30px, calc(2.28 * var(--u))); padding: 0; }
-.title-top-hud :is(a,button):is(:hover,:focus-visible)::before { background: #70451d; }
+.title-screen .title-top-hud :is(a,button):is(:hover,:focus-visible) {
+  color: white;
+  filter: brightness(1.35);
+}
 .title-top-hud .license-plate strong { color:#f6cf83; }
 .title-top-hud .license-plate span {
   max-width: calc(16 * var(--u));
@@ -401,7 +395,7 @@ html, body {
   align-items: center;
   justify-content: center;
   gap: 3cqw;
-  font: 700 2.65cqw/1 "Segoe UI", sans-serif;
+  font: 700 2.8cqw/1 var(--font-ui);
   text-transform: uppercase;
   letter-spacing: .26em;
   padding-left: .26em;
@@ -438,7 +432,7 @@ html, body {
   color: #ffeac3;
   text-transform: uppercase;
   text-align: left;
-  font: 700 max(13px, calc(1.08 * var(--u)))/1 "Segoe UI", sans-serif;
+  font: 700 max(13px, calc(1.14 * var(--u)))/1 var(--font-ui);
   letter-spacing: .05em;
 }
 
@@ -455,12 +449,13 @@ html, body {
   transition: transform .16s ease, filter .16s ease;
 }
 .mb-icon {
-  width: 21%;
+  /* The slanted socket is centered 11% across the painted button. */
+  flex: 0 0 22%;
   display: grid;
   place-items: center;
   color: #f7cf84;
 }
-.mb-icon svg { width: calc(1.64 * var(--u)); filter: drop-shadow(0 2px 1px #110905); }
+.mb-icon svg { display: block; width: calc(1.56 * var(--u)); aspect-ratio: 1; filter: drop-shadow(0 2px 1px #110905); }
 .mb-label { white-space: nowrap; text-shadow: 0 1px 2px #100803; }
 .menu-blade:is(:hover,:focus-visible) .mb-face {
   color: #fff4c7;
@@ -524,7 +519,9 @@ html, body {
   z-index: 2;
   margin-top: -5cqw;
   padding: 10cqw 11cqw 8cqw;
-  background: url("/assets/hub/plaque.png") center / 104% 118% no-repeat;
+  border: 0;
+  clip-path: none;
+  background: url("/assets/hub/plaque.png") center / 103% 115% no-repeat;
 }
 .arena-showcase-col .active-deck-plaque::before {
   content: "";
@@ -538,12 +535,14 @@ html, body {
 .title-right-showcase .adp-tag {
   position: relative;
   z-index: 2;
-  margin-top: -10cqw;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: max(21px, 12cqw);
+  margin-top: -12cqw;
   margin-bottom: 1cqw;
-  padding: 1.5cqw 6cqw;
-  clip-path: polygon(8% 0,92% 0,100% 50%,92% 100%,8% 100%,0 50%);
-  background: #332416;
-  border-block: 2px ridge #eac17d;
+  background: url("/assets/hub/equipped.png") center / 101% 208% no-repeat;
+  filter: drop-shadow(0 2px 2px #140b04);
   color: #ffe1a9;
   font: 700 max(10px, 4.65cqw)/1.2 var(--font-ui);
   letter-spacing: .1em;
@@ -567,15 +566,20 @@ html, body {
   font: 500 max(11px, 5.3cqw)/1.2 var(--font-ui);
 }
 .title-right-showcase #btn-swap-deck {
-  width: max(67%, 118px);
-  min-height: max(30px, 12.6cqw);
+  width: 100%;
+  min-height: max(31px, 16cqw);
   margin-top: 3cqw;
   padding: 0 4cqw;
   font: 700 max(10.5px, 5cqw)/1 var(--font-ui);
   letter-spacing: .055em;
-  clip-path: polygon(7% 0,93% 0,100% 42%,100% 58%,93% 100%,7% 100%,0 58%,0 42%);
-  background: linear-gradient(155deg,#b67028,#ffe097 48%,#d98c2d 87%);
-  box-shadow: inset 0 0 0 2px #e2b360,inset 0 0 0 3px #754019;
+  clip-path: none;
+  background: url("/assets/hub/change.png") center / 101% 140% no-repeat;
+  color: #291706;
+  box-shadow: none;
+}
+.title-right-showcase #btn-swap-deck:focus-visible {
+  outline: 2px solid #fff0b6;
+  outline-offset: 1px;
 }
 .title-right-showcase .ace-card-stage {
   position: relative;

@@ -497,6 +497,46 @@
         936
       ],
       "mode": "RGBA"
+    },
+    {
+      "path": "public/assets/hub/change.png",
+      "use": "hub-v3",
+      "bytes": 1987356,
+      "px": [
+        2172,
+        724
+      ],
+      "mode": "RGBA"
+    },
+    {
+      "path": "public/assets/hub/equipped.png",
+      "use": "hub-v3",
+      "bytes": 1120532,
+      "px": [
+        2172,
+        724
+      ],
+      "mode": "RGBA"
+    },
+    {
+      "path": "public/assets/hub/hud-icon.png",
+      "use": "hub-v3",
+      "bytes": 2920232,
+      "px": [
+        1254,
+        1254
+      ],
+      "mode": "RGBA"
+    },
+    {
+      "path": "public/assets/hub/hud.png",
+      "use": "hub-v3",
+      "bytes": 1244521,
+      "px": [
+        2172,
+        724
+      ],
+      "mode": "RGBA"
     }
   ],
   "collections": [

@@ -28,3 +28,7 @@ Chrome headless với hồ sơ thử, chặn font ngoài và tự cập nhật. 
 ## V2 · Thành phần đồ họa riêng
 
 [Ảnh trong game](previews/hub-v2-1308.jpg). 4 lượt tạo PNG theo c909 cho logo, nút điều hướng, khung lá bài và bảng deck. Giữ chữ động, icon, lá bài và chức năng. Đã thử lại Chrome ở 4 kích thước, 7 đường điều hướng, đổi deck, Esc, fullscreen và reduced motion. Chưa kiểm tra WebView2. Chờ phản hồi.
+
+## V3 · HUD và deck
+
+[Ảnh menu](previews/hub-v3-1308.jpg). Thêm 4 PNG cho Equipped Deck, Change Deck, khung ngang và nút vuông. Bỏ viền thừa, căn icon và dùng Chakra Petch Bold local. Đã xác nhận font thực tế bằng Chrome offline, thử 4 kích thước và 7 đường điều hướng. Chưa thử WebView2.
