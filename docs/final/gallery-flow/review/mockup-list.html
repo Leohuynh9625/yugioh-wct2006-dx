@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Card Gallery · List Preview</title>
+<style>
+  @font-face {
+    font-family: "WCT Chakra Petch";
+    src: url("../../../../public/assets/fonts/chakra-petch/files/chakra-petch-latin-700-normal.woff2") format("woff2");
+    font-weight: 700;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #120e0a; color: #f4ebd9; }
+  .screen {
+    width: 100%; height: 100%; display: flex; flex-direction: column;
+    background:
+      linear-gradient(180deg, rgba(10, 7, 4, 0.44), rgba(8, 6, 4, 0.62)),
+      url("../../../../public/assets/temple/library.jpg") center / cover no-repeat;
+  }
+  .hdr {
+    --bar-h: clamp(46px, 6.6vh, 62px);
+    height: var(--bar-h); flex: none; display: flex; align-items: center; justify-content: space-between;
+    background: #1c1814;
+    border-style: solid; border-color: transparent; border-width: 0;
+    border-image: url("../../../../public/assets/shared/header/lintel.png") 12 0 12 0 fill / 5px 0 5px 0 repeat stretch;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.68);
+  }
+  .hdr-l, .hdr-r {
+    height: 100%; display: flex; align-items: center; gap: .55em;
+    font: 700 clamp(13px, calc(var(--bar-h)*0.29), 19px)/1 "WCT Chakra Petch", "Segoe UI", sans-serif;
+    letter-spacing: .06em; color: #ffe8b3; text-shadow: 0 1px 3px rgba(0,0,0,0.85);
+    border-style: solid; border-color: transparent; border-width: 0;
+  }
+  .hdr-l {
+    --u: calc(var(--bar-h) / 394);
+    padding: 0 calc(260 * var(--u) + 18px) 0 24px;
+    border-image: url("../../../../public/assets/shared/header/cap-left.png") 0 260 0 0 fill / 0 calc(260 * var(--u)) 0 0 stretch;
+  }
+  .hdr-r {
+    --u: calc(var(--bar-h) / 377);
+    padding: 0 24px 0 calc(230 * var(--u) + 18px);
+    border-image: url("../../../../public/assets/shared/header/cap-right.png") 0 0 0 230 fill / 0 0 0 calc(230 * var(--u)) stretch;
+  }
+  .main {
+    flex: 1; min-height: 0; display: flex; flex-direction: column; gap: clamp(8px, 1.3vh, 14px);
+    padding: clamp(10px, 1.6vh, 18px) clamp(14px, 1.8vw, 24px) clamp(8px, 1.3vh, 14px);
+  }
+  /* 02 · gallery-rail.png */
+  .rail {
+    flex: none;
+    background: url("gallery-rail.png") center / 100% 100% no-repeat;
+    padding: clamp(10px, 1.4vh, 14px) clamp(26px, 2.4vw, 38px);
+    display: flex; flex-direction: column; gap: 7px;
+    filter: drop-shadow(0 6px 14px rgba(0,0,0,0.65));
+  }
+  .rail-row { display: flex; align-items: center; gap: 5px; flex-wrap: nowrap; overflow: hidden; }
+  .pill {
+    font: 700 clamp(10px, 1.25vh, 12px)/1 "WCT Chakra Petch", "Segoe UI", sans-serif;
+    letter-spacing: .04em; color: #f4ebd9; white-space: nowrap;
+    padding: 6px 11px;
+    background: url("../../../../public/assets/options/btn-dark.png") center / 100% 100% no-repeat;
+  }
+  .pill.active {
+    background-image: url("../../../../public/assets/options/btn-gold.png");
+    color: #2b1804;
+  }
+  .search {
+    flex: 1; min-width: 180px; height: 28px; padding: 0 12px;
+    display: flex; align-items: center;
+    background: rgba(10, 8, 6, 0.85); border: 1px solid rgba(215, 173, 104, 0.34);
+    font: 400 12px "Segoe UI", sans-serif; color: #a99d88;
+  }
+  /* 01 · gallery-tray.png */
+  .tray {
+    flex: 1; min-height: 0;
+    background: url("gallery-tray.png") center / 100% 100% no-repeat;
+    padding: clamp(14px, 2vh, 22px) clamp(18px, 1.8vw, 26px);
+    display: grid;
+    grid-template-columns: repeat(9, minmax(0, 1fr));
+    grid-auto-rows: max-content;
+    gap: clamp(6px, 0.8vw, 11px);
+    align-content: start;
+    overflow: hidden;
+    filter: drop-shadow(0 12px 26px rgba(0,0,0,0.75));
+  }
+  .card {
+    width: 100%; aspect-ratio: 813 / 1185; display: block;
+    object-fit: cover; box-shadow: 0 3px 10px rgba(0,0,0,0.65);
+  }
+  @media (max-width: 1200px) {
+    .tray { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+    .tray .card:nth-child(n+17) { display: none; }
+    .rail-row .pill.hide-sm { display: none; }
+  }
+  .pager {
+    flex: none; display: flex; align-items: center; justify-content: space-between;
+    font: 700 12.5px/1 "WCT Chakra Petch", "Segoe UI", sans-serif;
+    letter-spacing: .06em; color: #e8d8b7;
+  }
+  .pager .pill { padding: 8px 20px; }
+</style>
+</head>
+<body>
+<div class="screen">
+  <header class="hdr">
+    <div class="hdr-l"><span>&lsaquo;</span> MENU</div>
+    <div class="hdr-r">23,750 DP</div>
+  </header>
+  <main class="main">
+    <div class="rail">
+      <div class="rail-row">
+        <span class="pill active">ALL</span><span class="pill">MONSTER</span><span class="pill">FUSION</span>
+        <span class="pill">SYNCHRO</span><span class="pill">XYZ</span><span class="pill">PENDULUM</span>
+        <span class="pill">LINK</span><span class="pill">SPELL</span><span class="pill">TRAP</span>
+        <span class="pill active" style="margin-left:10px">ALL</span><span class="pill">LIGHT</span>
+        <span class="pill">DARK</span><span class="pill hide-sm">FIRE</span><span class="pill hide-sm">WATER</span>
+        <span class="pill hide-sm">EARTH</span><span class="pill hide-sm">WIND</span>
+      </div>
+      <div class="rail-row">
+        <div class="search">Search card name, archetype, race or effect...</div>
+        <span class="pill">BAN / LIM (255)</span>
+        <span class="pill">TCG</span>
+        <span class="pill">UNRELEASED (380)</span>
+        <span class="pill">OWNED (499)</span>
+        <span class="pill active">ALL</span>
+      </div>
+    </div>
+    <div class="tray">
+      <img class="card" src="../../../../cache/full/89631139.jpg" alt="" />
+      <img class="card" src="../../../../cache/full/10000000.jpg" alt="" />
+      <img class="card" src="../../../../cache/full/10000010.jpg" alt="" />
+      <img class="card" src="../../../../cache/full/10000020.jpg" alt="" />
+      <img class="card" src="../../../../cache/full/44508094.jpg" alt="" />
+      <img class="card" src="../../../../cache/full/70781052.jpg" alt="" />
+      <img class="card" src="../../../../cache/full/38033121.jpg" alt="" />
+      <img class="card" src="../../../../cache/full/5405694.jpg" alt="" />
+      <img class="card" src="../../../../cache/full/40640057.jpg" alt="" />
+      <img class="card" src="../../../../cache/full/14558127.jpg" alt="" />
+      <img class="card" src="../../../../cache/full/23434538.jpg" alt="" />
+      <img class="card" src="../../../../cache/full/55144522.jpg" alt="" />
+      <img class="card" src="../../../../cache/full/44095762.jpg" alt="" />
+      <img class="card" src="../../../../cache/full/53129443.jpg" alt="" />
+      <img class="card" src="../../../../cache/full/62279055.jpg" alt="" />
+      <img class="card" src="../../../../cache/full/10000.jpg" alt="" />
+      <img class="card" src="../../../../cache/full/10002346.jpg" alt="" />
+      <img class="card" src="../../../../cache/full/10004783.jpg" alt="" />
+      <img class="card" src="../../../../cache/full/10007434.jpg" alt="" />
+      <img class="card" src="../../../../cache/full/10012614.jpg" alt="" />
+      <img class="card" src="../../../../cache/full/10019086.jpg" alt="" />
+      <img class="card" src="../../../../cache/full/10024317.jpg" alt="" />
+      <img class="card" src="../../../../cache/full/10026986.jpg" alt="" />
+      <img class="card" src="../../../../cache/full/10028593.jpg" alt="" />
+      <img class="card" src="../../../../cache/full/1003028.jpg" alt="" />
+      <img class="card" src="../../../../cache/full/10032958.jpg" alt="" />
+      <img class="card" src="../../../../cache/full/10035717.jpg" alt="" />
+    </div>
+    <div class="pager">
+      <span class="pill">PREV</span>
+      <span>PAGE 1 / 519 (14,529 CARDS)</span>
+      <span class="pill">NEXT</span>
+    </div>
+  </main>
+</div>
+</body>
+</html>

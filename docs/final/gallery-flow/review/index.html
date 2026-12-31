@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Card Gallery · Flow Asset Review</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #14110e; color: #f3ead8; font: 14px/1.5 "Segoe UI", sans-serif; padding: 24px 32px 48px; }
+  h1 { font-size: 22px; color: #f6d58b; margin-bottom: 6px; }
+  h2 { font-size: 16px; color: #e8c77b; margin: 28px 0 12px; border-bottom: 1px solid #85613c66; padding-bottom: 6px; }
+  .bar { display: flex; gap: 10px; align-items: center; margin: 12px 0 18px; }
+  button { padding: 7px 14px; background: #2c231a; color: #f6d58b; border: 1px solid #85613c; cursor: pointer; font-weight: 600; }
+  button:hover { background: #3f3224; }
+  .grid-assets { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 16px; }
+  .card { background: #1c1814; border: 1px solid #85613c55; padding: 12px; }
+  .stage { padding: 14px; display: grid; place-items: center; min-height: 220px; background: #101010; }
+  body.light .stage { background: #f0f0f0; }
+  .stage img { max-width: 100%; max-height: 260px; display: block; }
+  .meta { font-size: 12px; color: #cfc3ab; margin-top: 8px; }
+  .grid-prev { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .grid-prev img { width: 100%; display: block; border: 1px solid #85613c66; }
+  @media (max-width: 1000px) { .grid-prev { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+  <h1>Card Gallery · Google Flow Review (Nano Banana 3 · 2K · 0 credits)</h1>
+  <p>Tách riêng 4 asset (giữ nguyên lòng đá, 0 pixel hồng sót trên nền sáng/tối) và ghép thử tĩnh tại máy ở 1600×940 &amp; 1120×720. Chưa sửa CSS/JS/HTML game.</p>
+  <div class="bar">
+    <button onclick="document.body.classList.toggle('light')">Đổi nền sáng / tối (soi viền hồng)</button>
+  </div>
+
+  <h2>1. Bốn asset tách nền riêng</h2>
+  <div class="grid-assets">
+    <div class="card"><div class="stage"><img src="gallery-tray.png" /></div><div class="meta"><b>01 · gallery-tray.png</b> · 2510×1321 RGBA · inner_min_alpha=255 · 0 residual magenta</div></div>
+    <div class="card"><div class="stage"><img src="gallery-rail.png" /></div><div class="meta"><b>02 · gallery-rail.png</b> · 2510×182 RGBA · inner_min_alpha=255 · 0 residual magenta</div></div>
+    <div class="card"><div class="stage"><img src="foil-stage.jpg" /></div><div class="meta"><b>03 · foil-stage.jpg</b> · 2720×1530 RGB full-bleed</div></div>
+    <div class="card"><div class="stage"><img src="info-slab.png" /></div><div class="meta"><b>04 · info-slab.png</b> · 854×2384 RGBA · inner_min_alpha=255 · 0 residual magenta</div></div>
+  </div>
+
+  <h2>2. Kiểm tra viền trên cả nền sáng (#F0F0F0) &amp; nền tối (#101010)</h2>
+  <img src="edge-check-light-dark.png" style="width:100%;max-width:1200px;display:block;border:1px solid #85613c66;" />
+
+  <h2>3. Ghép thử tĩnh · Danh sách (List View)</h2>
+  <div class="grid-prev">
+    <div><img src="preview-list-1600x940.jpg" /><div class="meta">1600×940 · library.jpg + header + 02 + 01 + cache scan 813:1185</div></div>
+    <div><img src="preview-list-1120x720.jpg" /><div class="meta">1120×720 · library.jpg + header + 02 + 01 + cache scan 813:1185</div></div>
+  </div>
+
+  <h2>4. Ghép thử tĩnh · Xem lá (Foil Viewer)</h2>
+  <div class="grid-prev">
+    <div><img src="preview-viewer-1600x940.jpg" /><div class="meta">1600×940 · 03 + Blue-Eyes 813:1185 (no frame/foil) + 04 (340px)</div></div>
+    <div><img src="preview-viewer-1120x720.jpg" /><div class="meta">1120×720 · 03 + Blue-Eyes 813:1185 (no frame/foil) + 04 (310px)</div></div>
+  </div>
+</body>
+</html>

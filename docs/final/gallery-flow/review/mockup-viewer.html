@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Card Gallery · Foil Viewer Preview</title>
+<style>
+  @font-face {
+    font-family: "WCT Chakra Petch";
+    src: url("../../../../public/assets/fonts/chakra-petch/files/chakra-petch-latin-700-normal.woff2") format("woff2");
+    font-weight: 700;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #100d0a; color: #f4ebd9; }
+  /* 03 · foil-stage.jpg */
+  .screen {
+    width: 100%; height: 100%; display: flex; flex-direction: column;
+    background: url("foil-stage.jpg") center / cover no-repeat;
+  }
+  .hdr {
+    --bar-h: clamp(46px, 6.6vh, 62px);
+    height: var(--bar-h); flex: none; display: flex; align-items: center; justify-content: space-between;
+    background: #1c1814;
+    border-style: solid; border-color: transparent; border-width: 0;
+    border-image: url("../../../../public/assets/shared/header/lintel.png") 12 0 12 0 fill / 5px 0 5px 0 repeat stretch;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.68);
+  }
+  .hdr-l, .hdr-r {
+    height: 100%; display: flex; align-items: center; gap: .55em;
+    font: 700 clamp(13px, calc(var(--bar-h)*0.29), 19px)/1 "WCT Chakra Petch", "Segoe UI", sans-serif;
+    letter-spacing: .06em; color: #ffe8b3; text-shadow: 0 1px 3px rgba(0,0,0,0.85);
+    border-style: solid; border-color: transparent; border-width: 0;
+  }
+  .hdr-l {
+    --u: calc(var(--bar-h) / 394);
+    padding: 0 calc(260 * var(--u) + 18px) 0 24px;
+    border-image: url("../../../../public/assets/shared/header/cap-left.png") 0 260 0 0 fill / 0 calc(260 * var(--u)) 0 0 stretch;
+  }
+  .hdr-r {
+    --u: calc(var(--bar-h) / 377);
+    padding: 0 24px 0 calc(230 * var(--u) + 18px);
+    border-image: url("../../../../public/assets/shared/header/cap-right.png") 0 0 0 230 fill / 0 0 0 calc(230 * var(--u)) stretch;
+  }
+  .stage {
+    flex: 1; min-height: 0; display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    align-items: center;
+    gap: clamp(16px, 2.2vw, 32px);
+    padding: clamp(18px, 3vh, 34px) clamp(20px, 2.8vw, 44px);
+  }
+  .card-wrap {
+    height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  }
+  .hero-card {
+    height: min(76vh, 650px); aspect-ratio: 813 / 1185; width: auto; object-fit: cover;
+    box-shadow: 0 26px 56px rgba(0,0,0,0.82);
+  }
+  .foil-bar { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+  .pill {
+    font: 700 11px/1 "WCT Chakra Petch", "Segoe UI", sans-serif;
+    letter-spacing: .05em; color: #f4ebd9;
+    padding: 7px 12px;
+    background: url("../../../../public/assets/options/btn-dark.png") center / 100% 100% no-repeat;
+  }
+  .pill.active {
+    background-image: url("../../../../public/assets/options/btn-gold.png");
+    color: #2b1804;
+  }
+  /* 04 · info-slab.png */
+  .slab {
+    width: 340px; height: 100%; max-height: 760px;
+    background: url("info-slab.png") center / 100% 100% no-repeat;
+    padding: 36px 26px 28px;
+    display: flex; flex-direction: column; gap: 14px;
+    filter: drop-shadow(0 16px 36px rgba(0,0,0,0.78));
+  }
+  .slab h1 {
+    font: 700 22px/1.18 "WCT Chakra Petch", "Segoe UI", sans-serif;
+    color: #ffde91; letter-spacing: .03em;
+  }
+  .meta {
+    font: 700 12px/1.4 "WCT Chakra Petch", "Segoe UI", sans-serif;
+    color: #d9bf88; letter-spacing: .05em; text-transform: uppercase;
+  }
+  .stats {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+    padding: 10px 0;
+    border-block: 1px solid rgba(215, 173, 104, 0.28);
+    font: 700 15px/1.2 "WCT Chakra Petch", "Segoe UI", sans-serif;
+    color: #fff2d4;
+  }
+  .stats span { color: #c7b590; font-size: 11px; display: block; margin-bottom: 2px; }
+  .desc {
+    font: 400 14px/1.62 "Segoe UI", "Inter", sans-serif;
+    color: #f0e8da;
+  }
+  .tag-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+  .tag {
+    font: 700 11px/1 "WCT Chakra Petch", "Segoe UI", sans-serif;
+    padding: 5px 9px; color: #f6d58b;
+    border: 1px solid rgba(215, 173, 104, 0.35);
+    background: rgba(215, 173, 104, 0.08);
+  }
+  .slab-foot { margin-top: auto; display: flex; gap: 8px; }
+  .slab-foot .pill { flex: 1; text-align: center; padding: 10px 10px; }
+  @media (max-width: 1200px) {
+    .stage { grid-template-columns: minmax(0, 1fr) 310px; padding: 14px 18px; }
+    .slab { width: 310px; padding: 28px 22px 22px; }
+    .hero-card { height: min(72vh, 500px); }
+  }
+</style>
+</head>
+<body>
+<div class="screen">
+  <header class="hdr">
+    <div class="hdr-l"><span>&lsaquo;</span> GALLERY</div>
+    <div class="hdr-r">23,750 DP</div>
+  </header>
+  <main class="stage">
+    <div class="card-wrap">
+      <img class="hero-card" src="../../../../cache/full/89631139.jpg" alt="Blue-Eyes White Dragon" />
+      <div class="foil-bar">
+        <span class="pill">COMMON</span>
+        <span class="pill">SUPER</span>
+        <span class="pill">ULTRA</span>
+        <span class="pill active">SECRET</span>
+        <span class="pill">PRISMATIC</span>
+        <span class="pill">STARLIGHT</span>
+        <span class="pill">GHOST</span>
+      </div>
+    </div>
+    <aside class="slab">
+      <div>
+        <h1>Blue-Eyes White Dragon</h1>
+        <div class="meta">LIGHT · Dragon · Level 8 · Normal</div>
+      </div>
+      <div class="tag-row">
+        <span class="tag">OWNED ×3</span>
+        <span class="tag">TCG: UNLIMITED</span>
+      </div>
+      <div class="stats">
+        <div><span>ATK</span>3000</div>
+        <div><span>DEF</span>2500</div>
+      </div>
+      <p class="desc">This legendary dragon is a powerful engine of destruction. Virtually invincible, very few have faced this awesome creature and lived to tell the tale.</p>
+      <div class="slab-foot">
+        <span class="pill active">EQUIP FOIL</span>
+        <span class="pill">RESET</span>
+      </div>
+    </aside>
+  </main>
+</div>
+</body>
+</html>

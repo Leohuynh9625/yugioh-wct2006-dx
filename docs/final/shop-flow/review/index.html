@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<title>Card Shop · Flow Review</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #14110e; color: #f3ead8; font: 14px/1.5 "Segoe UI", sans-serif; padding: 24px 32px; }
+  h1 { font-size: 20px; color: #f6d58b; margin-bottom: 6px; }
+  h2 { font-size: 16px; color: #f6d58b; margin: 22px 0 10px; }
+  p { color: #cfc3ab; margin-bottom: 10px; }
+  .bar { margin: 12px 0 18px; }
+  button { padding: 7px 14px; background: #2c231a; color: #f6d58b; border: 1px solid #85613c; cursor: pointer; font-weight: 600; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-bottom: 20px; }
+  .card { background: #1c1814; border: 1px solid #85613c55; padding: 12px; }
+  .stage { padding: 16px; min-height: 170px; display: grid; place-items: center; background: #101010; }
+  body.light .stage { background: #f0f0f0; }
+  .stage img { max-width: 100%; max-height: 160px; display: block; }
+  .meta { font-size: 12px; color: #cfc3ab; margin-top: 8px; }
+  .preview { width: 100%; max-width: 1400px; display: block; border: 1px solid #85613c66; margin-bottom: 18px; }
+</style>
+</head>
+<body>
+  <h1>Card Shop · Google Flow Review (Nano Banana 3 · 2K · 0 credits)</h1>
+  <p>0 pixel hồng sót trên nền sáng (#F0F0F0) và tối (#101010), <code>inner_min_alpha=255</code>. Chưa sửa CSS/JS/HTML hay <code>public/</code>, không đọc <code>player_profile.json</code>.</p>
+  <div class="bar"><button onclick="document.body.classList.toggle('light')">Đổi nền sáng / tối</button></div>
+  <div class="grid">
+    <div class="card"><div class="stage"><img src="pedestal-gold.png" /></div><div class="meta"><b>01 · pedestal-gold.png</b> · 2708×571 RGBA (4.74:1)</div></div>
+    <div class="card"><div class="stage"><img src="featured-frame.png" /></div><div class="meta"><b>02 · featured-frame.png</b> · 1344×1889 RGBA · ô trong (140, 144, 1064, 1601) tỷ lệ 0.665:1</div></div>
+    <div class="card"><div class="stage"><img src="pack-row.png" /></div><div class="meta"><b>03 · pack-row.png</b> · 2388×772 RGBA (3.09:1) · ô trong (75, 73, 2238, 626)</div></div>
+    <div class="card"><div class="stage"><img src="pack-row-selected.png" /></div><div class="meta"><b>04 · pack-row-selected.png</b> · 2388×772 RGBA · khóa hình học từ 03 (lệch alpha = 0 px)</div></div>
+    <div class="card"><div class="stage"><img src="pack-seal.png" /></div><div class="meta"><b>05 · pack-seal.png</b> · 4911×329 RGBA (14.93:1) · đã cắt gọn mép hai đầu</div></div>
+  </div>
+  <h2>Preview 1600×940</h2>
+  <img class="preview" src="preview-shop-1600x940.jpg" />
+  <h2>Preview 1120×720</h2>
+  <img class="preview" src="preview-shop-1120x720.jpg" />
+  <h2>QA kiểm tra nền sáng/tối, bệ cũ vs mới, chồng khít 03–04, moiré mép bạc</h2>
+  <img class="preview" src="qa-shop.png" />
+</body>
+</html>

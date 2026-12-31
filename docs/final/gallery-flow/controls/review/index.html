@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<title>UI Controls · Flow Review</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #14110e; color: #f3ead8; font: 14px/1.5 "Segoe UI", sans-serif; padding: 24px 32px; }
+  h1 { font-size: 20px; color: #f6d58b; margin-bottom: 6px; }
+  .bar { margin: 12px 0 18px; }
+  button { padding: 7px 14px; background: #2c231a; color: #f6d58b; border: 1px solid #85613c; cursor: pointer; font-weight: 600; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-bottom: 24px; }
+  .card { background: #1c1814; border: 1px solid #85613c55; padding: 12px; }
+  .stage { padding: 16px; min-height: 160px; display: grid; place-items: center; background: #101010; }
+  body.light .stage { background: #f0f0f0; }
+  .stage img { max-width: 100%; max-height: 150px; display: block; }
+  .meta { font-size: 12px; color: #cfc3ab; margin-top: 8px; }
+</style>
+</head>
+<body>
+  <h1>UI Controls · Google Flow Review (Nano Banana 3 · 2K · 0 credits)</h1>
+  <p>0 pixel hồng sót trên cả nền sáng (#F0F0F0) và nền tối (#101010), <code>inner_min_alpha=255</code>. Chưa sửa CSS/JS hay <code>public/</code>.</p>
+  <div class="bar"><button onclick="document.body.classList.toggle('light')">Đổi nền sáng / tối</button></div>
+  <div class="grid">
+    <div class="card"><div class="stage"><img src="search-bar.png" /></div><div class="meta"><b>search-bar.png</b> · 1600×219 RGBA</div></div>
+    <div class="card"><div class="stage"><img src="dropdown-panel.png" /></div><div class="meta"><b>dropdown-panel.png</b> · 1000×713 RGBA</div></div>
+    <div class="card"><div class="stage"><img src="btn-square.png" /></div><div class="meta"><b>btn-square.png</b> · 512×512 RGBA</div></div>
+    <div class="card"><div class="stage"><img src="arrow-prev.png" /></div><div class="meta"><b>arrow-prev.png</b> · 256×256 RGBA (lật chuẩn từ arrow-next)</div></div>
+    <div class="card"><div class="stage"><img src="arrow-next.png" /></div><div class="meta"><b>arrow-next.png</b> · 256×256 RGBA</div></div>
+    <div class="card"><div class="stage"><img src="btn-wide-dark.png" /></div><div class="meta"><b>btn-wide-dark.png</b> · 3142×698 RGBA (4.50:1)</div></div>
+  </div>
+  <img src="qa-btn-wide-dark.png" style="width:100%;max-width:1200px;display:block;border:1px solid #85613c66;margin-bottom:16px;" />
+  <img src="qa-controls.png" style="width:100%;max-width:1200px;display:block;border:1px solid #85613c66;" />
+</body>
+</html>
