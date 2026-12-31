@@ -1150,7 +1150,7 @@ function renderAiArena(root, ctx) {
   // Keep the matchup anonymous until START DUEL, including after a swap.
   const renderArenaStandee = (side) => `
     <div class="arena-standee is-ai${side}" aria-hidden="true">
-      ${createGlitchAvatarHtml()}
+      <img class="arena-hooded-img" src="/assets/arena/hooded-duelist.png" alt="" draggable="false" />
     </div>`;
   const renderSlotShowcase = (slotIdx) => {
     const d = state.aiArenaDecks[slotIdx];
@@ -1272,7 +1272,7 @@ function renderAiArena(root, ctx) {
 }
 
 function renderSettings(root, ctx) {
-  const icon = (path) => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
+  const icon = (name) => `<img class="opt-icon" src="/assets/options/icons/${name}.png" alt="" aria-hidden="true" draggable="false" />`;
   const activeRulesetPref = ctx.profile.settings?.ruleset || "AUTO";
   const activeBanlist = ctx.profile.settings?.banlist || "TCG";
   const tcgName = ctx.banlist?.lists?.TCG?.name || "Not loaded";
@@ -1287,7 +1287,7 @@ function renderSettings(root, ctx) {
         <div class="settings-card">
           <div class="setting-row">
             <div>
-              <h4>${icon("M7 10V7a5 5 0 0 1 10 0M4 10h16v11H4zM12 14v3")}SANDBOX MODE</h4>
+              <h4>${icon("sandbox")}SANDBOX MODE</h4>
               <p>Enabling Sandbox unlocks all tiers and all cards.</p>
             </div>
             <button id="set-sandbox" class="blade-btn ${ctx.profile.sandboxUnlockAll ? "blade-gold" : "blade-dark"}">
@@ -1297,7 +1297,7 @@ function renderSettings(root, ctx) {
 
           <div class="setting-row">
             <div>
-              <h4>${icon("M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14")}MASTER RULE / FORMAT</h4>
+              <h4>${icon("ruleset")}MASTER RULE / FORMAT</h4>
               <p>Auto matches the boss era (T1–4 MR1, T5 MR2, T6 MR5). Link or Pendulum cards in either deck always trigger MR5.</p>
             </div>
             <div class="game-tab-strip">
@@ -1310,7 +1310,7 @@ function renderSettings(root, ctx) {
 
           <div class="setting-row">
             <div>
-              <h4>${icon("M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M6 6l12 12")}BANLIST FORMAT</h4>
+              <h4>${icon("banlist")}BANLIST FORMAT</h4>
               <p>${escapeHtml(tcgName)} (West/VN) · ${escapeHtml(ocgName)} (Japan/Asia) · OFF removes card limits.</p>
             </div>
             <div class="game-tab-strip">
@@ -1322,7 +1322,7 @@ function renderSettings(root, ctx) {
 
           <div class="setting-row">
             <div>
-              <h4>${icon("M3 7l9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4")}DUEL ARENA</h4>
+              <h4>${icon("arena")}DUEL ARENA</h4>
               <p>Auto follows the boss and your motion settings. Classic restores the original board. Static skips video. Animated plays video when available.</p>
             </div>
             ${arenaControls(ctx.profile.settings)}
@@ -1330,7 +1330,7 @@ function renderSettings(root, ctx) {
 
           <div class="setting-row">
             <div>
-              <h4>${icon("M3 18a10 10 0 1 1 18 0H3zM12 14l5-6M6 12h1M12 6v1")}CPU TURN PACING</h4>
+              <h4>${icon("pacing")}CPU TURN PACING</h4>
               <p>Set the delay between summons, attacks and flips.</p>
             </div>
             <div class="game-tab-strip">
@@ -1342,7 +1342,7 @@ function renderSettings(root, ctx) {
 
           <div class="setting-row">
             <div>
-              <h4>${icon("M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0M21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0")}BACKGROUND MUSIC</h4>
+              <h4>${icon("bgm")}BACKGROUND MUSIC</h4>
               <p id="bgm-status-line">Keep it at 45% or 70% for the best experience.</p>
             </div>
             ${musicControls(ctx.profile.settings)}
@@ -1350,7 +1350,7 @@ function renderSettings(root, ctx) {
 
           <div class="setting-row">
             <div>
-              <h4>${icon("M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14")}SOUND EFFECTS (SFX)</h4>
+              <h4>${icon("sfx")}SOUND EFFECTS (SFX)</h4>
               <p>Adjust menu clicks, card sounds and duel effects.</p>
             </div>
             ${sfxControls(ctx.profile.settings)}
@@ -1358,7 +1358,7 @@ function renderSettings(root, ctx) {
 
           <div class="setting-row">
             <div>
-              <h4>${icon("M2 9l5-6h10l5 6-10 12zM2 9h20M9 3L7 9l5 12 5-12-2-6")}DUELIST POINTS</h4>
+              <h4>${icon("dp")}DUELIST POINTS</h4>
               <p>Grant +5,000 DP to open additional WCT 2006 Booster Packs.</p>
             </div>
             <button id="btn-grant-dp" class="blade-btn blade-gold">+5,000 DP</button>
@@ -1369,7 +1369,7 @@ function renderSettings(root, ctx) {
           <div class="setting-row setting-row-col">
             <div class="setting-row-head">
               <div>
-                <h4>${icon("M3 11a9 9 0 0 1 16-5l2 3m0-6v6h-6M21 13a9 9 0 0 1-16 5l-2-3m0 6v-6h6")}CARD &amp; BANLIST UPDATES</h4>
+                <h4>${icon("updates")}CARD &amp; BANLIST UPDATES</h4>
                 <p id="upd-meta-line">Daily sync on launch · <strong>${ctx.cards.length.toLocaleString()}</strong> cards · <span>Updated <strong>${escapeHtml(updatedLabel)}</strong></span></p>
               </div>
               <div class="setting-actions-inline">
@@ -1386,7 +1386,7 @@ function renderSettings(root, ctx) {
           <div class="setting-row setting-row-col">
             <div class="setting-row-head">
               <div>
-                <h4>${icon("M3 4h18v16H3zM3 17l6-6 4 4 3-3 5 5M16 8h.5")}OFFLINE ARTWORK PACK</h4>
+                <h4>${icon("artwork")}OFFLINE ARTWORK PACK</h4>
                 <p id="art-pack-status">Checking cached card artwork...</p>
               </div>
               <button id="btn-art-download" class="blade-btn blade-dark">DOWNLOAD ALL ARTWORK</button>

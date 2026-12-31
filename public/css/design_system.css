@@ -7,18 +7,18 @@
    ============================================================================ */
 
 :root {
-  --dx-steel: #7098ac;
+  --dx-steel: #9a7441;
   --dx-brass: #e6c583;
   --dx-gold: #f5c451;
   --dx-gold-bright: #fde68a;
   --dx-cyan: #22d3ee;
   --dx-crimson: #ef4444;
   --dx-emerald: #10b981;
-  --dx-panel: radial-gradient(ellipse at 48% 0%, #204056de, transparent 72%),
-    linear-gradient(155deg, #142739ed, #091420ef);
-  --dx-trim: linear-gradient(135deg, #ffefb5, #b59055 33%, #739eb4 65%, #efcf8a);
-  --dx-vault-panel: rgba(6, 12, 26, 0.88);
-  --dx-vault-border: rgba(245, 196, 81, 0.36);
+  --dx-panel: radial-gradient(ellipse at 50% 0%, rgba(168, 120, 52, 0.22), transparent 64%),
+    linear-gradient(165deg, rgba(28, 22, 17, 0.97), rgba(14, 11, 8, 0.98));
+  --dx-trim: linear-gradient(135deg, #fff0b8, #b58845 34%, #6f4f28 65%, #efcf8a);
+  --dx-vault-panel: rgba(12, 9, 6, 0.88);
+  --dx-vault-border: rgba(215, 173, 104, 0.42);
 }
 
 /* Title Menu Top-HUD DX Test/Kit Entry Pills */
@@ -44,7 +44,7 @@
    TIER 1 SURFACE — CHAMPIONSHIP METALWORK DIALOGS (#modal-root & .dx-metal-dialog)
    ============================================================================ */
 .modal-backdrop:not(.pack-ceremony-bg) {
-  background: rgba(2, 11, 21, 0.72);
+  background: rgba(8, 5, 3, 0.78);
   padding: 4vh 2vw;
   overflow-y: auto;
   scrollbar-width: none;
@@ -57,151 +57,150 @@
 .dx-metal-dialog {
   position: relative;
   overflow: visible;
-  border: 2px solid #789caf;
-  border-radius: 16px;
-  background: var(--dx-panel);
-  box-shadow:
-    0 0 0 4px #101b26,
-    0 0 0 5px #d0b67d,
-    0 18px 45px #000a,
-    inset 0 0 0 5px #0c1d2c,
-    inset 0 0 0 6px #9f93716b;
-  padding: 36px 28px 24px;
+  border: none;
+  border-radius: 0;
+  background: url("/assets/shared/modal/frame-4x3.png") center / 100% 100% no-repeat;
+  box-shadow: none;
+  filter: drop-shadow(0 24px 48px rgba(0, 0, 0, 0.85));
+  padding: clamp(66px, 9.5vh, 92px) clamp(50px, 5.8vw, 76px) clamp(58px, 8.5vh, 84px);
   text-align: center;
   margin: auto;
+}
+.modal-backdrop:not(.pack-ceremony-bg) > :is(.game-modal.dx-modal-xl, .game-modal.arena-analysis),
+.dx-metal-dialog.dx-modal-xl {
+  background-image: url("/assets/shared/modal/frame.png");
+  /* Keep exact 1400×866 frame proportions; h3 & footer sit centered on the top/bottom hieroglyph bands. */
+  padding: clamp(120px, 14%, 144px) clamp(62px, 7.6%, 86px) clamp(114px, 13.4%, 138px);
 }
 
 .modal-backdrop:not(.pack-ceremony-bg) > :is(.game-modal, .gameover-modal)::before,
 .dx-metal-dialog::before {
-  content: "";
-  pointer-events: none;
-  position: absolute;
-  inset: -5px;
-  border: 4px solid;
-  border-image: var(--dx-trim) 1;
-  --arm: min(13%, 88px);
-  mask:
-    linear-gradient(black 0 0) top left / var(--arm) var(--arm) no-repeat,
-    linear-gradient(black 0 0) top right / var(--arm) var(--arm) no-repeat,
-    linear-gradient(black 0 0) bottom left / var(--arm) var(--arm) no-repeat,
-    linear-gradient(black 0 0) bottom right / var(--arm) var(--arm) no-repeat;
-  clip-path: polygon(
-    0 18px, 18px 0, calc(100% - 18px) 0, 100% 18px,
-    100% calc(100% - 18px), calc(100% - 18px) 100%, 18px 100%, 0 calc(100% - 18px)
-  );
+  content: none;
 }
 
-/* Modal Width Tokens */
-.game-modal.dx-modal-sm, .dx-metal-dialog.dx-modal-sm { width: min(92vw, 480px); }
-.game-modal.dx-modal-md, .dx-metal-dialog.dx-modal-md { width: min(92vw, 660px); }
-.game-modal.dx-modal-lg, .dx-metal-dialog.dx-modal-lg { width: min(94vw, 860px); }
-.game-modal.dx-modal-xl, .dx-metal-dialog.dx-modal-xl { width: min(94vw, 1080px); }
+/* Modal Width Tokens (aligned to 1400×866 frame aspect ratio so corners never stretch!) */
+.game-modal.dx-modal-sm, .dx-metal-dialog.dx-modal-sm { width: min(92vw, 520px); }
+.game-modal.dx-modal-md, .dx-metal-dialog.dx-modal-md { width: min(92vw, 720px); }
+.game-modal.dx-modal-lg, .dx-metal-dialog.dx-modal-lg { width: min(94vw, 1020px); }
+.game-modal.dx-modal-xl, .dx-metal-dialog.dx-modal-xl { width: min(94vw, 1140px); }
 
-/* Hexagonal Top Ribbon Tag (only direct child of Championship dialog; never touches duel HUD trays) */
+/* Winged Egyptian Gold Ribbon Tag (/assets/shared/modal/ribbon.png — zero border-image seams!) */
 :is(.game-modal, .gameover-modal, .dx-metal-dialog) > :is(.modal-tag, .match-pre-tag) {
+  --rb-h: clamp(46px, 6vh, 58px);
   position: absolute;
-  top: 0;
+  top: 1.8%;
   left: 50%;
   transform: translate(-50%, -50%);
-  width: max-content;
-  max-width: 92%;
+  width: calc(var(--rb-h) * 1200 / 179);
+  max-width: 96%;
+  height: var(--rb-h);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   margin: 0;
-  padding: 0.45em 2.1em;
-  font: 700 clamp(11px, 1.75vh, 14px)/1.2 var(--font-ui);
-  letter-spacing: 0.05em;
-  background: linear-gradient(180deg, #335267, #0d1d2e 85%);
-  color: #ffe3a3;
-  border-block: 2px solid var(--dx-brass);
-  clip-path: polygon(0 50%, 1em 0, calc(100% - 1em) 0, 100% 50%, calc(100% - 1em) 100%, 1em 100%);
-  box-shadow: inset 0 0 13px #89dcff52;
+  padding: 0 30%;
+  font: 700 clamp(11.5px, 1.55vh, 14px)/1 var(--font-action, "WCT Chakra Petch", "Chakra Petch", sans-serif);
+  letter-spacing: 0.06em;
+  background: url("/assets/shared/modal/ribbon.png") center / 100% 100% no-repeat;
+  color: #201003;
+  text-shadow: 0 1px 0 rgba(255, 240, 194, 0.65);
+  border: none;
+  border-image: none;
+  clip-path: none;
+  box-shadow: none;
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.78));
   white-space: nowrap;
   z-index: 2;
 }
 :is(.game-modal, .gameover-modal, .dx-metal-dialog) > :is(.modal-tag, .match-pre-tag)::before,
 :is(.game-modal, .gameover-modal, .dx-metal-dialog) > :is(.modal-tag, .match-pre-tag)::after {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 1.5em;
-  background: var(--dx-trim);
-  clip-path: polygon(0 50%, 65% 0, 100% 0, 35% 50%, 100% 100%, 65% 100%);
-}
-:is(.game-modal, .gameover-modal, .dx-metal-dialog) > :is(.modal-tag, .match-pre-tag)::after {
-  left: auto;
-  right: 0;
-  transform: scaleX(-1);
+  content: none;
 }
 :is(.game-modal, .gameover-modal, .dx-metal-dialog) > .modal-tag.is-cyan {
-  color: #8beaff;
+  color: #201003;
 }
 :is(.game-modal, .gameover-modal, .dx-metal-dialog) > .modal-tag.is-danger {
-  color: #fca5a5;
+  color: #4f0e0e;
 }
 
-/* Diamond-Divided Dialog Title */
+/* Clean Dialog Title (no horizontal diamond divider line) */
 :is(.game-modal, .dx-metal-dialog) > :is(h3, h2),
 .game-modal > header > h3 {
   position: relative;
-  font: 800 clamp(18px, 2.8vh, 25px)/1.18 var(--font-display);
-  letter-spacing: 0.02em;
+  font: 800 clamp(18px, 2.7vh, 25px)/1.18 var(--font-display);
+  letter-spacing: 0.03em;
   color: #ffdc8d;
   text-shadow: 0 2px 1px #9e653c, 0 4px 6px #000, 0 0 20px #fab54833;
-  padding-bottom: 16px;
-  margin: 0 0 16px;
+  padding-bottom: 0;
+  margin: 0 0 12px;
   border: none;
-  background: linear-gradient(90deg, transparent, #f1d395, transparent) center bottom / 100% 1px no-repeat;
+  background: none;
 }
 :is(.game-modal, .dx-metal-dialog) > :is(h3, h2)::after,
 .game-modal > header > h3::after {
-  content: "";
-  position: absolute;
-  bottom: 0;
-  left: 50%;
-  width: 10px;
-  height: 10px;
-  transform: translate(-50%, 50%) rotate(45deg);
-  background: #ffea9e;
-  border: 2px solid #be9553;
-  outline: 1px solid #edc681;
-  outline-offset: 4px;
-  box-shadow: 0 0 18px #ffd574;
+  content: none;
 }
 
-/* Dialog Body, Scroll Container & Footer */
+/* Dialog Body, Scroll Container & Footer — optimized for instant legibility */
 .dx-modal-desc {
-  font-size: 14px;
-  color: #d8e4eb;
-  line-height: 1.48;
+  font: 400 14.5px/1.58 "Segoe UI", "Inter", system-ui, -apple-system, sans-serif;
+  color: #f3ece0;
   text-wrap: balance;
-  margin: 0 0 12px;
+  margin: 0 0 14px;
 }
 .dx-modal-desc strong {
   color: #ffe3a3;
+  font-weight: 700;
 }
 .dx-modal-note {
-  font-size: 12px;
-  color: #fbbf24;
-  margin: 4px 0 10px;
+  font: 400 13px/1.45 "Segoe UI", "Inter", system-ui, -apple-system, sans-serif;
+  color: #f6cd6d;
+  margin: 6px 0 12px;
 }
 .dx-modal-scroll {
-  max-height: min(60vh, 520px);
+  max-height: min(62vh, 540px);
   overflow-y: auto;
   scrollbar-width: thin;
-  scrollbar-color: #937945 #071422;
-  padding-right: 4px;
+  scrollbar-color: #a87f40 #140f0a;
+  padding-right: 8px;
 }
 .game-modal.arena-analysis {
   display: flex;
   flex-direction: column;
-  max-height: 90vh;
+  justify-content: center;
+  width: min(94vw, 1020px);
+  aspect-ratio: 1400 / 866;
+  max-height: 92vh;
+}
+.game-modal.arena-analysis > :is(h3, h2) {
+  position: absolute;
+  top: 14.4%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: max-content;
+  max-width: 72%;
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: clamp(19px, 2.8vh, 26px);
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.96), 0 0 18px rgba(0, 0, 0, 0.92), 0 0 10px rgba(245, 196, 81, 0.25);
+  z-index: 2;
 }
 .game-modal.arena-analysis .dx-modal-scroll {
   flex: 1;
   min-height: 0;
+  max-height: 100%;
   text-align: left;
+  padding: 6px 8px 6px 2px;
 }
 .game-modal.arena-analysis .modal-footer {
-  margin-top: 14px;
+  position: absolute;
+  bottom: 15.2%;
+  left: 50%;
+  transform: translate(-50%, 50%);
+  margin: 0;
+  z-index: 2;
 }
 .game-modal.arena-analysis .modal-footer button {
   margin: 0;
@@ -215,10 +214,42 @@
   flex-wrap: wrap;
   gap: 10px;
 }
-.game-modal .modal-footer .blade-btn,
-.dx-metal-dialog .modal-footer .blade-btn {
-  padding: 0.72em 1.35em;
-  font-size: 13.5px;
+#modal-root .game-modal .modal-footer button.blade-btn,
+#modal-root .dx-metal-dialog .modal-footer button.blade-btn {
+  position: relative;
+  isolation: isolate;
+  clip-path: none;
+  border: none;
+  border-image: none;
+  background-color: transparent;
+  background-image: url("/assets/options/btn-dark.png");
+  background-position: center;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  min-width: 136px;
+  min-height: 44px;
+  padding: 2px 24px;
+  font: 700 13px/1 var(--font-action, "WCT Chakra Petch", sans-serif);
+  letter-spacing: 0.06em;
+  color: #f4ebd9;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.65));
+  transition: filter 0.14s ease, transform 0.08s ease;
+}
+#modal-root .game-modal .modal-footer button.blade-btn.blade-gold,
+#modal-root .dx-metal-dialog .modal-footer button.blade-btn.blade-gold {
+  background-image: url("/assets/options/btn-gold.png");
+  color: #2b1804;
+  text-shadow: 0 1px 0 rgba(255, 240, 194, 0.55);
+}
+.game-modal .modal-footer .blade-btn::before,
+.game-modal .modal-footer .blade-btn::after,
+.dx-metal-dialog .modal-footer .blade-btn::before,
+.dx-metal-dialog .modal-footer .blade-btn::after {
+  content: none;
+}
+.game-modal .modal-footer .blade-btn:hover:not(:disabled),
+.dx-metal-dialog .modal-footer .blade-btn:hover:not(:disabled) {
+  filter: brightness(1.16) drop-shadow(0 4px 8px rgba(0, 0, 0, 0.72));
 }
 
 /* ============================================================================
@@ -410,8 +441,8 @@
   overflow: hidden;
 }
 .uikit-header-frame .game-top-bar {
+  --bar-h: 52px;
   height: 52px;
-  font-size: 16px;
 }
 @media (max-width: 900px) {
   .uikit-two-col { grid-template-columns: 1fr; }

@@ -36,3 +36,40 @@ Chrome headless với hồ sơ thử, chặn font ngoài và tự cập nhật. 
 ## Chuyển máy · HUD
 
 [Menu sau khi sửa](previews/hub-v3-hud-1308.jpg). HUD dùng border-image để giữ tỉ lệ hai đầu khi chiều dài thay đổi. Đã thử lại trên Chrome và qua kiểm tra design system. Người dùng xác nhận sửa HUD đạt. Options theo 9f39 là bước đề xuất kế tiếp.
+
+## Options · 9f39 (V2 Illustrated PNGs)
+
+[1308×736](previews/options-1308.jpg) · [Cuộn cuối 1308×736](previews/options-1308-bottom.jpg) · [1120×720](previews/options-1120.jpg) · [1600×940](previews/options-1600.jpg) · [1920×1080](previews/options-1920.jpg). Đã tạo và tách nền trong suốt **14 PNG** trong `public/assets/options/`:
+- Khung thanh & nút (9-slice `border-image` không méo góc): `row-stone.png` (`1242×214`), `row-bronze.png` (`1296×196`), `btn-dark.png` (`1140×340`), `btn-gold.png` (`1060×360`).
+- 10 icon vàng nổi (`128×128` RGBA) trong `public/assets/options/icons/`: `sandbox.png`, `ruleset.png`, `banlist.png`, `arena.png`, `pacing.png`, `bgm.png`, `sfx.png`, `dp.png`, `updates.png`, `artwork.png`.
+- Header đền Ai Cập tái sử dụng chung (`public/assets/shared/header/`): `lintel.png` (`1336×138`), `cap-left.png` (`1132×394`, vát `/`), `cap-right.png` (`1188×377`, vát `\`). **Đã áp dụng toàn cục** cho `.game-top-bar` trên cả 7 màn (`Options`, `Campaign`, `Tournament`, `Deck Studio`, `Card Shop`, `Card Gallery`, `Auto Arena`) và `UI Kit`.
+- Gắn vào `public/js/main.js` (chỉ đổi thẻ icon trong `renderSettings`) và `public/css/styles.css` (bỏ khung viền ngoài `.settings-card` để từng thanh đá nổi thẳng trên `temple/passage.jpg`). Dùng `WCT Chakra Petch 700` local cho tiêu đề/nút/HUD và `Segoe UI` cho mô tả.
+
+Đã kiểm tra:
+- Headless Chrome (chặn font ngoài, chặn ghi save): `WCT Chakra Petch 700` tải local; cả `1600×940` (`876/876`) và `1920×1080` (`839/839`) vừa khít 100% không cần cuộn; `1308×736` và `1120×720` cuộn sạch tới `CARD & BANLIST UPDATES` và `OFFLINE ARTWORK PACK`, 0 tràn ngang.
+- BGM & SFX độc lập: click `70%` BGM và `25%` SFX gửi 2 payload tách biệt.
+- Tests đạt: `node --check public/js/main.js`, `test_design_system.mjs`, `git diff --check`.
+- Chưa thử: nghe âm thanh thực & thao tác thủ công trên WebView2, Windows scale 125%. Chưa commit.
+
+**Bước tiếp theo** — người dùng bấm F5 xem Options trực tiếp trên WebView2 và duyệt. Sau đó tiếp tục Campaign (`a274`) hoặc Auto Arena (`6d26`) theo `SCREEN_SPECIFICATIONS.md`.
+
+## Auto Arena · 6d26
+
+[1600×940](previews/arena-1600.jpg) · [1308×736](previews/arena-1308.jpg) · [1120×720](previews/arena-1120.jpg) · [1920×1080](previews/arena-1920.jpg). Tạo mới **2 PNG tách nền trong suốt** trong `public/assets/arena/`:
+- `hooded-duelist.png` (`864×1040`) — đấu sĩ trùm đầu Ai Cập viền vàng cổ cầm lá bài úp (ẩn danh, lật đối xứng cho 2 bên).
+- `start-duel.png` (`1248×272`) — thanh nút vàng vát 6 cạnh khắc chữ tượng hình hai cánh cho `START DUEL`.
+- Tái sử dụng `temple/rotunda.jpg`, `hub/frame.png`, `options/row-stone.png`, `options/btn-dark.png`, `options/btn-gold.png`, `arena_vs.png` và header đền Ai Cập toàn cục. Gỡ sạch khung xanh cũ của `.ace-card-stage` và `.active-deck-plaque`.
+- Đã kiểm tra Headless Chrome ở 4 kích thước (`sw === cw`, `sh === ch`, `ERRORS: []`), test `⇄ SWAP` (`true`) và toggle `Bo1/Bo3` (`bo3`), `node --check public/js/main.js`, `test_design_system.mjs`, `git diff --check`. Chưa thử trực tiếp trên WebView2.
+- Lưu ý quota: công cụ tạo ảnh trả 429 sau khi xong 2 PNG Auto Arena (reset sau ~4h37p); các màn tiếp theo cần ảnh mới nên đợi reset quota hoặc tái sử dụng PNG có sẵn.
+
+## Modal Tier 1 · Header & Button toàn cục (Google Flow `0 credits`)
+
+[Modal Deck Analysis](previews/modal-egyptian.jpg) · [Auto Arena sau chỉnh](previews/arena-1600.jpg). Tạo mới bằng **Google Flow (`Nano Banana 3`, `2K`, `0 credits`)**:
+- `public/assets/shared/modal/frame.png` (`1400×866`, khung rộng cho `dx-modal-xl` / `arena-analysis`, `aspect-ratio: 1400/866`).
+- `public/assets/shared/modal/frame-4x3.png` (`1320×973`, khung viền mảnh cho `sm`/`md`/`lg`).
+- `public/assets/shared/modal/ribbon.png` (`1200×179`, ruy-băng vàng có cánh, dùng `background: center / 100% 100%` tránh khe 1px `border-image`).
+- Đã đổi nhãn `arena_report.js` thành `DECK ANALYSIS`, đặt `h3` giữa dải chữ tượng hình trên (`top: 14.4%`) và `CLOSE` giữa dải dưới (`bottom: 15.2%`), bỏ đường kẻ diamond ngang, nâng font đọc `Segoe UI` 14px `tabular-nums`, tắt `border-image-source` trên `CLOSE` & `CHANGE DECK`.
+- Đã đồng bộ toàn bộ `.blade-btn` / `button.gtab` toàn game sang `btn-dark.png` & `btn-gold.png` (giữ `.blade-danger` đỏ, giữ nguyên `START DUEL` dùng `start-duel.png`, giữ đủ chiều cao `CHANGE DECK` / `CLOSE`).
+- Người dùng đã duyệt toàn bộ phần Options, Header, Auto Arena, Button và Modal Deck Analysis (`ok roi`). Chưa commit.
+
+**Bước tiếp theo (bàn giao Codex)** — commit các thay đổi sạch lên `final-overhaul` (bỏ qua 3 file tự đồng bộ `data/banlist.json`, `data/passcode_aliases.json`, `data/update_meta.json`), sau đó triển khai **Campaign (`a274`)** tái sử dụng `temple/citadel.jpg`, `campaign_magic_circle.png`, `arena/start-duel.png`, `options/`, `shared/header/`, `shared/modal/`. Nếu cần thêm ảnh mới (như khung chân dung boss), có thể dùng Google Flow (`Nano Banana 3`, `2K`, `0 credits`, text-to-image).

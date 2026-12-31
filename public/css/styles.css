@@ -644,69 +644,92 @@ html, body {
 }
 
 .game-top-bar {
+  --bar-h: clamp(46px, calc(var(--app-h, 100vh) * .066), 64px);
+  --font-header: "WCT Chakra Petch", "Chakra Petch", "Segoe UI", sans-serif;
   position: relative;
+  z-index: 2;
   flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: calc(var(--app-h, 100vh) * .059);
-  padding: 0 2.1%;
-  font: 700 min(var(--app-w, 100vw) * .0145, var(--app-h, 100vh) * .023) var(--font-body);
-  background: linear-gradient(100deg, #030c1aed, #06152b80 48%, #030c1ae8);
-  box-shadow: 0 4px 16px #0005;
+  height: var(--bar-h);
+  padding: 0;
+  background: #1c1814;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 0;
+  border-image-source: url("/assets/shared/header/lintel.png");
+  border-image-slice: 12 0 12 0 fill;
+  border-image-width: 5px 0 5px 0;
+  border-image-repeat: repeat stretch;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.68);
 }
 .game-top-bar::after {
-  content: "";
-  position: absolute;
-  inset: auto 0 0;
-  height: 1px;
-  background: linear-gradient(90deg, #3989b3, #a6ecff 45%, #fff4cd 50%, #a6ecff 55%, #3989b3);
-  box-shadow: 0 0 7px #22d3ee80;
+  content: none;
 }
 .vault-menu {
+  --hl-u: calc(var(--bar-h) / 394);
   display: flex;
   align-items: center;
-  gap: .72em;
+  gap: .5em;
   height: 100%;
-  padding: 0 .8em 0 0;
-  border: 0;
+  padding: 0 calc(260 * var(--hl-u) + 18px) 0 clamp(18px, 2vw, 32px);
+  border-style: solid;
+  border-color: transparent;
+  border-width: 0;
   background: none;
-  color: #f6fbff;
-  font: inherit;
+  border-image-source: url("/assets/shared/header/cap-left.png");
+  border-image-slice: 0 260 0 0 fill;
+  border-image-width: 0 calc(260 * var(--hl-u)) 0 0;
+  border-image-repeat: stretch;
+  color: #ffe8b3;
+  font: 700 clamp(13px, calc(var(--bar-h) * .30), 20px)/1 var(--font-header, var(--font-ui));
+  letter-spacing: .06em;
   cursor: var(--dx-cursor-pointer, pointer);
-  text-shadow: 0 2px 5px #000;
+  white-space: nowrap;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+  transition: color .14s ease, filter .14s ease;
 }
 .vault-menu svg {
-  width: .9em;
-  height: 1.35em;
-  color: #7cefff;
-  filter: drop-shadow(0 0 5px #22d3ee99);
+  width: .68em;
+  height: 1.0em;
+  color: #f8d483;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.85));
   transition: transform .16s ease;
 }
-.vault-menu:is(:hover, :focus-visible) { color: #93f4ff; }
-.vault-menu:is(:hover, :focus-visible) svg { transform: translateX(-.18em); }
+.vault-menu:is(:hover, :focus-visible) { color: #fff9eb; filter: brightness(1.18); }
+.vault-menu:is(:hover, :focus-visible) svg { transform: translateX(-.16em); }
+.vault-menu:focus-visible { outline: 2px solid #fff3c4; outline-offset: -4px; }
 .vault-menu:active { color: var(--gold-bright); }
 .game-top-bar .dp-crest {
+  --hr-u: calc(var(--bar-h) / 377);
   position: relative;
   isolation: isolate;
   clip-path: none;
-  border: none;
+  height: 100%;
+  padding: 0 clamp(18px, 2vw, 32px) 0 calc(230 * var(--hr-u) + 18px);
+  border-style: solid;
+  border-color: transparent;
+  border-width: 0;
   background: none;
-  padding: .22em .85em;
-  gap: .45em;
-  color: #ffdc84;
-  font: 700 .84em var(--font-ui);
+  border-image-source: url("/assets/shared/header/cap-right.png");
+  border-image-slice: 0 0 0 230 fill;
+  border-image-width: 0 0 0 calc(230 * var(--hr-u));
+  border-image-repeat: stretch;
+  gap: .55em;
+  color: #ffe8b3;
+  font: 700 clamp(12px, calc(var(--bar-h) * .28), 19px)/1 var(--font-header, var(--font-ui));
+  letter-spacing: .04em;
   white-space: nowrap;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+  font-variant-numeric: tabular-nums;
 }
 .game-top-bar .dp-crest::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  transform: skewX(-22deg);
-  border: 1px solid #5686a6;
-  border-radius: .34em;
-  background: linear-gradient(180deg, #102338de, #040c18ed);
+  content: none;
+}
+.game-top-bar .vault-coin {
+  width: 1.35em;
+  flex-shrink: 0;
 }
 .vault-coin {
   width: 1.25em;
@@ -6372,18 +6395,58 @@ body:has(.duel-viewport) #toast-root {
 .arena-deck-actions { display:flex; flex-wrap:wrap; gap:4px; justify-content:center; align-items:center; }
 .arena-report-btn { cursor:var(--dx-cursor-pointer, pointer); border:none; background:none; font:700 11px var(--font-ui); color:#8bdeff; letter-spacing:.08em; padding:5px 8px; }
 .arena-report-btn:hover,.arena-report-btn:focus-visible { color:#ffdc8a; text-decoration:underline; }
-.arena-analysis { text-align:left; font-size:13px; line-height:1.5; color:#d7e5fc; overflow-wrap:anywhere; }
-.arena-analysis h2 { margin:4px 0; color:white; }
-.arena-analysis small,.arena-analysis h4 { color:var(--gold); letter-spacing:.1em; text-transform:uppercase; }
-.arena-analysis h4 { margin:16px 0 4px; }
-.arena-analysis strong,.arena-analysis b { color:#8bdeff; }
-.arena-analysis p { color:#abbcd6; margin:6px 0; }
-.arena-analysis button { display:block; margin:18px auto 0; }
-.arena-bars { display:grid; grid-template-columns:repeat(auto-fit,minmax(208px,1fr)); gap:7px 22px; margin-top:16px; }
-.arena-bars div { display:grid; grid-template-columns:76px 1fr 25px; gap:8px; align-items:center; text-transform:uppercase; font-size:11px; font-weight:bold; }
-.arena-bars span { background:#253655; }
-.arena-bars i { display:block; height:5px; background:linear-gradient(90deg,#278fc9,#8eeaff); }
-.arena-bars div:first-child i { background:var(--gold); }
+.arena-analysis {
+  text-align: left;
+  font: 400 14px/1.62 "Segoe UI", "Inter", system-ui, -apple-system, sans-serif;
+  color: #f2ebe0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.arena-analysis h2 {
+  margin: 4px 0;
+  font: 700 18px/1.25 "WCT Chakra Petch", "Chakra Petch", "Segoe UI", sans-serif;
+  color: #fff6de;
+}
+.arena-analysis small, .arena-analysis h4 {
+  font: 700 12.5px/1.3 "WCT Chakra Petch", "Chakra Petch", "Segoe UI", sans-serif;
+  color: #f6d17a;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.arena-analysis h4 {
+  margin: 18px 0 7px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid rgba(215, 173, 104, 0.24);
+}
+.arena-analysis strong, .arena-analysis b {
+  color: #ffe094;
+  font-weight: 700;
+}
+.arena-analysis p {
+  color: #d7ccb8;
+  margin: 6px 0;
+  font-size: 13.5px;
+}
+.arena-analysis button { display: block; margin: 18px auto 0; }
+.arena-bars {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 9px 26px;
+  margin: 14px 0 10px;
+}
+.arena-bars div {
+  display: grid;
+  grid-template-columns: 88px 1fr 30px;
+  gap: 10px;
+  align-items: center;
+  font: 600 12.5px/1.2 "Segoe UI", "Inter", system-ui, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: #f3eadc;
+}
+.arena-bars span { background: rgba(215, 173, 104, 0.16); border-radius: 2px; overflow: hidden; }
+.arena-bars i { display: block; height: 7px; background: linear-gradient(90deg, #9b6e2f, #e9be63); }
+.arena-bars div:first-child i { background: linear-gradient(90deg, #e09f34, #ffe594); }
 
 /* Campaign */
 .campaign-hall {
@@ -6396,7 +6459,7 @@ body:has(.duel-viewport) #toast-root {
   --metal: linear-gradient(130deg,#fff4be,#ae7027 22%,#ffe595 42%,#f5be52 74%,#fff9b7);
   --sun: linear-gradient(165deg,#fffaab,#ffda67 36%,#dc9021 69%,#ffed91);
 }
-.campaign-hall .game-top-bar { z-index: 1; }
+.campaign-hall .game-top-bar { z-index: 2; }
 .camp-roster { position:absolute; inset:20% 36% 9% 6%; display:grid; grid-template-rows: 7.4cqh 1fr; gap:2.4cqh; }
 .camp-roster button, .camp-preview button { cursor:var(--dx-cursor-pointer, pointer); border:0; color:inherit; background:none; text-transform:uppercase; font:inherit; }
 .camp-roster button:focus-visible, .camp-preview button:focus-visible { outline: 3px solid white; outline-offset:-5px; }
@@ -6508,7 +6571,8 @@ body:has(.duel-viewport) #toast-root {
 .camp-card .camp-title { font-size:.92em; }
 .camp-card:nth-child(n+4) .camp-art img { object-position:50% 72%; }
 
-/* Shared bevel for menus, modals, UI kit and duel controls. */
+/* Shared Egyptian bronze/gold chamfered buttons for menus, modals, UI kit and duel controls.
+   Keeps .blade-danger crimson bevel untouched and preserves compact Deck/Gallery tab density. */
 :is(.vault-screen-bg, #modal-root, .dx-ui-root, .arena-filter-tabs, .import-tabs, .pile-filter-tabs) button.gtab,
 :is(.vault-screen-bg, #modal-root, .dx-ui-root, .arena-screen, .pack-ceremony-modal, .design-preview, .go-inline-actions, .go-actions, .duel-prompt-tray, .floating-action-bar, .detail-btn-row, .phase-orb-cluster, .duel-top-utils, .duel-pile-drawer) .blade-btn:is(.blade-dark, .blade-gold),
 .match-exit-card .blade-btn,
@@ -6517,67 +6581,77 @@ body:has(.duel-viewport) #toast-root {
 .camp-panel .camp-duel {
   position: relative;
   isolation: isolate;
-  --inset: 0px;
-  --stroke: 2px;
-  --edge-paint: linear-gradient(145deg,#b3f6ff,#448aba 44%,#86dcff);
-  --line-paint: #07192c;
-  --face-paint: linear-gradient(165deg,#204b6d,#091727);
-  background: var(--edge-paint);
+  clip-path: none;
+  background: none;
   box-shadow: none;
-  color: #f6fbff;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 0;
+  border-image-source: url("/assets/options/btn-dark.png");
+  border-image-slice: 88 102 88 102 fill;
+  border-image-width: 10px 12px;
+  border-image-repeat: stretch;
+  color: #f4ebd9;
+  font-family: "WCT Chakra Petch", "Chakra Petch", "Segoe UI", sans-serif;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.88);
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.52));
+  transition: filter .14s ease, transform .08s ease;
 
-  &.btn-xs { --stroke: 1px; --corner: .65em; }
-  &.blade-danger {
-    --edge-paint: linear-gradient(140deg,#ffcb9b,#df634f,#ffafa3);
-    --face-paint: linear-gradient(155deg,#af4133,#541620);
-    --line-paint: #441528;
-  }
+  &.btn-xs { border-image-width: 7px 9px; }
   &.gtab {
-    /* Retain the original 1px border box so tab rows wrap at the same width. */
-    --border-offset: 1px;
-    --stroke: 1px;
-    --corner: .62em;
-    border-color: transparent;
-    color: #d8e7f5;
-    --edge-paint: linear-gradient(145deg,#6d9fbb,#314d67 55%,#568fb4);
-    --face-paint: linear-gradient(165deg,#193551,#091627);
-    transition: filter .14s ease;
+    border-image-width: 6px 8px;
+    color: #e6dac4;
   }
-  &.gtab:hover:not(:disabled) { filter: brightness(1.16); }
-  &.gtab:focus-visible { outline: 2px solid white; outline-offset: -4px; }
   &.gtab[data-ruleset] { min-height: 45px; }
   &.gtab:is([data-ruleset], [data-banlist], [data-speed], #btn-toggle-unreleased) {
-    --stroke: 2px;
-    --corner: .78em;
+    border-image-width: 8px 10px;
     font-family: var(--font-action);
   }
   &:is(.blade-gold, .btn-buy-10, .camp-duel, .gtab.active):not(:disabled) {
-    --edge-paint: linear-gradient(120deg,#ffefaa,#e8b955,#ffe692);
-    --line-paint: #92631b;
-    --face-paint: linear-gradient(150deg,#fff3ba,#e6ad45 60%,#ffdf82);
-    color: #462d09;
+    border-image-source: url("/assets/options/btn-gold.png");
+    border-image-slice: 88 88 88 88 fill;
+    color: #2b1804;
+    text-shadow: 0 1px 0 rgba(255, 240, 194, 0.55);
+    filter: drop-shadow(0 0 6px rgba(255, 192, 74, 0.25)) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.55));
   }
+  &:hover:not(:disabled) {
+    filter: brightness(1.16) drop-shadow(0 3px 5px rgba(0, 0, 0, 0.62));
+  }
+  &:active:not(:disabled) { transform: translateY(1px); }
   &:disabled {
-    --edge-paint: #61748c;
-    --face-paint: #263854;
-    color: #cfd9e8;
+    filter: grayscale(0.72) brightness(0.78);
+    color: #bfb5a4;
   }
-  &:focus-visible { --edge-paint: white; --line-paint: #23b9dc; }
+  &:focus-visible {
+    outline: 2px solid #fff5cb;
+    outline-offset: -3px;
+  }
 
-  /* Offset the diagonal by (2 - sqrt(2)) times the inset for even strokes. */
-  &, &::before, &::after {
-    --bevel: calc(var(--corner, .78em) - .586 * var(--inset));
-    clip-path: polygon(var(--bevel) 0,100% 0,100% calc(100% - var(--bevel)),calc(100% - var(--bevel)) 100%,0 100%,0 var(--bevel));
+  &.blade-danger {
+    --inset: 0px;
+    --stroke: 2px;
+    --edge-paint: linear-gradient(140deg,#ffcb9b,#df634f,#ffafa3);
+    --face-paint: linear-gradient(155deg,#af4133,#541620);
+    --line-paint: #441528;
+    border: none;
+    border-image: none;
+    background: var(--edge-paint);
+    color: #f6fbff;
+    filter: none;
+    &, &::before, &::after {
+      --bevel: calc(var(--corner, .78em) - .586 * var(--inset));
+      clip-path: polygon(var(--bevel) 0,100% 0,100% calc(100% - var(--bevel)),calc(100% - var(--bevel)) 100%,0 100%,0 var(--bevel));
+    }
+    &::before, &::after {
+      content: "";
+      position: absolute;
+      inset: var(--inset);
+      z-index: -1;
+      pointer-events: none;
+    }
+    &::before { --inset: var(--stroke); background: var(--line-paint); }
+    &::after { --inset: calc(2 * var(--stroke)); background: var(--face-paint); }
   }
-  &::before, &::after {
-    content: "";
-    position: absolute;
-    inset: calc(var(--inset) - var(--border-offset, 0px));
-    z-index: -1;
-    pointer-events: none;
-  }
-  &::before { --inset: var(--stroke); background: var(--line-paint); }
-  &::after { --inset: calc(2 * var(--stroke)); background: var(--face-paint); }
 }
 
 /* Shared duel frame and labels. */
@@ -7246,3 +7320,599 @@ body:has(.duel-viewport) #toast-root {
 .tsc-fog { margin: 0; font-size: 11px; color: var(--text-muted); font-style: italic; }
 .tourney-scout-actions { display: flex; flex-direction: column; gap: 8px; }
 .tourney-scout-actions .blade-btn { width: 100%; }
+
+/* ============================================================================
+   FINAL OVERHAUL — OPTIONS SCREEN (Concept 9f39)
+   Reuses temple/passage.jpg + hub/hud.png 9-slice frame (zero distortion).
+   Scoped to .vault-screen-bg:has(> .settings-body) so no other screen shifts.
+   ============================================================================ */
+.vault-screen-bg:has(> .settings-body) {
+  --font-ui: "WCT Chakra Petch", "Chakra Petch", "Segoe UI", sans-serif;
+  --font-action: "WCT Chakra Petch", "Chakra Petch", "Segoe UI", sans-serif;
+  --vault-scene: url('/assets/temple/passage.jpg');
+  position: relative;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse 56% 68% at 50% 48%, rgba(12, 8, 5, 0.30), rgba(10, 7, 5, 0.24) 72%, rgba(8, 5, 3, 0.56) 100%),
+    linear-gradient(180deg, rgba(16, 10, 6, 0.42), rgba(10, 7, 5, 0.14) 22% 82%, rgba(8, 5, 3, 0.52)),
+    var(--vault-scene) center center / cover no-repeat;
+  color: #fff0d3;
+}
+
+/* Warm torch glow overlay matching 9f39 flanked braziers & softening corner mark */
+.vault-screen-bg:has(> .settings-body)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 18% 30% at 8% 54%, rgba(255, 166, 62, 0.22), transparent 72%),
+    radial-gradient(ellipse 18% 30% at 92% 54%, rgba(255, 166, 62, 0.22), transparent 72%),
+    radial-gradient(ellipse 9% 11% at 96% 96%, rgba(8, 5, 3, 0.88), transparent 75%),
+    linear-gradient(180deg, rgba(16, 10, 6, 0.42) 0%, transparent 14% 86%, rgba(8, 5, 3, 0.58) 100%);
+}
+
+/* Scrollable body centered between braziers */
+.vault-screen-bg:has(> .settings-body) > .settings-body {
+  position: relative;
+  z-index: 1;
+  padding: clamp(10px, 1.6vh, 18px) clamp(18px, 4vw, 56px) clamp(14px, 2vh, 22px);
+  scrollbar-width: thin;
+  scrollbar-color: #a67c3d rgba(12, 8, 5, 0.65);
+}
+.vault-screen-bg:has(> .settings-body) > .settings-body::-webkit-scrollbar {
+  width: 8px;
+}
+.vault-screen-bg:has(> .settings-body) > .settings-body::-webkit-scrollbar-track {
+  background: rgba(12, 8, 5, 0.6);
+}
+.vault-screen-bg:has(> .settings-body) > .settings-body::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #d7ad68, #85613c);
+  border-radius: 4px;
+}
+
+/* Outer housing transparent — carved stone/bronze rows float directly on the temple scene (9f39) */
+.vault-screen-bg:has(> .settings-body) .settings-card {
+  --accent: #f3cf87;
+  max-width: 1120px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(5px, 0.65vh, 8px);
+}
+.vault-screen-bg:has(> .settings-body) .settings-card + .settings-card {
+  --accent: #ffdfa2;
+  margin-top: clamp(10px, 1.3vh, 14px);
+}
+
+/* Individual carved weathered stone row plaque (/assets/options/row-stone.png 9-slice) */
+.vault-screen-bg:has(> .settings-body) .settings-card > .setting-row {
+  position: relative;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 10px 14px;
+  border-image-source: url("/assets/options/row-stone.png");
+  border-image-slice: 44 44 44 44 fill;
+  border-image-width: 14px;
+  border-image-outset: 0;
+  border-image-repeat: stretch;
+  padding: clamp(2px, 0.35vh, 5px) clamp(8px, 0.9vw, 12px);
+  background: none;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.58));
+}
+
+/* Weathered antique bronze plaque for Card & Banlist Updates (/assets/options/row-bronze.png) */
+.vault-screen-bg:has(> .settings-body) .settings-card + .settings-card > .setting-row:first-child {
+  border-width: 11px 22px;
+  border-image-source: url("/assets/options/row-bronze.png");
+  border-image-slice: 40 76 40 76 fill;
+  border-image-width: 14px 26px;
+  border-image-outset: 0;
+  border-image-repeat: stretch;
+  background: none;
+  padding: clamp(3px, 0.45vh, 7px) clamp(8px, 0.9vw, 12px);
+  filter: drop-shadow(0 5px 12px rgba(0, 0, 0, 0.65));
+}
+
+.vault-screen-bg:has(> .settings-body) .setting-row:not(.setting-row-col),
+.vault-screen-bg:has(> .settings-body) .setting-row-head {
+  grid-template-columns: minmax(0, 1fr) min(47%, 456px);
+  gap: clamp(12px, 1.6vw, 24px);
+}
+.vault-screen-bg:has(> .settings-body) .setting-row:not(.setting-row-col) > div:first-child,
+.vault-screen-bg:has(> .settings-body) .setting-row-head > div:first-child {
+  padding-left: 52px;
+}
+
+.vault-screen-bg:has(> .settings-body) .setting-row h4 {
+  font: 700 clamp(13.5px, 1.62vh, 15.5px)/1.2 var(--font-ui);
+  letter-spacing: 0.05em;
+  color: #f6d791;
+  text-shadow: 0 2px 3px rgba(0, 0, 0, 0.9);
+  margin-bottom: 3px;
+}
+.vault-screen-bg:has(> .settings-body) .setting-row h4 .opt-icon {
+  position: absolute;
+  left: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: clamp(30px, 3.8vh, 36px);
+  height: clamp(30px, 3.8vh, 36px);
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.85));
+}
+.vault-screen-bg:has(> .settings-body) .setting-row p {
+  font: 400 clamp(11.5px, 1.35vh, 13px)/1.36 "Segoe UI", "Inter", system-ui, sans-serif;
+  color: #e0d6c5;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.78);
+}
+.vault-screen-bg:has(> .settings-body) .setting-row p strong {
+  color: #ffe5a8;
+}
+
+/* Illustrated chamfered stone & gold button textures (/assets/options/btn-dark.png & btn-gold.png)
+   (#screen-root matches :is(#modal-root, ...) specificity from line 6512 without !important) */
+#screen-root .vault-screen-bg:has(> .settings-body) .settings-card button.gtab,
+#screen-root .vault-screen-bg:has(> .settings-body) .settings-card .blade-btn:is(.blade-dark, .blade-gold) {
+  position: relative;
+  isolation: isolate;
+  clip-path: none;
+  background: none;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 9px 12px;
+  border-image-source: url("/assets/options/btn-dark.png");
+  border-image-slice: 88 102 88 102 fill;
+  border-image-width: 11px 13px;
+  border-image-outset: 0;
+  border-image-repeat: stretch;
+  font-family: var(--font-action);
+  font-weight: 700;
+  min-height: clamp(34px, 3.9vh, 39px);
+  padding: 0 6px;
+  font-size: clamp(11px, 1.28vh, 12.5px);
+  letter-spacing: 0.045em;
+  color: #f4ebd9;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.55));
+  transition: filter 0.14s ease, transform 0.08s ease;
+}
+#screen-root .vault-screen-bg:has(> .settings-body) .settings-card button.gtab::before,
+#screen-root .vault-screen-bg:has(> .settings-body) .settings-card button.gtab::after,
+#screen-root .vault-screen-bg:has(> .settings-body) .settings-card .blade-btn:is(.blade-dark, .blade-gold)::before,
+#screen-root .vault-screen-bg:has(> .settings-body) .settings-card .blade-btn:is(.blade-dark, .blade-gold)::after {
+  content: none;
+}
+#screen-root .vault-screen-bg:has(> .settings-body) .settings-card button.gtab[data-ruleset] {
+  min-height: clamp(40px, 4.7vh, 46px);
+  border-width: 9px 11px;
+  line-height: 1.08;
+}
+#screen-root .vault-screen-bg:has(> .settings-body) .settings-card button.gtab small {
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  opacity: 0.9;
+}
+#screen-root .vault-screen-bg:has(> .settings-body) .settings-card button.gtab.active:not(:disabled),
+#screen-root .vault-screen-bg:has(> .settings-body) .settings-card .blade-btn.blade-gold:not(:disabled) {
+  border-image-source: url("/assets/options/btn-gold.png");
+  border-image-slice: 88 88 88 88 fill;
+  border-image-width: 11px 12px;
+  color: #2b1804;
+  text-shadow: 0 1px 0 rgba(255, 240, 194, 0.55);
+  filter: drop-shadow(0 0 8px rgba(255, 192, 74, 0.35)) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.6));
+}
+#screen-root .vault-screen-bg:has(> .settings-body) .settings-card button.gtab:hover:not(:disabled),
+#screen-root .vault-screen-bg:has(> .settings-body) .settings-card .blade-btn:is(.blade-dark, .blade-gold):hover:not(:disabled) {
+  filter: brightness(1.18) drop-shadow(0 3px 6px rgba(0, 0, 0, 0.65));
+}
+#screen-root .vault-screen-bg:has(> .settings-body) .settings-card button.gtab:active:not(:disabled),
+#screen-root .vault-screen-bg:has(> .settings-body) .settings-card .blade-btn:is(.blade-dark, .blade-gold):active:not(:disabled) {
+  transform: translateY(1px);
+}
+#screen-root .vault-screen-bg:has(> .settings-body) .settings-card button.gtab:disabled,
+#screen-root .vault-screen-bg:has(> .settings-body) .settings-card .blade-btn:is(.blade-dark, .blade-gold):disabled {
+  filter: grayscale(0.7) brightness(0.78);
+  color: #bfb5a4;
+}
+#screen-root .vault-screen-bg:has(> .settings-body) .settings-card button.gtab:focus-visible,
+#screen-root .vault-screen-bg:has(> .settings-body) .settings-card .blade-btn:is(.blade-dark, .blade-gold):focus-visible {
+  outline: 2px solid #fff6d1;
+  outline-offset: -3px;
+}
+
+.vault-screen-bg:has(> .settings-body) .setting-row > .blade-btn,
+.vault-screen-bg:has(> .settings-body) .setting-row-head > .blade-btn {
+  width: min(100%, 248px);
+}
+.vault-screen-bg:has(> .settings-body) .setting-actions-inline > .blade-btn {
+  min-width: min(100%, 210px);
+}
+
+/* Harmonize update preview & progress bars */
+.vault-screen-bg:has(> .settings-body) .update-preview-box {
+  background: rgba(16, 12, 8, 0.88);
+  border-color: rgba(215, 173, 104, 0.45);
+  color: #f3ead8;
+}
+.vault-screen-bg:has(> .settings-body) .update-progress-track {
+  background: rgba(14, 10, 7, 0.92);
+  border-color: rgba(215, 173, 104, 0.38);
+}
+.vault-screen-bg:has(> .settings-body) .update-progress-msg {
+  color: #d6cbb8;
+}
+
+@media (max-height: 760px) {
+  .vault-screen-bg:has(> .settings-body) > .settings-body {
+    padding-block: 10px 18px;
+  }
+  .vault-screen-bg:has(> .settings-body) .settings-card > .setting-row {
+    padding-block: 6px;
+  }
+}
+@container (max-width: 880px) {
+  .vault-screen-bg:has(> .settings-body) .setting-row:not(.setting-row-col),
+  .vault-screen-bg:has(> .settings-body) .setting-row-head {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .vault-screen-bg:has(> .settings-body) .setting-row > .blade-btn,
+  .vault-screen-bg:has(> .settings-body) .setting-row-head > .blade-btn {
+    width: 100%;
+    justify-self: stretch;
+  }
+}
+
+/* ============================================================================
+   FINAL OVERHAUL — AUTO ARENA (Concept 6d26)
+   Reuses temple/rotunda.jpg, hub/frame.png, options/row-stone.png,
+   options/btn-dark.png, options/btn-gold.png, arena_vs.png,
+   plus new arena/hooded-duelist.png & arena/start-duel.png.
+   Scoped to #screen-root .arena-screen so no other screen shifts.
+   ============================================================================ */
+#screen-root .arena-screen {
+  --font-ui: "WCT Chakra Petch", "Chakra Petch", "Segoe UI", sans-serif;
+  --font-action: "WCT Chakra Petch", "Chakra Petch", "Segoe UI", sans-serif;
+  background: #140f0a;
+}
+
+#screen-root .arena-screen .arena-stage-wrap {
+  gap: clamp(8px, 1.8cqh, 16px);
+  padding: clamp(8px, 1.6cqh, 18px) clamp(12px, 2cqw, 28px) clamp(10px, 2cqh, 20px);
+}
+
+/* Warm sunlit temple dome background (replacing legacy cyan/purple neon rim) */
+#screen-root .arena-screen .arena-stage-wrap::before {
+  inset: 0;
+  background:
+    radial-gradient(ellipse 46% 52% at 50% 10%, rgba(255, 224, 150, 0.30), transparent 72%),
+    radial-gradient(ellipse 20% 34% at 8% 58%, rgba(255, 162, 56, 0.16), transparent 72%),
+    radial-gradient(ellipse 20% 34% at 92% 58%, rgba(255, 162, 56, 0.16), transparent 72%),
+    linear-gradient(180deg, rgba(16, 11, 6, 0.16), rgba(14, 10, 6, 0.24) 55%, rgba(10, 7, 4, 0.62) 100%),
+    url('/assets/temple/rotunda.jpg') center top / cover no-repeat;
+  filter: sepia(0.24) saturate(1.12) brightness(0.96);
+}
+
+/* Soft warm center veil + lower atmospheric mist */
+#screen-root .arena-screen .arena-stage-wrap::after {
+  background:
+    radial-gradient(ellipse 30% 42% at 50% 46%, rgba(12, 8, 4, 0.28), transparent 74%),
+    radial-gradient(ellipse 10% 12% at 97% 97%, rgba(10, 7, 4, 0.88), transparent 72%),
+    linear-gradient(180deg, transparent 0% 62%, rgba(28, 18, 8, 0.42) 88%, rgba(10, 7, 4, 0.62) 100%);
+  filter: none;
+}
+
+/* Twin anonymous Egyptian gold-trimmed hooded duelists anchored left & right */
+#screen-root .arena-screen .arena-standee {
+  bottom: 0;
+  width: clamp(290px, min(33cqw, 72cqh), 580px);
+  aspect-ratio: 864 / 1040;
+  transform: none;
+  z-index: 0;
+}
+#screen-root .arena-screen .arena-standee::before {
+  content: none;
+}
+#screen-root .arena-screen .arena-standee.is-ai1 {
+  left: 0;
+  right: auto;
+}
+#screen-root .arena-screen .arena-standee.is-ai2 {
+  right: 0;
+  left: auto;
+}
+#screen-root .arena-screen .arena-standee > img.arena-hooded-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center bottom;
+  mask-image: linear-gradient(to bottom, black 72%, rgba(0, 0, 0, 0.72) 86%, rgba(0, 0, 0, 0.24) 97%, transparent 100%);
+  filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.68));
+}
+#screen-root .arena-screen .arena-standee.is-ai2 > img.arena-hooded-img {
+  transform: scaleX(-1);
+}
+
+/* VS showcase row */
+#screen-root .arena-screen .arena-vs-stage {
+  gap: clamp(14px, 2.6cqw, 44px);
+  max-width: 1060px;
+  align-items: center;
+  margin-top: clamp(2px, 1cqh, 12px);
+}
+
+#screen-root .arena-screen .arena-showcase-col {
+  width: clamp(200px, min(20.5cqw, (100cqh - 240px) * 0.68), 282px);
+  filter: drop-shadow(0 18px 28px rgba(0, 0, 0, 0.72));
+}
+
+/* Winged-Sun Egyptian gold card frame (/assets/hub/frame.png) wrapping showcase card */
+#screen-root .arena-screen .arena-card-stage {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  padding: 23% 12.2% 8.5%;
+  display: flex;
+  justify-content: center;
+  background: none;
+  border: none;
+  clip-path: none;
+  filter: none;
+}
+#screen-root .arena-screen .arena-card-stage::before {
+  content: none;
+}
+#screen-root .arena-screen .arena-card-stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  background: url("/assets/hub/frame.png") center / 100% 100% no-repeat;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.65));
+}
+#screen-root .arena-screen .arena-card-stage .ygo-scan-card.size-showcase {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 813 / 1185;
+  outline: none;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.78);
+}
+
+/* Carved dark stone deck plaque under each card (/assets/options/row-stone.png) */
+#screen-root .arena-screen .arena-deck-plaque {
+  width: 88%;
+  margin-top: -1%;
+  padding: 8px 12px 10px;
+  clip-path: none;
+  background: none;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 9px 11px;
+  border-image-source: url("/assets/options/row-stone.png");
+  border-image-slice: 44 44 44 44 fill;
+  border-image-width: 11px;
+  border-image-repeat: stretch;
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.72));
+}
+#screen-root .arena-screen .arena-deck-plaque::before {
+  content: none;
+}
+#screen-root .arena-screen .arena-deck-plaque .adp-name {
+  font: 700 clamp(12.5px, 1.3cqw, 15px)/1.18 var(--font-ui);
+  color: #f6dfad;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.92);
+  height: auto;
+  min-height: 2.1em;
+  letter-spacing: 0.05em;
+}
+#screen-root .arena-screen .arena-deck-plaque .arena-deck-actions {
+  margin-top: 6px;
+  flex-direction: column;
+  gap: 5px;
+}
+
+/* Illustrated chamfered buttons in modal footers (direct background, zero border-image seams) */
+#modal-root .game-modal .modal-footer button.blade-btn:is(.blade-dark, .blade-gold):not(:disabled),
+#modal-root .dx-metal-dialog .modal-footer button.blade-btn:is(.blade-dark, .blade-gold):not(:disabled) {
+  border: none;
+  border-image: none;
+  border-image-source: none;
+  background: url("/assets/options/btn-dark.png") center / 100% 100% no-repeat;
+  min-width: 136px;
+  min-height: 44px;
+  padding: 2px 24px;
+}
+#modal-root .game-modal .modal-footer button.blade-btn.blade-gold:not(:disabled),
+#modal-root .dx-metal-dialog .modal-footer button.blade-btn.blade-gold:not(:disabled) {
+  border-image: none;
+  border-image-source: none;
+  background-image: url("/assets/options/btn-gold.png");
+}
+
+/* Illustrated gold CHANGE DECK button (direct background — zero border-image seams!) */
+#screen-root .arena-screen .arena-deck-plaque button.blade-btn.blade-gold.btn-arena-change {
+  position: relative;
+  isolation: isolate;
+  clip-path: none;
+  border: none;
+  border-image: none;
+  background-color: transparent;
+  background-image: url("/assets/options/btn-gold.png");
+  background-position: center;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  min-width: 158px;
+  min-height: 44px;
+  padding: 2px 18px;
+  font: 700 12.5px/1.1 var(--font-action);
+  letter-spacing: 0.06em;
+  color: #2b1804;
+  text-shadow: 0 1px 0 rgba(255, 240, 194, 0.55);
+  transition: filter 0.14s ease, transform 0.08s ease;
+}
+#screen-root .arena-screen .arena-deck-plaque button.blade-btn.blade-gold.btn-arena-change::before,
+#screen-root .arena-screen .arena-deck-plaque button.blade-btn.blade-gold.btn-arena-change::after {
+  content: none;
+}
+#screen-root .arena-screen .arena-deck-plaque button.blade-btn.blade-gold.btn-arena-change:hover {
+  filter: brightness(1.16);
+}
+
+#screen-root .arena-screen .arena-report-btn {
+  font: 700 11px/1.1 var(--font-ui);
+  letter-spacing: 0.07em;
+  color: #e8c77b;
+  padding: 2px 6px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+#screen-root .arena-screen .arena-report-btn:is(:hover, :focus-visible) {
+  color: #fff3c4;
+}
+
+/* Center VS emblem + carved stone SWAP button */
+#screen-root .arena-screen .arena-center-vs {
+  width: clamp(92px, 10cqw, 148px);
+  gap: 14px;
+  padding-bottom: min(10cqh, 88px);
+}
+#screen-root .arena-screen .arena-vs-badge {
+  width: 175%;
+  margin: -48% 0;
+  mix-blend-mode: screen;
+  filter: drop-shadow(0 0 18px rgba(255, 178, 56, 0.55));
+}
+#screen-root .arena-screen #btn-arena-swap {
+  position: relative;
+  isolation: isolate;
+  clip-path: none;
+  background: none;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 8px 11px;
+  border-image-source: url("/assets/options/btn-dark.png");
+  border-image-slice: 88 102 88 102 fill;
+  border-image-width: 9px 11px;
+  border-image-repeat: stretch;
+  min-width: 96px;
+  padding: 2px 8px;
+  font: 700 12px/1 var(--font-action);
+  letter-spacing: 0.06em;
+  color: #f6ebd5;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.72));
+  transition: filter 0.14s ease, transform 0.08s ease;
+}
+#screen-root .arena-screen #btn-arena-swap::before,
+#screen-root .arena-screen #btn-arena-swap::after {
+  content: none;
+}
+#screen-root .arena-screen #btn-arena-swap:hover {
+  filter: brightness(1.2) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.78));
+}
+
+/* Bottom launch bar: Bo1/Bo3 toggle + Egyptian gold START DUEL plaque */
+#screen-root .arena-screen .arena-launch-bar {
+  gap: 6px;
+  margin-top: clamp(0px, 0.8cqh, 8px);
+}
+#screen-root .arena-screen .arena-fmt-toggle {
+  gap: 8px;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+#screen-root .arena-screen .arena-fmt-toggle .mft-opt {
+  position: relative;
+  border: none;
+  border-radius: 0;
+  padding: 0 12px;
+  min-height: 30px;
+  font: 700 11.5px/1 var(--font-action);
+  letter-spacing: 0.05em;
+  color: #e6dac4;
+  background: none;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 6px 10px;
+  border-image-source: url("/assets/options/btn-dark.png");
+  border-image-slice: 88 102 88 102 fill;
+  border-image-width: 7px 9px;
+  box-shadow: none;
+}
+#screen-root .arena-screen .arena-fmt-toggle .mft-opt:hover {
+  filter: brightness(1.16);
+}
+#screen-root .arena-screen .arena-fmt-toggle .mft-opt.active {
+  border-image-source: url("/assets/options/btn-gold.png");
+  border-image-slice: 88 88 88 88 fill;
+  border-image-width: 7px 9px;
+  color: #2b1804;
+  text-shadow: 0 1px 0 rgba(255, 240, 194, 0.55);
+}
+
+/* Hero START DUEL Egyptian carved-gold hieroglyph plaque */
+#screen-root .arena-screen .arena-launch-bar button#btn-arena-start.blade-btn.blade-gold.btn-arena-start {
+  position: relative;
+  isolation: isolate;
+  clip-path: none;
+  border: none;
+  border-image: none;
+  width: clamp(320px, 26cqw, 396px);
+  aspect-ratio: 1248 / 272;
+  min-height: 66px;
+  padding: 0 21%;
+  white-space: nowrap;
+  background: url("/assets/arena/start-duel.png") center / 100% 100% no-repeat;
+  font: 700 clamp(17px, 1.55cqw, 24px)/1 var(--font-action);
+  letter-spacing: 0.07em;
+  color: #281604;
+  text-shadow: 0 1px 0 rgba(255, 242, 196, 0.65);
+  filter: drop-shadow(0 0 18px rgba(255, 186, 56, 0.36)) drop-shadow(0 8px 16px rgba(0, 0, 0, 0.72));
+  transition: filter 0.16s ease, transform 0.08s ease;
+}
+#screen-root .arena-screen .arena-launch-bar button#btn-arena-start.blade-btn.blade-gold.btn-arena-start::before,
+#screen-root .arena-screen .arena-launch-bar button#btn-arena-start.blade-btn.blade-gold.btn-arena-start::after {
+  content: none;
+}
+#screen-root .arena-screen .arena-launch-bar button#btn-arena-start.blade-btn.blade-gold.btn-arena-start:hover {
+  filter: brightness(1.14) drop-shadow(0 0 26px rgba(255, 200, 74, 0.55)) drop-shadow(0 8px 18px rgba(0, 0, 0, 0.78));
+}
+#screen-root .arena-screen .arena-launch-bar button#btn-arena-start.blade-btn.blade-gold.btn-arena-start:active {
+  transform: translateY(1px);
+}
+#screen-root .arena-screen .arena-launch-bar button#btn-arena-start.blade-btn.blade-gold.btn-arena-start:focus-visible {
+  outline: 2px solid #fff5cb;
+  outline-offset: 2px;
+}
+
+#screen-root .arena-screen .arena-note {
+  font: 400 12.5px/1.2 "Segoe UI", "Inter", system-ui, sans-serif;
+  color: #dfd3bc;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.92);
+}
+
+@container (max-height: 620px) {
+  #screen-root .arena-screen .arena-showcase-col {
+    width: clamp(180px, min(19cqw, (100cqh - 210px) * 0.68), 240px);
+  }
+  #screen-root .arena-screen .arena-launch-bar button#btn-arena-start.blade-btn.blade-gold.btn-arena-start {
+    width: 300px;
+    min-height: 58px;
+    padding: 0 66px;
+    font-size: 16.5px;
+  }
+}
+@container (max-width: 960px) {
+  #screen-root .arena-screen .arena-standee {
+    width: 30cqw;
+  }
+}

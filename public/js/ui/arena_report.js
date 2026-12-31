@@ -95,7 +95,7 @@ export function mountArenaReports(root, reports) {
       a = report.analysis;
     const modalApi = openGameModal({
       modalRoot: modal,
-      tag: `${i === 0 ? "YOU" : "OPPS"} • DECK ANALYSIS • ${report.ruleset}`,
+      tag: "DECK ANALYSIS",
       tagTone: "cyan",
       title: report.name || "Deck",
       size: "md",
