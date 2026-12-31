@@ -298,6 +298,7 @@ html, body {
 }
 
 .title-top-hud {
+  --hud-height: max(30px, calc(2.28 * var(--u)));
   position: absolute;
   z-index: 3;
   top: calc(1.5 * var(--u));
@@ -309,17 +310,26 @@ html, body {
   filter: drop-shadow(0 3px 3px #1d0c07b0);
 }
 .title-screen .title-top-hud > :is(a, button, div) {
-  height: max(30px, calc(2.28 * var(--u)));
+  height: var(--hud-height);
   border: none;
   clip-path: none;
-  background: url("/assets/hub/hud.png") center 49% / 103% 216% no-repeat;
+  background: none;
   font: 700 1em/1 var(--font-ui);
   color: #ffdfa2;
   padding-inline: 1.3em;
   letter-spacing: .025em;
 }
+/* Stretch only the middle strip. The 2172×724 PNG has a 320px-high
+   frame, with transparent margins of 199px above, 205px below and 44px at each end. */
+.title-screen .title-top-hud > :is(a, div) {
+  --hud-unit: calc(var(--hud-height) * .96 / 320);
+  border-image-source: url("/assets/hub/hud.png");
+  border-image-slice: 0 144 fill;
+  border-image-width: 0 calc(144 * var(--hud-unit));
+  border-image-outset: calc(192 * var(--hud-unit)) calc(44 * var(--hud-unit)) calc(198 * var(--hud-unit));
+}
 .title-screen .title-top-hud .game-icon-btn {
-  width: max(30px, calc(2.28 * var(--u)));
+  width: var(--hud-height);
   padding: 0;
   background: url("/assets/hub/hud-icon.png") center / 104% 104% no-repeat;
 }

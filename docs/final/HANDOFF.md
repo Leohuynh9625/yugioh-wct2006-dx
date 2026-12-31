@@ -1,10 +1,19 @@
-# Bàn giao · đọc trước khi làm tiếp
+# Bàn giao · tiếp tục trên máy khác
 
-**Tiếp theo** — xem [menu gốc](previews/hub-before-1308.jpg), [V1](previews/hub-after-1308.jpg), [V2](previews/hub-v2-1308.jpg), [V3](previews/hub-v3-1308.jpg) và [c909](references/c909cdf7-7018-49bf-a151-e953b935f275.webp). Chờ phản hồi về Main Menu trước khi thay đổi các màn khác. Nhánh GitHub private là `final-overhaul`. 14 ảnh gốc có trong docs/final/references. Dùng nhánh này khi đổi máy, gói chuyển máy 4df5f80 chỉ chứa bản cũ.
+**Mốc hiện tại** — Main Menu V3 với [khung HUD đã sửa](previews/hub-v3-hud-1308.jpg) trên nhánh private `final-overhaul`. Người dùng đã xác nhận phần chỉnh khung. Giữ nguyên menu này khi thử màn kế tiếp. 14 concept nằm trong docs/final/references, 8 PNG của menu nằm trong public/assets/hub. Gói chuyển máy 4df5f80 và bản phát hành v1.1.0-dx chứa giao diện cũ.
 
-- Thay đổi giới hạn ở hub trong public/css/styles.css và renderTitleMenu của public/js/main.js. V3 dùng 8 PNG mới trong public/assets/hub, giữ nhân vật và nền gateway gốc. Xem V3 trước khi chỉnh thêm. Chưa đổi UI Kit hay phát hành.
-- Kiểm tra git status. Hai thay đổi data/banlist.json và data/update_meta.json đã có trước phiên, để nguyên. Không chạm save, không build lại EXE. Khi thử JS/CSS dùng F5 trên môi trường thử độc lập.
-- [Art Bible](ART_BIBLE.md) và [quy tắc UI](DESIGN_SYSTEM.md) là đề xuất. Khi cần màn khác xem đúng dòng trong [bảng đối chiếu](SCREEN_SPECIFICATIONS.md). Xem [lộ trình](MASTER_PLAN.md) khi chuyển pha.
-- Kết thúc bằng [QA](QA_CHECKLIST.md), cập nhật [tiến độ](PROGRESS.md) và thay đoạn Tiếp theo ở đây. Ưu tiên review một màn trước khi chuyển sang toàn bộ game.
+**Đề xuất tiếp theo** — nếu người dùng muốn làm tiếp theo lộ trình, thử Options theo [9f39](references/9f390e50-cf95-4fce-aee9-a080f03ddf4b.webp). Xem renderSettings trong public/js/main.js, ui/duel_settings.js và CSS tương ứng. Dùng Chakra Petch local, giữ viền ảnh không bị méo, ưu tiên tái sử dụng khung PNG. Kiểm tra SFX và BGM độc lập, không đổi hành vi game. Chưa triển khai Options.
 
-**Câu bắt đầu phiên mới** — “Đọc AGENTS.md, DESIGN.md và docs/final/HANDOFF.md trên nhánh final-overhaul. Xem bản thử Main Menu và các nhận xét của tôi trước khi làm tiếp.”
+## Thiết lập máy Windows
+
+- Dùng Git for Windows, Python 3.12 x64 và WebView2. Đăng nhập GitHub có quyền repo. Kiểm tra git status -sb và git branch --show-current. Dùng nhánh final-overhaul.
+- Kiểm tra data/all_cards.json, data/ocg_cards_full.json và data/ocg_scripts.zip. Ba tệp này ngoài Git. Nếu thiếu, chép riêng tệp thiếu từ gói DX-Dev-Data hoặc thư mục data của [Release Windows](https://github.com/Leohuynh9625/yugioh-wct2006-dx/releases/tag/v1.1.0-dx). Muốn có ảnh thẻ offline, chép cache của Release. Không chép public hay ghi đè save.
+- Tại thư mục gốc chạy các lệnh PowerShell dưới đây. Lần sau chỉ cần lệnh cuối.
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe desktop_app.py
+```
+
+Đọc AGENTS.md và DESIGN.md. Xem [đối chiếu](SCREEN_SPECIFICATIONS.md) và [QA](QA_CHECKLIST.md) theo màn. Không stage dữ liệu tự cập nhật hoặc save. Cuối phiên cập nhật [tiến độ](PROGRESS.md) và HANDOFF.md.

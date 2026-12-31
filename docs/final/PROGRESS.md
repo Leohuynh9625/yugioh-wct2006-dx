@@ -32,3 +32,7 @@ Chrome headless với hồ sơ thử, chặn font ngoài và tự cập nhật. 
 ## V3 · HUD và deck
 
 [Ảnh menu](previews/hub-v3-1308.jpg). Thêm 4 PNG cho Equipped Deck, Change Deck, khung ngang và nút vuông. Bỏ viền thừa, căn icon và dùng Chakra Petch Bold local. Đã xác nhận font thực tế bằng Chrome offline, thử 4 kích thước và 7 đường điều hướng. Chưa thử WebView2.
+
+## Chuyển máy · HUD
+
+[Menu sau khi sửa](previews/hub-v3-hud-1308.jpg). HUD dùng border-image để giữ tỉ lệ hai đầu khi chiều dài thay đổi. Đã thử lại trên Chrome và qua kiểm tra design system. Người dùng xác nhận sửa HUD đạt. Options theo 9f39 là bước đề xuất kế tiếp.
