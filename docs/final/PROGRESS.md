@@ -24,3 +24,7 @@ Chi phí phiên chuẩn bị gồm đọc ảnh và source, tạo danh mục và
 | 1920×1080 | [Gốc](previews/hub-before-1920.jpg) | [Thử](previews/hub-after-1920.jpg) |
 
 Chrome headless với hồ sơ thử, chặn font ngoài và tự cập nhật. Đã thử 7 đường đi và nút quay lại, đổi deck, ESC, fullscreen, nhấn mute, tắt hiệu ứng bụi với reduced motion. Đã kiểm tra biên bố cục với tên dài và DP lớn ở cả 4 cỡ. JS syntax và design system đều đạt. Chưa kiểm tra âm thanh thực, WebView2, Windows 125% hoặc đo hiệu năng. Chưa có duyệt mỹ thuật.
+
+## V2 · Thành phần đồ họa riêng
+
+[Ảnh trong game](previews/hub-v2-1308.jpg). 4 lượt tạo PNG theo c909 cho logo, nút điều hướng, khung lá bài và bảng deck. Giữ chữ động, icon, lá bài và chức năng. Đã thử lại Chrome ở 4 kích thước, 7 đường điều hướng, đổi deck, Esc, fullscreen và reduced motion. Chưa kiểm tra WebView2. Chờ phản hồi.

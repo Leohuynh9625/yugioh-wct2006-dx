@@ -457,6 +457,46 @@
       "use": "hub",
       "bytes": 311,
       "vector": true
+    },
+    {
+      "path": "public/assets/hub/frame.png",
+      "use": "hub-v2",
+      "bytes": 1233425,
+      "px": [
+        1034,
+        1521
+      ],
+      "mode": "RGBA"
+    },
+    {
+      "path": "public/assets/hub/logo.png",
+      "use": "hub-v2",
+      "bytes": 1985395,
+      "px": [
+        1729,
+        910
+      ],
+      "mode": "RGBA"
+    },
+    {
+      "path": "public/assets/hub/menu.png",
+      "use": "hub-v2",
+      "bytes": 1090970,
+      "px": [
+        2172,
+        724
+      ],
+      "mode": "RGBA"
+    },
+    {
+      "path": "public/assets/hub/plaque.png",
+      "use": "hub-v2",
+      "bytes": 2484927,
+      "px": [
+        1681,
+        936
+      ],
+      "mode": "RGBA"
     }
   ],
   "collections": [

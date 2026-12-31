@@ -224,7 +224,6 @@ html, body {
   height: 100%;
   --bronze: linear-gradient(123deg,#623c18,#ffe6a0 12%,#966031 25%,#dcb779 41%,#785128 57%,#fff1b2 80%,#855326);
   --stone: url("/assets/hub-grain.svg"), linear-gradient(170deg,#423327,#201a16 74%,#38291d);
-  --crest: url("/assets/hub-crest.svg") center / contain no-repeat;
   background: #352114;
   display: flex;
   align-items: center;
@@ -389,35 +388,15 @@ html, body {
   pointer-events: none;
   filter: drop-shadow(0 4px 4px #1d0a04c9);
 }
-.game-logo-lockup::before {
-  content: "";
-  position: absolute;
-  inset: 19% 8% -2%;
-  clip-path: polygon(5% 4%,95% 4%,92% 14%,100% 14%,50% 100%,0 14%,8% 14%);
-  background: linear-gradient(140deg,transparent 46%,#ffcb6b70 50%,transparent 54%),
-    linear-gradient(#eabd75 4%,#61401f 5%,#311d0e 12%,#cf9d59 15%,#251912 17% 84%,#c9954b);
-}
-.game-logo-lockup::after {
-  content: "";
-  position: absolute;
-  inset: -5% 19% 71%;
-  background: var(--crest);
-  filter: drop-shadow(0 0 7px #ffab2c);
-}
 .game-logo-lockup img {
   display: block;
   width: 100%;
   height: auto;
-  clip-path: inset(26% 0 24%);
-  filter: sepia(.27) saturate(1.25);
 }
 .game-logo-lockup .logo-sub {
   position: absolute;
-  inset: 76% 7% auto;
-  height: 13%;
-  clip-path: polygon(3% 0,97% 0,100% 50%,97% 100%,3% 100%,0 50%);
-  background: var(--stone);
-  border-block: 2px ridge #c99553;
+  inset: 76% 8% auto;
+  height: 9.5%;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -450,10 +429,6 @@ html, body {
 }
 
 .menu-blade {
-  --cut: calc(1.35 * var(--u));
-  --edge: var(--bronze);
-  --panel: var(--stone);
-  --mark: #f6cf88;
   position: relative;
   display: block;
   padding: var(--half-gap) 0;
@@ -473,59 +448,24 @@ html, body {
   display: flex;
   align-items: center;
   height: calc(2.78 * var(--u));
-  padding: 0 var(--cut);
+  /* Isolate the bar within the PNG's transparent top and bottom margins. */
+  background: url("/assets/hub/menu.png") center 48.6% / 102% 292% no-repeat;
   pointer-events: none;
-  transform: var(--face-scale, none);
-  filter: var(--face-shadow, drop-shadow(0 3px 4px #0009));
+  filter: drop-shadow(0 3px 3px #180b04bb);
   transition: transform .16s ease, filter .16s ease;
 }
-.mb-face::before, .mb-face::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  clip-path: polygon(var(--cut) 0,99% 0,100% 10%,calc(100% - var(--cut) + 3px) 91%,calc(100% - var(--cut)) 100%,1% 100%,0 90%,calc(var(--cut) - 3px) 9%);
-  background: var(--edge);
-  z-index: -2;
-}
-.mb-face::after {
-  inset: 2px 3px;
-  background: var(--panel);
-  box-shadow: inset 0 0 0 1px #1d100a, inset 0 0 0 2px #eeca8566, inset 0 3px 7px #130b0788;
-  z-index: -1;
-}
-.mb-label::after {
-  content: "";
-  position: absolute;
-  inset: 20% 8% 20% auto;
-  width: 26%;
-  background: url("/assets/hub-engraving.svg") center / contain no-repeat;
-  opacity: .38;
-  filter: drop-shadow(0 -1px #140800);
-}
 .mb-icon {
-  width: calc(3.2 * var(--u));
-  height: 86%;
-  margin-right: calc(1 * var(--u));
+  width: 21%;
   display: grid;
   place-items: center;
-  color: var(--mark);
-  transform: skewX(-26deg);
-  border-inline: 1px solid var(--icon-edge, #e9c68994);
-  background: var(--icon-panel, #150d0660);
+  color: #f7cf84;
 }
-.mb-icon svg { width: calc(1.68 * var(--u)); transform: skewX(26deg); filter: drop-shadow(0 2px 1px #110905); }
-.mb-label { white-space: nowrap; }
-.title-menu-stack:not(:hover) .menu-blade:focus-visible,
-.menu-blade:hover {
-  --edge: linear-gradient(105deg, #ff9e16, #fffcd3 20%, #ffd04a 65%, white 87%, #ffa10e);
-  --panel: linear-gradient(transparent 74%, #ffeba44a 90%, #fffbc5),
-    linear-gradient(165deg, #ffc238 4%, #ffe17a 32%, #d99424 65%, #ffcd54 92%);
-  --mark: #ffe789;
-  --icon-panel: linear-gradient(110deg, #221609, #553715);
-  --icon-edge: #fff8b9;
-  color: #1a0f08;
-  --face-scale: scale(1.028, 1.085);
-  --face-shadow: drop-shadow(0 0 4px #ff9f21d9) drop-shadow(0 1px 9px #ff880076);
+.mb-icon svg { width: calc(1.64 * var(--u)); filter: drop-shadow(0 2px 1px #110905); }
+.mb-label { white-space: nowrap; text-shadow: 0 1px 2px #100803; }
+.menu-blade:is(:hover,:focus-visible) .mb-face {
+  color: #fff4c7;
+  transform: translateX(1.8%) scale(1.025);
+  filter: brightness(1.35) drop-shadow(0 0 4px #ff9f21d9) drop-shadow(0 1px 9px #ff880076);
 }
 .menu-blade:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .title-menu-stack .menu-blade:active .mb-face { transform: scale(.99); }
@@ -542,21 +482,9 @@ html, body {
   width: calc(17.2 * var(--u));
   container-type: inline-size;
   z-index: 2;
-  --rim: var(--bronze);
   filter: drop-shadow(0 7px 8px #160902bc);
 }
-.title-right-showcase::after {
-  content: "";
-  position: absolute;
-  width: 86%;
-  aspect-ratio: 240 / 66;
-  top: -12cqw;
-  background: var(--crest);
-  filter: drop-shadow(0 3px 2px #0d0704);
-  pointer-events: none;
-  z-index: 3;
-}
-:is(.title-right-showcase, .arena-showcase-col) .ace-card-stage {
+.arena-showcase-col .ace-card-stage {
   position: relative;
   width: 100%;
   padding: calc(1.3 * var(--u));
@@ -565,7 +493,7 @@ html, body {
   z-index: 1;
   filter: none;
 }
-:is(.title-right-showcase, .arena-showcase-col) .ace-card-stage::before {
+.arena-showcase-col .ace-card-stage::before {
   content: "";
   position: absolute;
   inset: 2px;
@@ -595,12 +523,10 @@ html, body {
   width: 94%;
   z-index: 2;
   margin-top: -5cqw;
-  padding: 10cqw 6cqw 6cqw;
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 8cqw), calc(100% - 8cqw) 100%, 8cqw 100%, 0 calc(100% - 8cqw));
-  border: 0;
-  background: var(--rim);
+  padding: 10cqw 11cqw 8cqw;
+  background: url("/assets/hub/plaque.png") center / 104% 118% no-repeat;
 }
-:is(.title-right-showcase, .arena-showcase-col) .active-deck-plaque::before {
+.arena-showcase-col .active-deck-plaque::before {
   content: "";
   position: absolute;
   inset: 0 2px 2px;
@@ -651,13 +577,24 @@ html, body {
   background: linear-gradient(155deg,#b67028,#ffe097 48%,#d98c2d 87%);
   box-shadow: inset 0 0 0 2px #e2b360,inset 0 0 0 3px #754019;
 }
-.title-right-showcase .ace-card-stage::before,
-.title-right-showcase .active-deck-plaque::before {
-  background: var(--stone);
-  box-shadow: inset 0 0 0 2px #3c2412,inset 0 0 0 4px #d6ab6e99,inset 0 0 16px 6px #0e0805;
+.title-right-showcase .ace-card-stage {
+  position: relative;
+  width: 100%;
+  padding: 26cqw 9.5cqw 10cqw;
+  filter: none;
+  isolation: isolate;
 }
+.title-right-showcase .ace-card-stage::after {
+  content: "";
+  position: absolute;
+  inset: -1% -7% -1%;
+  pointer-events: none;
+  z-index: 1;
+  background: url("/assets/hub/frame.png") center / 100% 100% no-repeat;
+}
+.title-right-showcase .ace-card-stage .ygo-scan-card.size-showcase { outline: none; }
 @media (prefers-reduced-motion: reduce) {
-  .title-screen .mb-face { transition: none; transform: none; }
+  .title-screen .title-menu-stack .menu-blade .mb-face { transition: none; transform: none; }
 }
 
 .ace-card-stage {

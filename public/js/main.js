@@ -400,7 +400,7 @@ function renderTitleMenu(root, ctx) {
       <!-- Left Brand Emblem & Angled Menu Blades -->
       <div class="title-left-column">
         <h1 class="game-logo-lockup">
-          <img src="/assets/ultimate_masters.svg" width="418" height="216" alt="Yu-Gi-Oh! Ultimate Masters" />
+          <img src="/assets/hub/logo.png" width="1729" height="910" alt="Yu-Gi-Oh! Ultimate Masters" />
           <span class="logo-sub">
             World Championship <span class="logo-era">${escapeHtml(formatRulesetShort(ctx.profile.settings?.ruleset || "AUTO"))}</span>
           </span>
