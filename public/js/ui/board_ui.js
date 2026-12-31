@@ -30,6 +30,7 @@ import { synthesizeBossSideDeck, computeAiSideSwap, decideAiTurnOrder, createBan
 import { runCoinTossAndTurnChoiceOverlay, runSideDeckOverlay } from "./match_overlays.js";
 import { openGameModal, openConfirmModal } from "./ui_kit.js";
 import { AtemTagController, checkAtemAwakening, isAtemTagAllowed } from "../engine/atem_tag.js";
+import { openDuelSettings } from "./duel_settings.js";
 import { mountArenaTheme, resolveArenaTheme } from "./arena_theme.js";
 import { ThreeArena, summonForce } from "./three_arena.js";
 import { createHdCard, renderCardInspector, createInspectorHover, scrollInspectorDescription, artCropUrl, artFullUrl, escapeHtml, createGlitchAvatarHtml, SVG_ICONS } from "./card_render.js";
@@ -302,7 +303,7 @@ export function startDuelScreen(root, ctx, config) {
 function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCallbacks) {
   const { byId, resolveCard, resolveList, profile, saveProfile, onExit } = ctx;
   const { mode, cpuOpponent, puzzle, playerDeck } = config;
-  const theme = resolveArenaTheme(cpuOpponent, mode, profile.settings?.arenaMode);
+  let theme = resolveArenaTheme(cpuOpponent, mode, profile.settings?.arenaMode);
 
   let destroyed = false;
   let aiTimer = null;
@@ -614,7 +615,7 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
               }BO3 G${series.gameNumber} &bull; <strong>${series.wins[0]} – ${series.wins[1]}</strong></span>`
             : ""
         }
-        <button id="btn-duel-bgm" type="button" class="blade-btn blade-dark btn-xs" aria-label="Background music"></button>
+        <button id="btn-duel-settings" type="button" class="blade-btn blade-dark btn-xs" aria-haspopup="dialog">SETTINGS</button>
         ${isSpectate ? `<button id="btn-camera" class="blade-btn blade-dark btn-xs" aria-pressed="${cinema}" title="Follow summons and attacks or keep the full board in view">CAM: ${cinema ? "CINEMA" : "BOARD"}</button>
         <button id="btn-ai-pause" class="blade-btn blade-dark btn-xs" title="Pause / Resume AI Duel">PAUSE</button>` : ""}
         <button id="btn-ai-speed" class="blade-btn blade-dark btn-xs" title="Cycle CPU &amp; action animation speed">SPEED: ${escapeHtml((profile.settings?.aiSpeed || "normal").toUpperCase())}</button>
@@ -763,7 +764,7 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
 
   // Initialize True WebGL 3D Duel Arena + Optional Duel FX Overlay
   const duelViewport = root.querySelector("#duel-viewport");
-  const stopBackdrop = mountArenaTheme(duelViewport, theme);
+  let stopBackdrop = mountArenaTheme(duelViewport, theme);
   const arenaHost = root.querySelector("#three-canvas-host");
   function viewportToLocalPt(vx, vy) {
     if (!duelViewport) return { x: vx, y: vy };
@@ -1020,6 +1021,7 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
       duelFX = new window.YugiohDuelFX(duelViewport, {
         renderVictory: createVictoryRenderer(),
         sfx: !sfx.muted,
+        getSfxOutput: () => sfx.getEffectsOutput(),
         slowMo: false,
         zIndex: 90,
       });
@@ -1105,37 +1107,23 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
       maybeScheduleAi();
     }
   });
-  const bgmButton = root.querySelector("#btn-duel-bgm");
-  function syncDuelBgmUi(st = null) {
-    const enabled = profile.settings?.duelBgm !== false;
-    bgmButton.textContent = enabled ? "BGM: ON" : "BGM: OFF";
-    bgmButton.setAttribute("aria-pressed", String(enabled));
-    if (!enabled) {
-      bgmButton.title = "Toggle dynamic duel BGM (Battle / Keycard / Climax)";
-    } else if (sfx.muted) {
-      bgmButton.title = "Game audio is muted";
-    } else if (st?.label) {
-      bgmButton.title = `Playing: ${st.label}`;
-    } else {
-      bgmButton.title = "Dynamic duel BGM (Battle / Keycard / Climax)";
-    }
-  }
-  const prevBgmListener = bgm.onStateChange;
-  bgm.onStateChange = (st) => {
-    if (!destroyed) syncDuelBgmUi(st);
-  };
+  let settingsModal;
   bgm.setVolume(profile.settings?.musicVolume ?? 0.45);
   bgm.setEnabled(profile.settings?.duelBgm !== false);
   bgm.startDuel(matchRule.effectiveRuleset, config);
-  syncDuelBgmUi();
-  bgmButton.addEventListener("click", async () => {
-    profile.settings ??= {};
-    const nextEnabled = !(profile.settings.duelBgm !== false);
-    profile.settings.duelBgm = nextEnabled;
-    bgm.setEnabled(nextEnabled);
-    syncDuelBgmUi();
+  root.querySelector("#btn-duel-settings").addEventListener("click", () => {
     sfx.click();
-    await saveProfile();
+    settingsModal = openDuelSettings(profile, saveProfile, (modeChoice) => {
+      theme = resolveArenaTheme(cpuOpponent, mode, modeChoice);
+      stopBackdrop?.();
+      delete duelViewport.dataset.arena;
+      for (const key of ["--arena-backdrop", "--arena-portrait", "--arena-mask"]) {
+        duelViewport.style.removeProperty(key);
+      }
+      stopBackdrop = mountArenaTheme(duelViewport, theme);
+      arena.setArenaTheme(theme, stopBackdrop?.paint);
+      syncOppStageAnchors();
+    });
   });
 
   root.querySelector("#btn-ai-speed")?.addEventListener("click", async (e) => {
@@ -1653,7 +1641,7 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
   function cleanup() {
     destroyed = true;
     stopBackdrop?.();
-    bgm.onStateChange = prevBgmListener || null;
+    settingsModal?.close({ restoreFocus: false });
     bgm.fadeOutDuel(420);
     if (aiTimer) clearTimeout(aiTimer);
     if (aiFrameRaf) cancelAnimationFrame(aiFrameRaf);

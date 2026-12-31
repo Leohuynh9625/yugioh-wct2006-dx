@@ -2717,12 +2717,10 @@ html, body {
   gap: 8px;
 }
 
-#btn-duel-bgm { min-width: 84px; }
-#btn-duel-bgm[aria-pressed="true"] {
-  --edge-paint: #75f5ff;
-  --face-paint: linear-gradient(155deg,#15566a,#091b30);
-  color: #93f7ff;
-}
+#btn-duel-settings { min-width: 84px; }
+.duel-settings .setting-row { flex-direction: column; gap: 10px; }
+.duel-settings .game-tab-strip button.gtab { flex: 1 1 auto; }
+.duel-settings .setting-row h4 { margin: 0; }
 #btn-chain-mode.chain-mode-on {
   --edge-paint: #f5c84c;
   --face-paint: linear-gradient(155deg,#704719,#302111);

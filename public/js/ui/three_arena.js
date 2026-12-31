@@ -192,7 +192,8 @@ export class ThreeArena {
     this.hoveredKey = null;
 
     this._buildLights();
-    this._buildTable();
+    this.tables = new Map();
+    this.setArenaTheme(callbacks.arenaTheme, callbacks.paintBackdrop);
     this.fieldArt = new FieldArt(this.scene, url => this._loadTexture(url));
     this._buildZones();
     this._bindEvents();
@@ -254,7 +255,21 @@ export class ThreeArena {
     }
   }
 
-  _buildTable() {
+  setArenaTheme(theme, paintBackdrop) {
+    this.callbacks.arenaTheme = theme;
+    this.callbacks.paintBackdrop = paintBackdrop;
+    // A duel only needs the classic table and its opponent's table.
+    const key = theme?.id ?? null;
+    if (!this.tables.has(key)) {
+      const group = new THREE.Group();
+      this.tables.set(key, group);
+      this.scene.add(group);
+      this._buildTable(group);
+    }
+    for (const [id, table] of this.tables) table.visible = id === key;
+  }
+
+  _buildTable(parent = this.scene) {
     const theme = this.callbacks.arenaTheme;
     const classic = "/assets/playmat_arena.png";
     const topMat = new THREE.MeshStandardMaterial({
@@ -275,11 +290,11 @@ export class ThreeArena {
     const table = new THREE.Mesh(tableGeo, [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]);
     table.position.set(0, -0.25, 0);
     table.receiveShadow = true;
-    this.scene.add(table);
+    parent.add(table);
 
     if (theme) {
       const rim = buildArenaRim(tableGeo.parameters, theme.rim);
-      this.scene.add(rim);
+      parent.add(rim);
       const url = theme.frame;
       if (!url) return;
       const texture = this.texLoader.load(url, (map) => {
@@ -288,7 +303,7 @@ export class ThreeArena {
         map.anisotropy = this.maxAniso;
         // Replace only the top four bands after loading. Keep the side glow.
         rim.geometry.setDrawRange(4 * 4 * 6, Infinity);
-        this.scene.add(buildArenaFrame(tableGeo.parameters, map, theme.frameInset));
+        parent.add(buildArenaFrame(tableGeo.parameters, map, theme.frameInset));
       });
       this.texCache.set(url, texture);
       return;
@@ -298,7 +313,7 @@ export class ThreeArena {
     const rimMat = new THREE.LineBasicMaterial({ color: 0xd4af37, transparent: true, opacity: 0.55 });
     const rim = new THREE.LineSegments(rimGeo, rimMat);
     rim.position.set(0, -0.25, 0);
-    this.scene.add(rim);
+    parent.add(rim);
   }
 
   _buildZones() {

@@ -84,7 +84,8 @@
     }
   };
 
-  function createAudioFX() {
+  function createAudioFX(getSfxOutput) {
+    let output = null;
     let ac = null;
     let noiseBuffer = null;
     let enabled = true;
@@ -94,7 +95,10 @@
       if (!AudioCtx) return null;
       if (!ac) {
         try {
-          ac = new AudioCtx();
+          output = getSfxOutput?.();
+          if (getSfxOutput && !output) return null;
+          ac = output ? output.context : new AudioCtx();
+          output ??= ac.destination;
           const len = ac.sampleRate * 1.4;
           noiseBuffer = ac.createBuffer(1, len, ac.sampleRate);
           const data = noiseBuffer.getChannelData(0);
@@ -126,7 +130,7 @@
       gain.gain.linearRampToValueAtTime(vol, t0 + 0.008);
       gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
       osc.connect(gain);
-      gain.connect(ctxA.destination);
+      gain.connect(output);
       osc.start(t0);
       osc.stop(t0 + dur + 0.02);
     }
@@ -146,7 +150,7 @@
       gain.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
       src.connect(filter);
       filter.connect(gain);
-      gain.connect(ctxA.destination);
+      gain.connect(output);
       src.start(t0);
       src.stop(t0 + dur + 0.02);
     }
@@ -354,7 +358,7 @@
         zIndex: 900,
       }, options);
 
-      this.audio = createAudioFX();
+      this.audio = createAudioFX(this.options.getSfxOutput);
       this.audio.enabled = !!this.options.sfx;
       this.slowMo = !!this.options.slowMo;
 

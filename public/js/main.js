@@ -3,7 +3,7 @@
  * Zero web-dashboard navbars, zero raw <select> chrome, zero emojis.
  */
 
-import { ARENA_MODES, arenaMode } from "./ui/arena_theme.js";
+import { arenaControls, musicControls, sfxControls, bindDuelSettings } from "./ui/duel_settings.js";
 import { prepareIntro } from "./ui/intro.js";
 import { gameHeader } from "./ui/game_header.js";
 import { arenaReports, mountArenaReports } from "./ui/arena_report.js";
@@ -1272,7 +1272,6 @@ function renderAiArena(root, ctx) {
 
 function renderSettings(root, ctx) {
   const icon = (path) => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
-  const activeArenaMode = arenaMode(ctx.profile.settings?.arenaMode);
   const activeRulesetPref = ctx.profile.settings?.ruleset || "AUTO";
   const activeBanlist = ctx.profile.settings?.banlist || "TCG";
   const tcgName = ctx.banlist?.lists?.TCG?.name || "Not loaded";
@@ -1325,9 +1324,7 @@ function renderSettings(root, ctx) {
               <h4>${icon("M3 7l9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4")}DUEL ARENA</h4>
               <p>Auto follows the boss and your motion settings. Classic restores the original board. Static skips video. Animated plays video when available.</p>
             </div>
-            <div class="game-tab-strip" role="group" aria-label="Duel arena">
-              ${ARENA_MODES.map(value => `<button type="button" class="gtab ${activeArenaMode === value ? "active" : ""}" data-arena-mode="${value}" aria-pressed="${activeArenaMode === value}">${value}</button>`).join("")}
-            </div>
+            ${arenaControls(ctx.profile.settings)}
           </div>
 
           <div class="setting-row">
@@ -1347,22 +1344,15 @@ function renderSettings(root, ctx) {
               <h4>${icon("M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0M21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0")}BACKGROUND MUSIC</h4>
               <p id="bgm-status-line">Keep it at 45% or 70% for the best experience.</p>
             </div>
-            <div class="game-tab-strip">
-              ${(() => {
-                const mv = ctx.profile.settings?.duelBgm === false ? 0 : (ctx.profile.settings?.musicVolume ?? 0.45);
-                const opts = [
-                  [0, "OFF"],
-                  [0.25, "25%"],
-                  [0.45, "45%"],
-                  [0.7, "70%"],
-                  [1.0, "100%"],
-                ];
-                return opts.map(([val, lbl]) => {
-                  const isAct = val === 0 ? mv <= 0.001 : Math.abs(mv - val) < 0.08;
-                  return `<button class="gtab ${isAct ? "active" : ""}" data-bgmvol="${val}">${lbl}</button>`;
-                }).join("");
-              })()}
+            ${musicControls(ctx.profile.settings)}
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <h4>${icon("M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14")}SOUND EFFECTS (SFX)</h4>
+              <p>Adjust menu clicks, card sounds and duel effects.</p>
             </div>
+            ${sfxControls(ctx.profile.settings)}
           </div>
 
           <div class="setting-row">
@@ -1590,16 +1580,7 @@ function renderSettings(root, ctx) {
     });
   });
 
-  const arenaButtons = root.querySelectorAll("[data-arena-mode]");
-  arenaButtons.forEach(btn => btn.addEventListener("click", async () => {
-    sfx.click();
-    ctx.profile.settings.arenaMode = btn.dataset.arenaMode;
-    for (const option of arenaButtons) {
-      option.classList.toggle("active", option === btn);
-      option.setAttribute("aria-pressed", String(option === btn));
-    }
-    await saveProfile();
-  }));
+  bindDuelSettings(root, ctx.profile, saveProfile);
 
   root.querySelectorAll("[data-speed]").forEach((btn) => {
     btn.addEventListener("click", async () => {
@@ -1607,26 +1588,6 @@ function renderSettings(root, ctx) {
       root.querySelectorAll("[data-speed]").forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
       ctx.profile.settings.aiSpeed = btn.dataset.speed;
-      await saveProfile();
-    });
-  });
-
-  root.querySelectorAll("[data-bgmvol]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      const val = Number(btn.dataset.bgmvol);
-      root.querySelectorAll("[data-bgmvol]").forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
-      ctx.profile.settings ??= {};
-      if (val <= 0.001) {
-        ctx.profile.settings.duelBgm = false;
-        bgm.setEnabled(false);
-      } else {
-        ctx.profile.settings.duelBgm = true;
-        ctx.profile.settings.musicVolume = val;
-        bgm.setVolume(val);
-        bgm.setEnabled(true);
-      }
-      sfx.click();
       await saveProfile();
     });
   });
@@ -1772,6 +1733,7 @@ async function boot() {
     await saveProfile();
   }
 
+  sfx.setVolume(state.profile.settings?.sfxVolume ?? 0.65);
   sfx.setMuted(state.profile.settings?.muted);
   bgm.setVolume(state.profile.settings?.musicVolume ?? 0.45);
   bgm.setEnabled(state.profile.settings?.duelBgm !== false);

@@ -142,6 +142,11 @@ class SoundEngine {
     if (this.sfxBus) this.sfxBus.gain.setTargetAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime, .005);
   }
 
+  getEffectsOutput() {
+    const ctx = this._ensureCtx();
+    return ctx ? this._output(ctx) : null;
+  }
+
   _output(ctx) {
     if (!this.sfxBus) {
       this.sfxBus = ctx.createGain();
