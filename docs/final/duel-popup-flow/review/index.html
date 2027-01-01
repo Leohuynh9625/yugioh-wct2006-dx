@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<title>Duel Popup / Decision UI · Flow Review</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #14110e; color: #f3ead8; font: 14px/1.55 "Segoe UI", sans-serif; padding: 24px 32px 48px; }
+  h1 { font-size: 21px; color: #f6d58b; margin-bottom: 6px; }
+  h2 { font-size: 16px; color: #f6d58b; margin: 26px 0 10px; border-bottom: 1px solid #85613c55; padding-bottom: 6px; }
+  p { color: #cfc3ab; margin-bottom: 10px; max-width: 1120px; }
+  code { background: #26201a; color: #ffe6a8; padding: 1px 5px; border-radius: 3px; font-size: 12.5px; }
+  .preview { width: 100%; max-width: 1440px; display: block; border: 1px solid #85613c66; margin-bottom: 10px; }
+  .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 16px; margin-bottom: 10px; }
+  .meta { font-size: 12.5px; color: #cfc3ab; margin-top: 4px; }
+</style>
+</head>
+<body>
+  <h1>Final Overhaul · Duel Popup / Decision UI (<code>#duel-prompt-tray</code>) · 0 credits</h1>
+  <p>Tái sử dụng <code>tournament-slab.png</code> (xuất bản bán trong suốt <code>duel-tray-frame.png</code>: viền đồng <code>alpha=255</code>, lòng đá <code>alpha=212</code> / <code>83.1%</code>, ZERO blur), <code>options/btn-gold.png</code>, <code>options/btn-dark.png</code> và <code>btn-danger.png</code>. Tạo thêm đúng 2 icon tối giản bằng Google Flow (<code>Nano Banana 3</code>, <code>2K</code>, <code>0 credits</code>): <code>icon-pos-atk.png</code> &amp; <code>icon-pos-def.png</code>. Chưa sửa <code>public/</code>, chưa chạm <code>data/player_profile.json</code>, chưa commit.</p>
+
+  <h2>1 · Battle Position (ưu tiên 1) · 1600×940 &amp; 1120×720</h2>
+  <div class="pair">
+    <div><img class="preview" src="preview-01-position-1600x940.jpg" alt="" /><div class="meta">1600×940</div></div>
+    <div><img class="preview" src="preview-01-position-1120x720.jpg" alt="" /><div class="meta">1120×720</div></div>
+  </div>
+
+  <h2>2 · Chain Response (ưu tiên 2) · 1600×940 &amp; 1120×720</h2>
+  <div class="pair">
+    <div><img class="preview" src="preview-02-chain-1600x940.jpg" alt="" /><div class="meta">1600×940</div></div>
+    <div><img class="preview" src="preview-02-chain-1120x720.jpg" alt="" /><div class="meta">1120×720</div></div>
+  </div>
+
+  <h2>3 · Trigger Effect / Yes-No (mô tả dài) · 1600×940 &amp; 1120×720</h2>
+  <div class="pair">
+    <div><img class="preview" src="preview-03-yesno-1600x940.jpg" alt="" /><div class="meta">1600×940</div></div>
+    <div><img class="preview" src="preview-03-yesno-1120x720.jpg" alt="" /><div class="meta">1120×720</div></div>
+  </div>
+
+  <h2>4 · Multi-Card Picker (Tribute / Fusion / Synchro / Xyz / Link Material) · 1600×940 &amp; 1120×720</h2>
+  <div class="pair">
+    <div><img class="preview" src="preview-04-picker-1600x940.jpg" alt="" /><div class="meta">1600×940</div></div>
+    <div><img class="preview" src="preview-04-picker-1120x720.jpg" alt="" /><div class="meta">1120×720</div></div>
+  </div>
+
+  <h2>5 · Declare / Announce Grid · 1600×940 &amp; 1120×720</h2>
+  <div class="pair">
+    <div><img class="preview" src="preview-05-announce-1600x940.jpg" alt="" /><div class="meta">1600×940</div></div>
+    <div><img class="preview" src="preview-05-announce-1120x720.jpg" alt="" /><div class="meta">1120×720</div></div>
+  </div>
+
+  <h2>QA tách nền, độ trong suốt &amp; đọc rõ icon 48/36/24px</h2>
+  <img class="preview" src="qa-duel-popup-assets.png" alt="" />
+</body>
+</html>

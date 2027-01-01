@@ -2,6 +2,11 @@
 setlocal
 cd /d "%~dp0"
 
+if exist "%~dp0Ultimate Masters Fanmade.exe" (
+    start "" "%~dp0Ultimate Masters Fanmade.exe"
+    exit /b 0
+)
+
 if exist "%~dp0YuGiOh_WCT2006_HD.exe" (
     start "" "%~dp0YuGiOh_WCT2006_HD.exe"
     exit /b 0

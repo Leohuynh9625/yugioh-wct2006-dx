@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Phase Bar & Frameless Phase Splash Mockup</title>
+<style>
+  @font-face {
+    font-family: "WCT Chakra Petch";
+    src: url("../../../../public/assets/fonts/chakra-petch/files/chakra-petch-latin-700-normal.woff2") format("woff2");
+    font-weight: 700;
+    font-style: normal;
+  }
+
+  :root {
+    --font-ui: "WCT Chakra Petch", "Segoe UI", system-ui, sans-serif;
+    --gold-bright: #ffe6a8;
+    --gold-warm: #d7ad68;
+    --gold-amber: #f5c451;
+    --ivory: #fff0d3;
+    --text-muted: #c8b48e;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #0d0a08;
+    color: var(--ivory);
+    font-family: var(--font-ui);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .duel-backdrop {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background:
+      linear-gradient(180deg, rgba(10, 8, 6, 0.25) 0%, rgba(10, 8, 6, 0.16) 50%, rgba(6, 5, 4, 0.54) 100%),
+      url("../../../../public/assets/arenas/egypt/background.jpg") center 40% / cover no-repeat;
+  }
+  .board-plane-wrap {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    perspective: 920px;
+    pointer-events: none;
+  }
+  .board-plane {
+    width: min(72vw, 990px);
+    aspect-ratio: 16 / 9.2;
+    transform: translateY(9vh) rotateX(46deg);
+    background: url("../../../../public/assets/arenas/egypt/board-surface.jpg") center / cover no-repeat;
+    border: 3px solid rgba(215, 173, 104, 0.6);
+    box-shadow: 0 30px 70px rgba(0, 0, 0, 0.85);
+    display: grid;
+    grid-template-rows: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
+    gap: 10px;
+    padding: 22px 66px;
+  }
+  .b-zone { border: 1.5px solid rgba(215, 173, 104, 0.26); background: rgba(14, 11, 8, 0.24); }
+
+  /* ---- FRAMELESS PHASE ANNOUNCEMENT SPLASH (pure CSS, ZERO PNG box) ---- */
+  .phase-splash {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 44%;
+    transform: translateY(-50%);
+    height: clamp(72px, 9.5vh, 96px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    background: linear-gradient(90deg, transparent 0%, rgba(16, 12, 8, 0.56) 24%, rgba(16, 12, 8, 0.72) 50%, rgba(16, 12, 8, 0.56) 76%, transparent 100%);
+  }
+  .phase-splash::before,
+  .phase-splash::after {
+    content: "";
+    position: absolute;
+    left: 10%;
+    right: 10%;
+    height: 1.5px;
+    background: linear-gradient(90deg, transparent 0%, rgba(215, 173, 104, 0.4) 22%, rgba(255, 228, 152, 0.92) 50%, rgba(215, 173, 104, 0.4) 78%, transparent 100%);
+    box-shadow: 0 0 12px rgba(245, 196, 81, 0.55);
+  }
+  .phase-splash::before { top: 0; }
+  .phase-splash::after { bottom: 0; }
+  .phase-splash-text {
+    font: 700 clamp(30px, 4.4vh, 46px) / 1 var(--font-ui);
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--gold-bright);
+    text-shadow:
+      0 2px 0 #5b3714,
+      0 0 18px rgba(245, 196, 81, 0.72),
+      0 0 42px rgba(245, 196, 81, 0.34),
+      0 6px 16px rgba(0, 0, 0, 0.95);
+    padding-left: 0.22em;
+  }
+
+  /* ---- NEW RIGHT-SIDE PHASE BAR STACK (.phase-orb-cluster) ---- */
+  .phase-orb-cluster {
+    position: absolute;
+    right: clamp(14px, 1.5vw, 22px);
+    top: 46%;
+    transform: translateY(-50%);
+    width: clamp(192px, 15vw, 228px);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    z-index: 20;
+    filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.8));
+  }
+
+  /* Slim reusable plate (phase-bar-plate.png, 3628×533) */
+  .pb-turn {
+    height: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font: 700 12px / 1 var(--font-ui);
+    letter-spacing: 0.16em;
+    color: var(--gold-bright);
+    text-shadow: 0 1px 3px #000;
+    background: url("phase-bar-plate.png") center / 100% 100% no-repeat;
+  }
+  .pb-track {
+    height: 30px;
+    padding: 0 7px;
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    align-items: center;
+    background: url("phase-bar-plate.png") center / 100% 100% no-repeat;
+  }
+  .pb-track span {
+    height: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font: 700 11px / 1 var(--font-ui);
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+    border-radius: 2px;
+  }
+  .pb-track span.current {
+    background: linear-gradient(180deg, #ffeaad, #d7a648);
+    color: #241404;
+    box-shadow: 0 0 8px rgba(245, 196, 81, 0.55);
+  }
+
+  /* Prominent double-beveled display plaque (phase-display-frame.png, 3690×836) */
+  .pb-display {
+    height: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    background: url("phase-display-frame.png") center / 100% 100% no-repeat;
+    padding: 0 14px;
+  }
+  .pb-display-lbl {
+    font: 700 10px / 1 var(--font-ui);
+    letter-spacing: 0.12em;
+    color: var(--gold-warm);
+  }
+  .pb-display-val {
+    font: 700 16px / 1 var(--font-ui);
+    letter-spacing: 0.08em;
+    color: var(--ivory);
+    text-shadow: 0 1px 4px #000;
+  }
+
+  /* Reused 3-slice DX Egyptian action buttons */
+  .pb-btn {
+    width: 100%;
+    height: 38px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-style: solid;
+    border-color: transparent;
+    background: transparent;
+    font: 700 12px / 1 var(--font-ui);
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .pb-btn-gold {
+    border-width: 0 18px;
+    border-image: url("../../../../public/assets/options/btn-gold.png") 0 150 fill / 0 18px stretch;
+    color: #241404;
+    text-shadow: 0 1px 0 rgba(255, 240, 195, 0.55);
+  }
+  .pb-btn-dark {
+    border-width: 0 18px;
+    border-image: url("../../../../public/assets/options/btn-dark.png") 0 140 fill / 0 18px stretch;
+    color: var(--ivory);
+    text-shadow: 0 1px 3px #000;
+  }
+
+  .sim-note {
+    position: absolute;
+    top: 12px;
+    left: 16px;
+    padding: 4px 10px;
+    background: rgba(12, 10, 8, 0.68);
+    border: 1px solid rgba(215, 173, 104, 0.25);
+    font: 600 10.5px / 1 "Segoe UI", sans-serif;
+    color: #c8b48e;
+  }
+
+  @media (max-width: 1200px), (max-height: 760px) {
+    .phase-orb-cluster { width: 184px; gap: 5px; }
+    .pb-turn, .pb-track { height: 27px; }
+    .pb-display { height: 42px; }
+    .pb-display-val { font-size: 14px; }
+    .pb-btn { height: 34px; font-size: 11px; }
+  }
+</style>
+</head>
+<body>
+<div class="duel-backdrop">
+  <div class="sim-note">Phase Bar (2 asset mới) + Frameless Phase Announcement Splash (pure CSS, 0 PNG)</div>
+  <div class="board-plane-wrap">
+    <div class="board-plane">
+      <div class="b-zone"></div><div class="b-zone"></div><div class="b-zone"></div><div class="b-zone"></div><div class="b-zone"></div>
+      <div class="b-zone"></div><div class="b-zone"></div><div class="b-zone"></div><div class="b-zone"></div><div class="b-zone"></div>
+      <div class="b-zone"></div><div class="b-zone"></div><div class="b-zone"></div><div class="b-zone"></div><div class="b-zone"></div>
+      <div class="b-zone"></div><div class="b-zone"></div><div class="b-zone"></div><div class="b-zone"></div><div class="b-zone"></div>
+    </div>
+  </div>
+
+  <!-- Frameless Phase Announcement -->
+  <div class="phase-splash">
+    <span class="phase-splash-text">MAIN PHASE 1</span>
+  </div>
+
+  <!-- Right-side Phase Bar Stack -->
+  <aside class="phase-orb-cluster">
+    <div class="pb-turn">TURN 02</div>
+    <div class="pb-track">
+      <span>D</span><span>S</span><span class="current">M1</span><span>B</span><span>M2</span><span>E</span>
+    </div>
+    <div class="pb-display">
+      <span class="pb-display-lbl">PHASE</span>
+      <strong class="pb-display-val">MAIN 1</strong>
+    </div>
+    <button type="button" class="pb-btn pb-btn-gold">BATTLE PHASE</button>
+    <button type="button" class="pb-btn pb-btn-dark">END TURN</button>
+  </aside>
+</div>
+</body>
+</html>

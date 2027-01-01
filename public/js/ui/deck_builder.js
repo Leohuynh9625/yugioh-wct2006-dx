@@ -100,7 +100,6 @@ export function renderDeckBuilder(root, ctx) {
   let filterFrame = "ALL";
   let filterAttr = "ALL";
   let filterOwnedOnly = !profile.sandboxUnlockAll;
-  let filterBanlistOnly = false;
   let filterUnreleasedOnly = false;
   let page = 0;
   const PAGE_SIZE = 32;
@@ -133,23 +132,11 @@ export function renderDeckBuilder(root, ctx) {
             </div>
             <div class="trunk-toolbar-row">
               <input id="trunk-search" class="game-input trunk-search-input" type="text" placeholder="Search card name or effect text..." />
-              <div class="ban-split-wrap" id="ban-split-wrap">
-                <div id="btn-banlist-unified" class="gtab gtab-ban-unified" role="group">
-                  <span id="btn-banlist-filter" class="ban-uni-main" title="Filter Forbidden &amp; Limited cards">
-                    <span class="gtab-ban-ico">${BAN_FORBIDDEN_SVG}</span>
-                    <span id="ban-filter-text">BAN / LIM</span>
-                  </span>
-                  <span class="ban-uni-sep"></span>
-                  <span id="btn-banlist-mode" class="ban-uni-mode" title="Switch Banlist Format (TCG / OCG / OFF)">
-                    <span id="ban-mode-label">${escapeHtml(initialBanMode)}</span><span class="ban-caret">▾</span>
-                  </span>
-                </div>
-                <div id="ban-mode-menu" class="ban-mode-menu hidden">
-                  <button type="button" class="ban-mode-opt" data-bmode="TCG"><strong>TCG</strong><span>${escapeHtml(tcgLabel)}</span></button>
-                  <button type="button" class="ban-mode-opt" data-bmode="OCG"><strong>OCG</strong><span>${escapeHtml(ocgLabel)}</span></button>
-                  <button type="button" class="ban-mode-opt" data-bmode="OFF"><strong>OFF</strong><span>Unlimited</span></button>
-                </div>
-              </div>
+              <button id="btn-banlist-cycle" type="button" class="gtab gtab-ban-cycle" title="Click to switch Banlist format (TCG / OCG / OFF)">
+                <span class="gtab-ban-ico">${BAN_FORBIDDEN_SVG}</span>
+                <span>BANLIST:</span>
+                <strong id="ban-mode-label">${escapeHtml(initialBanMode)}</strong>
+              </button>
               ${showUnreleasedFilter ? `
                 <button id="btn-unreleased-filter" class="gtab gtab-unreleased-filter" type="button" title="Filter Unreleased / Pre-release cards">
                   <span class="gtab-unrel-ico">?</span> UNRELEASED (${unreleasedCardCount})
@@ -452,8 +439,7 @@ export function renderDeckBuilder(root, ctx) {
   }
   bindGridPaging(gridEl, changePage, {
     fixed: true, // All 32 cards fit in four fixed rows.
-    blocked: () => skinPopoverCard || document.querySelector("#modal-root > *") ||
-      banModeMenu?.classList.contains("hidden") === false,
+    blocked: () => skinPopoverCard || document.querySelector("#modal-root > *"),
     onShiftWheel: ev => scrollInspectorDescription(inspEl, ev),
   });
   document.addEventListener("mousedown", onDocMouseDown);
@@ -550,7 +536,7 @@ export function renderDeckBuilder(root, ctx) {
     const activeBan = getActiveBanlist();
     const banLimit = getCardBanLimit(card);
     if (banLimit === 0) {
-      notify(`"${card.name}" is Forbidden under ${activeBan.name}. Switch Banlist to OFF in Options to allow.`, "error");
+      notify(`"${card.name}" is Forbidden under ${activeBan.name}. Switch Banlist to OFF to allow.`, "error");
       return;
     }
     if (cur >= banLimit) {
@@ -674,7 +660,6 @@ export function renderDeckBuilder(root, ctx) {
     filtered = cards.filter((c) => {
       if (c.isToken || c.frameType === "token") return false;
       if (filterOwnedOnly && (profile.ownedCards?.[c.id] || 0) <= 0) return false;
-      if (filterBanlistOnly && getCardBanLimit(c) >= 3) return false;
       if (filterUnreleasedOnly && !isUnreleasedCard(c)) return false;
       if (filterFrame === "MONSTER" && (!["normal", "effect", "ritual", "pendulum"].includes(c.frameType))) return false;
       if (filterFrame === "FUSION" && c.frameType !== "fusion") return false;
@@ -696,10 +681,6 @@ export function renderDeckBuilder(root, ctx) {
       }
       return true;
     });
-
-    if (filterBanlistOnly) {
-      filtered.sort((a, b) => getCardBanLimit(a) - getCardBanLimit(b));
-    }
 
     const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
     page = Math.max(0, Math.min(page, totalPages - 1));
@@ -1427,111 +1408,55 @@ export function renderDeckBuilder(root, ctx) {
   });
   const ownedTabs = root.querySelectorAll("#owned-mode-tabs [data-owned-mode]");
   const unreleasedBtn = root.querySelector("#btn-unreleased-filter");
-  let beforeBanFilter = null;
 
   function syncPoolTabs() {
     ownedTabs.forEach(btn => btn.classList.toggle("active", btn.dataset.ownedMode === (filterOwnedOnly ? "owned" : "all")));
     unreleasedBtn?.classList.toggle("active", filterUnreleasedOnly);
   }
 
-  function setBanFilter(enabled) {
-    // Match Gallery's full card pool without changing ownership or deck limits.
-    if (enabled) {
-      beforeBanFilter ??= { owned: filterOwnedOnly, unreleased: filterUnreleasedOnly };
-      filterOwnedOnly = false;
-      filterUnreleasedOnly = false;
-    } else if (beforeBanFilter) {
-      filterOwnedOnly = beforeBanFilter.owned;
-      filterUnreleasedOnly = beforeBanFilter.unreleased;
-      beforeBanFilter = null;
-    }
-    filterBanlistOnly = enabled;
-    syncPoolTabs();
-    syncBanlistControlUi();
-    page = 0;
-    renderGrid();
-  }
-
   ownedTabs.forEach((btn) => {
     btn.addEventListener("click", () => {
       sfx.click();
       filterOwnedOnly = btn.dataset.ownedMode === "owned";
-      beforeBanFilter = null;
       syncPoolTabs();
       page = 0;
       renderGrid();
     });
   });
-  const banWrap = root.querySelector("#ban-split-wrap");
-  const banUnifiedBtn = root.querySelector("#btn-banlist-unified");
-  const banFilterBtn = root.querySelector("#btn-banlist-filter");
-  const banFilterText = root.querySelector("#ban-filter-text");
-  const banModeBtn = root.querySelector("#btn-banlist-mode");
+
+  const BAN_MODES = ["TCG", "OCG", "OFF"];
+  const banCycleBtn = root.querySelector("#btn-banlist-cycle");
   const banModeLabel = root.querySelector("#ban-mode-label");
-  const banModeMenu = root.querySelector("#ban-mode-menu");
 
   const syncBanlistControlUi = () => {
     const mode = getBanMode();
     const active = getActiveBanlist();
-    const cnt = active ? playableCards.filter((c) => getCardBanLimit(c) < 3).length : 0;
-    if (banFilterText) {
-      banFilterText.textContent = mode === "OFF" ? "BAN / LIM" : `BAN / LIM (${cnt})`;
-    }
-    if (banUnifiedBtn) {
-      banUnifiedBtn.classList.toggle("active", filterBanlistOnly && mode !== "OFF");
-      banUnifiedBtn.classList.toggle("is-off", mode === "OFF");
-    }
-    if (banFilterBtn) {
-      banFilterBtn.title = active
-        ? `Filter Forbidden & Limited cards (${active.name})`
-        : "Banlist is OFF — select TCG or OCG";
-    }
     if (banModeLabel) banModeLabel.textContent = mode;
-    banModeMenu?.querySelectorAll(".ban-mode-opt").forEach((b) => {
-      b.classList.toggle("active", b.dataset.bmode === mode);
-    });
+    if (banCycleBtn) {
+      banCycleBtn.classList.toggle("is-off", mode === "OFF");
+      banCycleBtn.title = active
+        ? `Banlist: ${active.name} — click to cycle TCG / OCG / OFF`
+        : "Banlist: OFF (Unlimited) — click to cycle TCG / OCG / OFF";
+    }
   };
   syncBanlistControlUi();
 
-  const onDocBanClick = (ev) => {
-    if (banWrap && !banWrap.contains(ev.target)) {
-      banModeMenu?.classList.add("hidden");
-    }
-  };
-  document.addEventListener("click", onDocBanClick);
-
-  banFilterBtn?.addEventListener("click", (e) => {
+  banCycleBtn?.addEventListener("click", async () => {
     sfx.click();
-    if (getBanMode() === "OFF") {
-      e.stopPropagation();
-      banModeMenu?.classList.toggle("hidden");
-      return;
-    }
-    setBanFilter(!filterBanlistOnly);
+    const curIdx = BAN_MODES.indexOf(getBanMode());
+    const nextMode = BAN_MODES[(curIdx + 1) % BAN_MODES.length];
+    if (!profile.settings) profile.settings = {};
+    profile.settings.banlist = nextMode;
+    syncBanlistControlUi();
+    renderDeckPanel();
+    renderGrid();
+    await saveProfile();
+    const nextLabel = nextMode === "TCG" ? tcgLabel : nextMode === "OCG" ? ocgLabel : "OFF (Unlimited)";
+    notify(`Banlist: ${nextLabel}`, "info");
   });
 
-  banModeBtn?.addEventListener("click", (e) => {
-    e.stopPropagation();
-    sfx.click();
-    banModeMenu?.classList.toggle("hidden");
-  });
-
-  banModeMenu?.querySelectorAll(".ban-mode-opt").forEach((opt) => {
-    opt.addEventListener("click", async () => {
-      sfx.click();
-      const mode = opt.dataset.bmode;
-      if (!profile.settings) profile.settings = {};
-      profile.settings.banlist = mode;
-      banModeMenu.classList.add("hidden");
-      setBanFilter(mode !== "OFF");
-      renderDeckPanel();
-      await saveProfile();
-      notify(`Banlist set to ${mode}`, "success");
-    });
-  });
   unreleasedBtn?.addEventListener("click", () => {
     sfx.click();
-    beforeBanFilter = null;
     filterUnreleasedOnly = !filterUnreleasedOnly;
     if (filterUnreleasedOnly && filterOwnedOnly) {
       const hasOwnedUnreleased = playableCards.some(
@@ -1722,7 +1647,6 @@ export function renderDeckBuilder(root, ctx) {
   return function cleanup() {
     if (searchTimer) clearTimeout(searchTimer);
     document.removeEventListener("mousedown", onDocMouseDown);
-    document.removeEventListener("click", onDocBanClick);
     window.removeEventListener("keydown", onDocKeyDown);
     closeCardSkinPopover({ restorePreview: false });
     hover.destroy();

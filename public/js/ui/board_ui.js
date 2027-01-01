@@ -589,7 +589,7 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
 
       <!-- Left Collapsible Card Detail Drawer -->
       <aside class="duel-detail-panel" id="duel-detail-panel">
-        <div class="inspector-scroll" id="duel-inspector"></div>
+        <div class="inspector-scroll studio-inspector" id="duel-inspector"></div>
         <div class="detail-btn-row">
           <button id="btn-toggle-log" class="blade-btn blade-dark btn-xs">LOG</button>
           <button id="btn-view-gy" class="blade-btn blade-dark btn-xs">GY</button>
@@ -846,6 +846,7 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
     arenaTheme: theme,
     paintBackdrop: stopBackdrop?.paint,
     ruleset: activeRuleset,
+    showZoneOutlines: profile.settings?.showZoneOutlines !== false,
     onHoverZone: (info) => {
       hover?.cancel();
       hoveredZoneInfo = info || null;
@@ -1113,17 +1114,24 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
   bgm.startDuel(matchRule.effectiveRuleset, config);
   root.querySelector("#btn-duel-settings").addEventListener("click", () => {
     sfx.click();
-    settingsModal = openDuelSettings(profile, saveProfile, (modeChoice) => {
-      theme = resolveArenaTheme(cpuOpponent, mode, modeChoice);
-      stopBackdrop?.();
-      delete duelViewport.dataset.arena;
-      for (const key of ["--arena-backdrop", "--arena-portrait", "--arena-mask"]) {
-        duelViewport.style.removeProperty(key);
+    settingsModal = openDuelSettings(
+      profile,
+      saveProfile,
+      (modeChoice) => {
+        theme = resolveArenaTheme(cpuOpponent, mode, modeChoice);
+        stopBackdrop?.();
+        delete duelViewport.dataset.arena;
+        for (const key of ["--arena-backdrop", "--arena-portrait", "--arena-mask"]) {
+          duelViewport.style.removeProperty(key);
+        }
+        stopBackdrop = mountArenaTheme(duelViewport, theme);
+        arena.setArenaTheme(theme, stopBackdrop?.paint);
+        syncOppStageAnchors();
+      },
+      (showZones) => {
+        arena.setZoneOutlinesVisible(showZones);
       }
-      stopBackdrop = mountArenaTheme(duelViewport, theme);
-      arena.setArenaTheme(theme, stopBackdrop?.paint);
-      syncOppStageAnchors();
-    });
+    );
   });
 
   root.querySelector("#btn-ai-speed")?.addEventListener("click", async (e) => {
@@ -1252,30 +1260,32 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
     const cutLayer = root.querySelector("#cutin-layer");
     if (cutLayer) cutLayer.innerHTML = "";
     const mySeq = ++cinematicSeq;
-    const durMs = 1450;
+    const durMs = 2650;
     const now = performance.now();
-    visualBusyUntil = Math.max(visualBusyUntil, now + durMs);
-    blockingCinematicUntil = Math.max(blockingCinematicUntil, now + durMs);
+    visualBusyUntil = Math.max(visualBusyUntil, now + durMs + 140);
+    blockingCinematicUntil = Math.max(blockingCinematicUntil, now + durMs + 140);
     scheduleUiUnlockRefresh();
 
     layer.innerHTML = `
       <div class="atem-takeover-cutin">
-        <div class="atem-cutin-rays"></div>
-        <div class="atem-cutin-aura"></div>
-        <div class="atem-cutin-portrait-wrap">
-          <img class="atem-cutin-portrait" src="/assets/avatars/400/yami-yugi.png" alt="Pharaoh Atem" />
+        <div class="atem-cutin-scrim"></div>
+        <div class="atem-cutin-scene">
+          <img class="atem-cutin-bg" src="/assets/duel/atem-takeover.jpg" alt="Pharaoh Atem" />
+          <div class="atem-cutin-vignette"></div>
+          <div class="atem-cutin-nameplate">
+            <div class="atem-cutin-kicker">PHARAOH ATEM // MILLENNIUM TAKEOVER</div>
+            <div class="atem-cutin-divider" aria-hidden="true"></div>
+            <div class="atem-cutin-title">IT IS MY TURN NOW.</div>
+          </div>
         </div>
-        <div class="atem-cutin-nameplate">
-          <div class="atem-cutin-kicker">PHARAOH ATEM // MILLENNIUM TAKEOVER</div>
-          <div class="atem-cutin-title">IT IS MY TURN NOW.</div>
-          <div class="atem-cutin-quote">"Stand back. From this moment on, I am taking over!"</div>
-        </div>
+        <div class="atem-cutin-beam" aria-hidden="true"></div>
+        <div class="atem-cutin-bloom" aria-hidden="true"></div>
       </div>
     `;
     const endTid = setTimeout(() => {
       calloutTimers.delete(endTid);
       if (!destroyed && cinematicSeq === mySeq && layer) layer.innerHTML = "";
-    }, durMs);
+    }, durMs + 40);
     calloutTimers.add(endTid);
     return durMs;
   }
@@ -1381,19 +1391,24 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
     }
     atemController.activate();
 
+    if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
+    if (aiFrameRaf) { cancelAnimationFrame(aiFrameRaf); aiFrameRaf = null; }
+    if (aiFrameYieldTimer) { clearTimeout(aiFrameYieldTimer); aiFrameYieldTimer = null; }
+
     sfx.pharaohAwaken?.();
     bgm.awakenAtem();
     const cutInMs = playPharaohTakeoverCutIn();
-    // Reveal the HUD after the full-screen takeover fades away.
-    const revealTimer = setTimeout(() => {
-      calloutTimers.delete(revealTimer);
-      if (!destroyed) revealAtemPortrait();
-    }, cutInMs);
-    calloutTimers.add(revealTimer);
-    showBanner("PHARAOH ATEM TAKES COMMAND! (EXHIBITION MODE — 0 DP)");
-    renderAll({ immediate: true });
-    syncOcgPromptUi();
-    maybeScheduleAi();
+    // Hold duel completely until the full light-beam reveal & fade-out finishes.
+    const resumeTimer = setTimeout(() => {
+      calloutTimers.delete(resumeTimer);
+      if (destroyed) return;
+      revealAtemPortrait();
+      showBanner("PHARAOH ATEM TAKES COMMAND! (EXHIBITION MODE — 0 DP)");
+      renderAll({ immediate: true });
+      syncOcgPromptUi();
+      maybeScheduleAi();
+    }, cutInMs + 100);
+    calloutTimers.add(resumeTimer);
   }
 
   if (atemAllowed) {
@@ -2800,7 +2815,7 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
         const attackValue = engine.activeAttack?.attackerAtk ?? engine.getStat(ev.attackerOwner, ev.attackerZone, "atk");
         const atkBeatMs = Math.round((ev.isDirect ? 760 : 240) * mul);
         scheduleVisualBeat(atkBeatMs, () => {
-          if (ev.isDirect) sfx.phaseSlash();
+          if (ev.isDirect) sfx.directDeclare();
           if (displayedBoard) {
             displayedBoard.activeAttack = {
               attackerOwner: ev.attackerOwner,
@@ -2820,6 +2835,7 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
           if (displayedBoard) displayedBoard.activeAttack = null;
           if (ev.kind === "negated") {
             pendingStrike = null;
+            sfx.negate();
             arena?.duelEffects.negate(ev, Math.round(580 * mul));
           }
           showBattleGuard(ev);
@@ -2839,6 +2855,9 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
             atk: ev.attackerAtk,
             speedMul: strike.speed,
             lethal: strike.lethal,
+            onDash: (dashMs) => {
+              if (ev.defenderZone !== null) sfx.attackDash(dashMs);
+            },
             onHit: returnMs => {
               if (strike.lethal) sfx.finalBlow(returnMs);
               else if (strike.directDamage) sfx.directHit(strike.directDamage >= 1500);
@@ -2865,7 +2884,10 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
       }
       case "chainNegated": {
         const ms = Math.round(740 * mul);
-        scheduleVisualBeat(ms, () => arena?.duelEffects.negate(ev, ms));
+        scheduleVisualBeat(ms, () => {
+          sfx.negate();
+          arena?.duelEffects.negate(ev, ms);
+        });
         break;
       }
       case "equip": {
@@ -2917,11 +2939,15 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
           if (ev.lp <= 2500) bgm.escalateDuelTier(2);
           if (lethal) {
             lethalHoldUntil = Math.max(lethalHoldUntil, performance.now() + damageMs);
-            if (burstMs > 530) chargePortrait(duelViewport, ev.side, burstDelay);
+            if (burstMs > 530) {
+              chargePortrait(duelViewport, ev.side, burstDelay);
+              sfx.portraitCharge(burstDelay);
+            }
             const tid = setTimeout(() => {
               calloutTimers.delete(tid);
               if (destroyed) return;
               burstPortrait(duelViewport, ev.side, burstMs);
+              sfx.portraitBurst();
               if (burstMs > 530) arena.shake(.45);
             }, burstDelay);
             calloutTimers.add(tid);
@@ -2960,7 +2986,7 @@ function mountSingleDuelGame(root, ctx, config, series, startingPlayer, seriesCa
         scheduleVisualBeat(Math.round(860 * mul), () => {
           hiddenVisualSlots.add(`${ev.owner}-${rName}-${ev.zone}`);
           arena?.triggerCardDestruction3D(ev.owner, rName, ev.zone, visualCard, false, 0,
-            ev.pos === "DEF", mul, () => sfx.shatter());
+            ev.pos === "DEF", mul, () => sfx.shatter(), () => sfx.preBreak());
           pushActionCallout({
             tag: "DESTROYED",
             tagClass: "ac-destroy",

@@ -3,7 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Yu-Gi-Oh! Ultimate Masters: WCT 2006 DX</title>
+  <title>Ultimate Masters Fanmade</title>
+  <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+  <link rel="icon" type="image/png" sizes="256x256" href="/assets/wct2006_hd.png" />
+  <link rel="preload" as="image" href="/assets/temple/capital.jpg" />
+  <link rel="preload" as="image" href="/assets/title_duelist.png" />
+  <link rel="preload" as="image" href="/assets/hub/logo.png" />
   <link rel="preload" as="image" href="/assets/title_bg.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -11,6 +16,7 @@
   <link rel="stylesheet" href="/css/styles.css" />
   <link rel="stylesheet" href="/css/card_gallery.css" />
   <link rel="stylesheet" href="/css/intro.css" />
+  <link rel="stylesheet" href="/css/loading.css" />
   <link rel="stylesheet" href="/css/tournament.css" />
   <link rel="stylesheet" href="/css/design_system.css" />
 </head>
@@ -28,6 +34,9 @@
             <img src="/assets/ultimate_masters.svg" alt="Yu-Gi-Oh! Ultimate Masters" draggable="false">
             <span class="intro-edition">FANMADE</span>
             <span class="intro-prompt">Press to continue</span>
+            <span class="intro-cover-progress" aria-hidden="true">
+              <span class="intro-progress-track"><span class="intro-progress-fill"></span></span>
+            </span>
           </span>
         </button>
         <article class="intro-letter" hidden aria-labelledby="intro-heading">
@@ -40,7 +49,18 @@
             <p>If this helps you unwind even a little, I’m glad I made it.</p>
             <p class="intro-signoff">Sorry for my bad English, and have fun!</p>
           </div>
-          <footer><button type="button" class="intro-enter" disabled>Loading…</button></footer>
+          <footer>
+            <div class="intro-progress-wrap" aria-live="polite">
+              <div class="intro-progress-meta">
+                <span class="intro-progress-stage">Initializing Engine</span>
+                <span class="intro-progress-pct">0%</span>
+              </div>
+              <div class="intro-progress-track">
+                <div class="intro-progress-fill"></div>
+              </div>
+            </div>
+            <button type="button" class="intro-enter" disabled>Loading…</button>
+          </footer>
         </article>
       </section>
     </main>

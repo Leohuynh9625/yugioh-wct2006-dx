@@ -5,7 +5,7 @@ cd /d "%~dp0"
 where python >nul 2>&1
 if %errorlevel% neq 0 (
     echo [ERROR] Python 3 is not installed or not in PATH.
-    echo For JS/CSS/HTML/JSON edits, you do NOT need Python: just run YuGiOh_WCT2006_HD.exe and press F5!
+    echo For JS/CSS/HTML/JSON edits, you do NOT need Python: just run "Ultimate Masters Fanmade.exe" and press F5!
     echo For server.py / desktop_app.py edits, install Python 3 and run: pip install -r requirements.txt
     pause
     exit /b 1

@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Side Deck · BO3 Exchange Mockup</title>
+<style>
+  @font-face {
+    font-family: "WCT Chakra Petch";
+    src: url("../../../../public/assets/fonts/chakra-petch/files/chakra-petch-latin-700-normal.woff2") format("woff2");
+    font-weight: 700;
+    font-style: normal;
+  }
+
+  :root {
+    --font-ui: "WCT Chakra Petch", "Segoe UI", system-ui, sans-serif;
+    --font-body: "Segoe UI", "Inter", system-ui, sans-serif;
+    --gold-bright: #ffe6a8;
+    --gold-warm: #d7ad68;
+    --gold-amber: #f5c451;
+    --bronze: #85613c;
+    --ivory: #fff0d3;
+    --text-main: #ede1ca;
+    --text-muted: #c8b48e;
+    --err-text: #ffaba0;
+    --err-border: #d9645a;
+    --ok-text: #d7e2d3;
+    --cyan-out: #7dd3fc;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #0d0a08;
+    color: var(--ivory);
+    font-family: var(--font-ui);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Shared passage.jpg background with warm dark Egyptian scrim */
+  .siding-screen {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background:
+      linear-gradient(180deg, rgba(12, 9, 7, 0.72) 0%, rgba(14, 10, 7, 0.56) 50%, rgba(8, 6, 5, 0.80) 100%),
+      radial-gradient(ellipse 80% 78% at 50% 45%, transparent 35%, rgba(6, 4, 3, 0.65) 100%),
+      url("../../../../public/assets/temple/passage.jpg") center 46% / cover no-repeat;
+  }
+
+  /* ---- TOP ACTION HEADER (temple lintel style, fixed 3-zone grid so buttons NEVER jump) ---- */
+  .siding-actions {
+    position: relative;
+    z-index: 10;
+    flex: none;
+    height: clamp(58px, 7.6vh, 68px);
+    padding: 0 clamp(14px, 1.5vw, 22px);
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: clamp(12px, 1.4vw, 20px);
+    background: #1b1612;
+    border-style: solid;
+    border-color: transparent;
+    border-width: 0;
+    border-image: url("../../../../public/assets/shared/header/lintel.png") 12 0 12 0 fill / 5px 0 5px 0 repeat stretch;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.74);
+  }
+
+  /* 3-slice beveled image buttons — preserves 45° corners cleanly at ANY width */
+  .dx-img-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
+    cursor: pointer;
+    font-family: var(--font-ui);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    height: clamp(36px, 4.8vh, 42px);
+    background: transparent;
+    border-style: solid;
+    border-color: transparent;
+    line-height: 1;
+    filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.68));
+  }
+  .dx-img-btn span {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  /* 3-slice keeps left/right chamfered end-caps crisp and never squashes corners */
+  .btn-danger-3s {
+    padding: 0 4px;
+    border-width: 0 22px;
+    border-image: url("../../../../docs/final/tournament-bracket-flow/review/btn-danger.png") 0 260 fill / 0 22px stretch;
+    color: #ffeae0;
+    font-size: clamp(11px, 0.88vw, 12.5px);
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.92);
+    min-width: 126px;
+  }
+  .btn-dark-3s {
+    padding: 0 4px;
+    border-width: 0 20px;
+    border-image: url("../../../../public/assets/options/btn-dark.png") 0 140 fill / 0 20px stretch;
+    color: var(--ivory);
+    font-size: clamp(11px, 0.88vw, 12.5px);
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.92);
+    min-width: 108px;
+  }
+  .btn-gold-3s {
+    padding: 0 8px;
+    border-width: 0 22px;
+    border-image: url("../../../../public/assets/options/btn-gold.png") 0 150 fill / 0 22px stretch;
+    color: #241404;
+    font-size: clamp(11.5px, 0.92vw, 13.5px);
+    text-shadow: 0 1px 0 rgba(255, 240, 195, 0.55);
+    min-width: 248px;
+  }
+  .btn-gold-3s:disabled {
+    filter: grayscale(0.6) brightness(0.6) drop-shadow(0 3px 6px rgba(0, 0, 0, 0.6));
+    color: #2c241b;
+    cursor: default;
+  }
+
+  /* Reserved 2-line center status box — zero vertical/horizontal jump when switching states */
+  .siding-message {
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 0 10px;
+    font: 600 clamp(11.5px, 0.86vw, 13px) / 1.25 var(--font-body);
+    color: var(--ok-text);
+    overflow: hidden;
+    text-wrap: balance;
+  }
+  .siding-message.is-invalid {
+    color: var(--err-text);
+    font-weight: 700;
+  }
+  .siding-message.is-info {
+    color: var(--gold-bright);
+  }
+  .siding-actions-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  /* ---- 3-COLUMN WORKSPACE (Inspector | Main/Extra Tray | Side Deck) ---- */
+  .siding-layout {
+    position: relative;
+    z-index: 2;
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    display: grid;
+    grid-template-columns: clamp(248px, 19.2vw, 300px) minmax(0, 1fr) clamp(248px, 22vw, 344px);
+    gap: clamp(10px, 1vw, 16px);
+    padding: clamp(10px, 1.4vh, 16px) clamp(12px, 1.3vw, 18px) clamp(12px, 1.6vh, 18px);
+    overflow: hidden;
+  }
+
+  /* ---- LEFT: DECK STUDIO INSPECTOR (reuses public/assets/deck/) ---- */
+  .studio-inspector {
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: clamp(8px, 1.1vh, 12px);
+    overflow: hidden;
+  }
+  .insp-card-frame {
+    position: relative;
+    flex: none;
+    width: 100%;
+    aspect-ratio: 624 / 875;
+    max-height: clamp(280px, 46vh, 412px);
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 7.5% 9.2% 7.5%;
+    filter: drop-shadow(0 10px 20px rgba(0, 0, 0, 0.78));
+  }
+  .insp-card-frame::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: url("../../../../public/assets/deck/inspector-card-frame.png") center / 100% 100% no-repeat;
+    pointer-events: none;
+    z-index: 2;
+  }
+  .insp-card-frame img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    position: relative;
+    z-index: 1;
+  }
+  .insp-lore-slab {
+    position: relative;
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: clamp(6px, 0.9vh, 9px);
+    padding: 20px 26px 18px;
+    background: url("../../../../public/assets/deck/inspector-info-slab.png") center / 100% 100% no-repeat;
+    filter: drop-shadow(0 10px 20px rgba(0, 0, 0, 0.78));
+    overflow: hidden;
+  }
+  .insp-name {
+    font: 700 clamp(15px, 1.25vw, 19px) / 1.16 var(--font-ui);
+    color: var(--gold-bright);
+    letter-spacing: 0.02em;
+    text-shadow: 0 1px 4px #000;
+  }
+  .insp-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    font: 700 clamp(10px, 0.78vw, 11.5px) / 1.1 var(--font-ui);
+    color: #e6d5b7;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .insp-tag {
+    padding: 2px 6px;
+    border-radius: 2px;
+    background: rgba(215, 173, 104, 0.14);
+    border: 1px solid rgba(215, 173, 104, 0.34);
+    color: var(--gold-bright);
+  }
+  .insp-stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    padding: 7px 0;
+    border-block: 1px solid rgba(215, 173, 104, 0.28);
+    font: 700 clamp(13px, 1.05vw, 16px) / 1.1 var(--font-ui);
+    color: #fff5e0;
+    font-variant-numeric: tabular-nums;
+  }
+  .insp-stats span {
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    color: var(--text-muted);
+    margin-right: 6px;
+  }
+  /* Clean flat un-bordered description per SIDE_DECK_FLOW.md */
+  .insp-desc {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    font: 400 clamp(11.5px, 0.88vw, 13px) / 1.48 var(--font-body);
+    color: #ece1cc;
+  }
+
+  /* ---- CENTER: MAIN / EXTRA DECK TRAY (reuses gallery-tray.png) ---- */
+  .siding-main-col {
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: clamp(7px, 1vh, 10px);
+    overflow: hidden;
+  }
+  .deck-zone-tabs {
+    flex: none;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .deck-zone-tab {
+    height: clamp(36px, 4.8vh, 42px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    border-style: solid;
+    border-color: transparent;
+    border-width: 0 22px;
+    background: transparent;
+    font: 700 clamp(11.5px, 0.94vw, 13.5px) / 1 var(--font-ui);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    cursor: pointer;
+    border-image: url("../../../../public/assets/options/btn-dark.png") 0 140 fill / 0 22px stretch;
+    color: var(--text-main);
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.92);
+    filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.65));
+  }
+  .deck-zone-tab strong {
+    font-size: 1.08em;
+    font-variant-numeric: tabular-nums;
+    color: var(--gold-bright);
+  }
+  .deck-zone-tab.active {
+    border-image: url("../../../../public/assets/options/btn-gold.png") 0 150 fill / 0 22px stretch;
+    color: #241404;
+    text-shadow: 0 1px 0 rgba(255, 240, 195, 0.52);
+  }
+  .deck-zone-tab.active strong { color: #2b1502; }
+  .deck-zone-tab.is-invalid {
+    filter: drop-shadow(0 0 8px rgba(217, 100, 90, 0.65)) drop-shadow(0 3px 6px rgba(0, 0, 0, 0.72));
+  }
+  .deck-zone-tab.is-invalid strong {
+    color: #7d1510;
+    background: rgba(255, 224, 218, 0.92);
+    padding: 2px 6px;
+    border-radius: 2px;
+  }
+  .deck-zone-tab:not(.active).is-invalid strong {
+    color: var(--err-text);
+    background: rgba(116, 45, 38, 0.6);
+  }
+
+  /* Main card tray using gallery-tray.png with inner padding protecting bottom row from bronze rim */
+  .gallery-tray {
+    position: relative;
+    isolation: isolate;
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    background: url("../../../../public/assets/gallery/gallery-tray.png") center / 100% 100% no-repeat;
+    padding: clamp(20px, 2.7vh, 28px) clamp(18px, 1.7vw, 26px) clamp(22px, 3vh, 30px);
+    filter: drop-shadow(0 12px 26px rgba(0, 0, 0, 0.78));
+  }
+  /* Plain stone center patch (matching card_gallery.css) so corner motifs never sit under cards */
+  .gallery-tray::before {
+    content: "";
+    position: absolute;
+    inset: 3.6% 2.1%;
+    z-index: -1;
+    background: url("../../../../public/assets/gallery/gallery-tray.png") center / 128% 154% no-repeat;
+  }
+  .siding-card-grid {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: clamp(5px, 0.55vw, 9px);
+    align-content: start;
+    padding: 6px 8px 14px 6px;
+    scrollbar-width: thin;
+    scrollbar-color: #9a783d #1b1510;
+  }
+  .siding-card-tile {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 813 / 1185;
+    cursor: pointer;
+    overflow: hidden;
+    background: #14110e;
+    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.65);
+  }
+  .siding-card-tile img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .siding-card-tile.is-hover {
+    transform: translateY(-2px) scale(1.03);
+    outline: 2px solid var(--gold-amber);
+    box-shadow: 0 0 12px rgba(245, 196, 81, 0.68);
+    z-index: 3;
+  }
+  .siding-card-tile.is-sided-in {
+    outline: 2px solid var(--gold-amber);
+    box-shadow: 0 0 10px rgba(245, 196, 81, 0.45);
+  }
+  .card-in-badge {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    padding: 2px 5px;
+    background: #f5c451;
+    color: #241404;
+    font: 700 9px / 1 var(--font-ui);
+    letter-spacing: 0.08em;
+    border-radius: 2px;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.75);
+  }
+  .siding-empty-note {
+    grid-column: 1 / -1;
+    margin: 28px auto;
+    padding: 18px 26px;
+    max-width: 420px;
+    text-align: center;
+    border: 1px dashed rgba(215, 173, 104, 0.45);
+    background: rgba(14, 12, 10, 0.48);
+    color: var(--text-muted);
+    font: 700 13px / 1.4 var(--font-ui);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  /* ---- RIGHT: SIDE DECK LIST (reuses tournament-slab.png 9-slice 275 fill) ---- */
+  .siding-side-col {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    border-style: solid;
+    border-color: transparent;
+    --slice-w: clamp(32px, 3.2vw, 44px);
+    border-width: var(--slice-w);
+    border-image-source: url("../../../../docs/final/tournament-flow/review/tournament-slab.png");
+    border-image-slice: 275 fill;
+    border-image-width: var(--slice-w);
+    border-image-repeat: stretch;
+    filter: drop-shadow(0 12px 26px rgba(0, 0, 0, 0.78));
+  }
+  .side-inner {
+    margin: calc(-1 * var(--slice-w) + 16px) calc(-1 * var(--slice-w) + 15px) calc(-1 * var(--slice-w) + 16px);
+    width: calc(100% + 2 * var(--slice-w) - 30px);
+    height: calc(100% + 2 * var(--slice-w) - 32px);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 0;
+  }
+  .deck-header-banner {
+    flex: none;
+    height: 36px;
+    padding: 0 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font: 700 clamp(11.5px, 0.92vw, 13px) / 1 var(--font-ui);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--gold-bright);
+    background: linear-gradient(180deg, rgba(64, 48, 30, 0.78), rgba(26, 20, 15, 0.86));
+    border-block: 1px solid rgba(215, 173, 104, 0.48);
+    border-inline: 1px solid rgba(215, 173, 104, 0.28);
+  }
+  .deck-header-banner strong {
+    font-variant-numeric: tabular-nums;
+    font-size: 1.08em;
+    color: var(--gold-amber);
+  }
+  .deck-header-banner.is-invalid {
+    border-color: rgba(217, 100, 90, 0.75);
+    background: linear-gradient(180deg, rgba(116, 45, 38, 0.7), rgba(44, 18, 15, 0.86));
+  }
+  .deck-header-banner.is-invalid strong {
+    color: var(--err-text);
+  }
+  .side-list-scroll {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding-right: 3px;
+    scrollbar-width: thin;
+    scrollbar-color: #9a783d #1b1510;
+  }
+
+  /* createDeckStripRow() look in Egyptian stone-bronze palette */
+  .deck-strip-row {
+    flex: none;
+    height: 36px;
+    width: 100%;
+    padding: 0 7px 0 4px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    background: linear-gradient(90deg, rgba(36, 30, 24, 0.94), rgba(20, 17, 14, 0.94));
+    border: 1px solid rgba(215, 173, 104, 0.2);
+    border-left: 3.5px solid #c5743e;
+    color: var(--ivory);
+    text-align: left;
+    font: 600 clamp(11px, 0.84vw, 12.2px) / 1 var(--font-body);
+    cursor: pointer;
+    min-width: 0;
+  }
+  .deck-strip-row.frame-effect { border-left-color: #d48244; }
+  .deck-strip-row.frame-spell { border-left-color: #16a374; }
+  .deck-strip-row.frame-trap { border-left-color: #cf3a7e; }
+  .deck-strip-row.frame-synchro { border-left-color: #e2e8f0; }
+  .deck-strip-row.frame-fusion { border-left-color: #9462f5; }
+  .deck-strip-row.frame-xyz { border-left-color: #facc15; }
+  .deck-strip-row.frame-link { border-left-color: #3b82f6; }
+  .deck-strip-row.is-out {
+    background: linear-gradient(90deg, rgba(56, 86, 104, 0.56), rgba(22, 24, 28, 0.94));
+    border-color: rgba(125, 211, 252, 0.5);
+  }
+  .strip-thumb {
+    width: 26px;
+    height: 26px;
+    flex: none;
+    overflow: hidden;
+    border: 1px solid rgba(215, 173, 104, 0.35);
+    background: #120f0d;
+  }
+  .strip-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .strip-name {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .strip-ex {
+    color: var(--gold-amber);
+    font-family: var(--font-ui);
+    font-weight: 700;
+    font-size: 0.9em;
+    margin-right: 3px;
+  }
+  .siding-out {
+    flex: none;
+    padding: 2px 5px;
+    font: 700 9.5px / 1 var(--font-ui);
+    letter-spacing: 0.06em;
+    color: var(--cyan-out);
+    background: rgba(14, 116, 144, 0.35);
+    border: 1px solid rgba(125, 211, 252, 0.45);
+    border-radius: 2px;
+  }
+  .strip-cnt {
+    flex: none;
+    font: 700 11.5px / 1 var(--font-ui);
+    color: var(--gold-bright);
+    font-variant-numeric: tabular-nums;
+    min-width: 20px;
+    text-align: right;
+  }
+  .strip-swap-btn {
+    flex: none;
+    color: var(--gold-warm);
+    font-size: 13px;
+    line-height: 1;
+    opacity: 0.9;
+  }
+  .side-empty {
+    margin: 20px 6px;
+    padding: 18px 12px;
+    text-align: center;
+    border: 1px dashed rgba(215, 173, 104, 0.36);
+    color: var(--text-muted);
+    font: 700 12px / 1.4 var(--font-ui);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  /* ---- 1120×720 COMPACT TUNING (keeps exact 3 columns, buttons NEVER shift) ---- */
+  @media (max-width: 1200px), (max-height: 760px) {
+    .siding-actions {
+      height: 58px;
+      padding: 0 10px;
+      gap: 10px;
+    }
+    .btn-danger-3s { min-width: 112px; border-width: 0 18px; border-image-width: 0 18px; font-size: 10.5px; }
+    .btn-dark-3s { min-width: 92px; border-width: 0 16px; border-image-width: 0 16px; font-size: 10.5px; }
+    .btn-gold-3s { min-width: 212px; border-width: 0 18px; border-image-width: 0 18px; font-size: 10.5px; }
+    .siding-message { height: 34px; font-size: 11px; line-height: 1.22; }
+    .siding-layout {
+      grid-template-columns: 222px minmax(0, 1fr) 246px;
+      gap: 8px;
+      padding: 8px 10px 10px;
+    }
+    .insp-card-frame { max-height: 274px; }
+    .insp-lore-slab { padding: 15px 22px 14px; gap: 5px; }
+    .insp-name { font-size: 14px; }
+    .insp-desc { font-size: 11px; line-height: 1.38; }
+    .gallery-tray { padding: 18px 14px 20px; }
+    .siding-card-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; }
+    .siding-side-col { --slice-w: 30px; }
+    .side-inner {
+      margin: calc(-1 * var(--slice-w) + 12px) calc(-1 * var(--slice-w) + 12px) calc(-1 * var(--slice-w) + 12px);
+      width: calc(100% + 2 * var(--slice-w) - 24px);
+      height: calc(100% + 2 * var(--slice-w) - 24px);
+    }
+    .deck-strip-row { height: 33px; gap: 5px; font-size: 10.8px; }
+    .strip-thumb { width: 22px; height: 22px; }
+  }
+</style>
+</head>
+<body>
+<div class="siding-screen">
+  <header class="siding-actions" aria-label="Side Deck">
+    <button type="button" class="dx-img-btn btn-danger-3s"><span>EXIT MATCH</span></button>
+    <div class="siding-message" id="status-msg" role="status">Deck counts valid. Your Game 1 deck returns after the match.</div>
+    <div class="siding-actions-right">
+      <button type="button" class="dx-img-btn btn-dark-3s"><span>&#8634; RESET</span></button>
+      <button type="button" class="dx-img-btn btn-gold-3s" id="btn-confirm"><span>CONFIRM &amp; START GAME 2</span></button>
+    </div>
+  </header>
+
+  <main class="siding-layout">
+    <!-- LEFT: DECK STUDIO INSPECTOR -->
+    <aside class="studio-inspector">
+      <div class="insp-card-frame">
+        <img id="insp-img" src="../../../../cache/full/14558127.jpg" alt="" />
+      </div>
+      <div class="insp-lore-slab">
+        <h1 class="insp-name" id="insp-name">Ash Blossom &amp; Joyous Spring</h1>
+        <div class="insp-meta" id="insp-meta">
+          <span class="insp-tag">FIRE</span>
+          <span class="insp-tag">Zombie</span>
+          <span class="insp-tag">LV 3</span>
+          <span>Tuner / Effect</span>
+        </div>
+        <div class="insp-stats" id="insp-stats">
+          <div><span>ATK</span>0</div>
+          <div><span>DEF</span>1800</div>
+        </div>
+        <p class="insp-desc" id="insp-desc">When a card or effect is activated that includes any of these effects (Quick Effect): You can discard this card; negate that effect. You can only use this effect of "Ash Blossom &amp; Joyous Spring" once per turn.</p>
+      </div>
+    </aside>
+
+    <!-- CENTER: MAIN / EXTRA TRAY -->
+    <section class="siding-main-col">
+      <div class="deck-zone-tabs">
+        <button type="button" class="deck-zone-tab active" id="tab-main">MAIN DECK <strong id="cnt-main">40 / 40</strong></button>
+        <button type="button" class="deck-zone-tab" id="tab-extra">EXTRA DECK <strong id="cnt-extra">12 / 12</strong></button>
+      </div>
+      <div class="gallery-tray">
+        <div class="siding-card-grid" id="card-grid"></div>
+      </div>
+    </section>
+
+    <!-- RIGHT: SIDE DECK LIST -->
+    <aside class="siding-side-col">
+      <div class="side-inner">
+        <div class="deck-header-banner" id="side-banner">SIDE DECK <strong id="cnt-side">15 / 15</strong></div>
+        <div class="side-list-scroll" id="side-list"></div>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<script>
+  const FULL = "../../../../cache/full/";
+  const CROP = "../../../../cache/crop/";
+  const state = new URLSearchParams(location.search).get("state") || "valid-g2";
+
+  const mainCards = [
+    "89631139","89631139","89631139","14558127","14558127","14558127","23434538","23434538",
+    "59438930","59438930","97268402","97268402","70095154","70095154","71413901","38033121",
+    "63977008","40640057","27204311","27204311","55144522","53129443","12580477","81439173",
+    "73628505","24094653","24224830","24224830","65681983","65681983","48130397","48130397",
+    "44095762","53582587","62279055","10045474","10045474","10045474","94145021","94145021"
+  ];
+  const extraCards = [
+    "44508094","73580471","5043010","90448279","60465049","44508094","73580471","5043010",
+    "90448279","60465049","44508094","73580471"
+  ];
+
+  const baseSide = [
+    { id: "27204311", name: "Nibiru, the Primal Being", frame: "effect", cnt: 3 },
+    { id: "10045474", name: "Infinite Impermanence", frame: "trap", cnt: 2 },
+    { id: "94145021", name: "Droll & Lock Bird", frame: "effect", cnt: 2 },
+    { id: "65681983", name: "Crossout Designator", frame: "spell", cnt: 1 },
+    { id: "8267140",  name: "Cosmic Cyclone", frame: "spell", cnt: 2 },
+    { id: "19613556", name: "Heavy Storm", frame: "spell", cnt: 1 },
+    { id: "79571449", name: "Graceful Charity", frame: "spell", cnt: 1 },
+    { id: "94192409", name: "Compulsory Evacuation Device", frame: "trap", cnt: 2 },
+    { id: "4206964",  name: "Trap Hole", frame: "trap", cnt: 1 },
+  ];
+
+  const gridEl = document.getElementById("card-grid");
+  const sideEl = document.getElementById("side-list");
+  const msgEl = document.getElementById("status-msg");
+  const btnConfirm = document.getElementById("btn-confirm");
+  const tabMain = document.getElementById("tab-main");
+  const tabExtra = document.getElementById("tab-extra");
+  const cntMain = document.getElementById("cnt-main");
+  const cntExtra = document.getElementById("cnt-extra");
+  const cntSide = document.getElementById("cnt-side");
+  const sideBanner = document.getElementById("side-banner");
+
+  function renderGrid(list, hoverIdx = 3, sidedInSet = new Set()) {
+    gridEl.innerHTML = list.map((id, i) => `
+      <div class="siding-card-tile ${i === hoverIdx ? "is-hover" : ""} ${sidedInSet.has(i) ? "is-sided-in" : ""}">
+        <img src="${FULL}${id}.jpg" alt="" />
+        ${sidedInSet.has(i) ? `<span class="card-in-badge">IN</span>` : ""}
+      </div>`).join("");
+  }
+
+  function renderSide(rows) {
+    if (!rows.length) {
+      sideEl.innerHTML = `<div class="side-empty">No Side Deck registered</div>`;
+      return;
+    }
+    sideEl.innerHTML = rows.map(r => `
+      <button type="button" class="deck-strip-row frame-${r.frame} ${r.out ? "is-out" : ""}">
+        <span class="strip-thumb"><img src="${CROP}${r.id}.jpg" alt="" /></span>
+        <span class="strip-name">${r.ex ? `<span class="strip-ex">[EX]</span>` : ""}${r.name}</span>
+        ${r.out ? `<span class="siding-out">OUT</span>` : ""}
+        <span class="strip-cnt">&times;${r.cnt}</span>
+        <span class="strip-swap-btn">&#8644;</span>
+      </button>`).join("");
+  }
+
+  if (state === "invalid-g2") {
+    // State 2: Moved 1 Main card (Blue-Eyes White Dragon) to Side -> 39/40 & 16/15, locked Confirm!
+    cntMain.textContent = "39 / 40";
+    cntExtra.textContent = "12 / 12";
+    cntSide.textContent = "16 / 15";
+    tabMain.classList.add("is-invalid");
+    sideBanner.classList.add("is-invalid");
+    msgEl.className = "siding-message is-invalid";
+    msgEl.textContent = "Main (39/40) and Extra (12/12) must match Game 1 before continuing.";
+    btnConfirm.disabled = true;
+    document.getElementById("insp-img").src = FULL + "89631139.jpg";
+    document.getElementById("insp-name").textContent = "Blue-Eyes White Dragon";
+    document.getElementById("insp-meta").innerHTML = `<span class="insp-tag">LIGHT</span><span class="insp-tag">Dragon</span><span class="insp-tag">LV 8</span><span>Normal</span>`;
+    document.getElementById("insp-stats").innerHTML = `<div><span>ATK</span>3000</div><div><span>DEF</span>2500</div>`;
+    document.getElementById("insp-desc").textContent = "This legendary dragon is a powerful engine of destruction. Virtually invincible, very few have faced this awesome creature and lived to tell the tale.";
+    renderGrid(mainCards.slice(1), 0, new Set());
+    renderSide([{ id: "89631139", name: "Blue-Eyes White Dragon", frame: "effect", cnt: 1, out: true }, ...baseSide]);
+  } else if (state === "extra-g3") {
+    // State 3: Game 3, EXTRA tab active, long names, multiple copies, Extra card in Side Deck!
+    btnConfirm.innerHTML = "<span>CONFIRM &amp; START GAME 3</span>";
+    tabMain.classList.remove("active");
+    tabExtra.classList.add("active");
+    msgEl.className = "siding-message";
+    msgEl.textContent = "Deck counts valid. Your Game 1 deck returns after the match.";
+    document.getElementById("insp-img").src = FULL + "44508094.jpg";
+    document.getElementById("insp-name").textContent = "Stardust Dragon";
+    document.getElementById("insp-meta").innerHTML = `<span class="insp-tag">WIND</span><span class="insp-tag">Dragon</span><span class="insp-tag">LV 8</span><span>Synchro / Effect</span>`;
+    document.getElementById("insp-stats").innerHTML = `<div><span>ATK</span>2500</div><div><span>DEF</span>2000</div>`;
+    document.getElementById("insp-desc").textContent = "1 Tuner + 1+ non-Tuner monsters. When a card or effect is activated that would destroy a card(s) on the field (Quick Effect): You can Tribute this card; negate the activation, and if you do, destroy it.";
+    renderGrid(extraCards, 0, new Set([0]));
+    renderSide([
+      { id: "73580471", name: "Black Rose Dragon", frame: "synchro", cnt: 1, ex: true, out: true },
+      { id: "5043010",  name: "Firewall Dragon Darkfluid — Neo Tempest", frame: "link", cnt: 1, ex: true },
+      { id: "27204311", name: "Nibiru, the Primal Being (Extended Copy)", frame: "effect", cnt: 3 },
+      { id: "10045474", name: "Infinite Impermanence", frame: "trap", cnt: 3 },
+      { id: "94145021", name: "Droll & Lock Bird", frame: "effect", cnt: 2 },
+      { id: "8267140",  name: "Cosmic Cyclone", frame: "spell", cnt: 2 },
+      { id: "94192409", name: "Compulsory Evacuation Device", frame: "trap", cnt: 2 },
+      { id: "4206964",  name: "Trap Hole", frame: "trap", cnt: 1 },
+    ]);
+  } else if (state === "no-side") {
+    // State 4: Extra 0/0, Side 0/0, Main 40/40 — ready to confirm!
+    cntMain.textContent = "40 / 40";
+    cntExtra.textContent = "0 / 0";
+    cntSide.textContent = "0 / 0";
+    msgEl.className = "siding-message is-info";
+    msgEl.textContent = "No Side Deck registered. Ready for the next game.";
+    renderGrid(mainCards, 3, new Set());
+    renderSide([]);
+  } else {
+    // State 1: Game 2 valid (40/40, 12/12, 15/15)
+    renderGrid(mainCards, 3, new Set([10]));
+    renderSide(baseSide);
+  }
+</script>
+</body>
+</html>

@@ -28,19 +28,35 @@ export function prepareIntro(intro) {
   };
   intro.addEventListener("keydown", onKey);
 
-  return function enterGame() {
-    enter.disabled = false;
-    enter.textContent = "Continue";
-    return new Promise(resolve => {
-      enter.addEventListener("click", async () => {
-        enter.disabled = true;
-        intro.removeEventListener("keydown", onKey);
-        if (!reduced.matches) {
-          intro.animate([{opacity:1},{opacity:0}], {duration:230,fill:"forwards"});
-          await new Promise(done => setTimeout(done, 235));
-        }
-        resolve();
-      }, {once:true});
-    });
+  return {
+    setProgress(percent, stage = "Loading Sanctuary") {
+      const clamped = Math.max(0, Math.min(100, Math.round(percent)));
+      const wrap = intro.querySelector(".intro-progress-wrap");
+      const fills = intro.querySelectorAll(".intro-progress-fill");
+      const pct = intro.querySelector(".intro-progress-pct");
+      const lbl = intro.querySelector(".intro-progress-stage");
+      for (const fill of fills) fill.style.width = `${clamped}%`;
+      if (pct) pct.textContent = `${clamped}%`;
+      if (lbl && stage) lbl.textContent = stage;
+      if (wrap) wrap.classList.toggle("is-done", clamped >= 100);
+      const coverBar = intro.querySelector(".intro-cover-progress");
+      if (coverBar) coverBar.classList.toggle("is-done", clamped >= 100);
+    },
+    ready() {
+      this.setProgress(100, "Ready");
+      enter.disabled = false;
+      enter.textContent = "Continue";
+      return new Promise(resolve => {
+        enter.addEventListener("click", async () => {
+          enter.disabled = true;
+          intro.removeEventListener("keydown", onKey);
+          if (!reduced.matches) {
+            intro.animate([{opacity:1},{opacity:0}], {duration:230,fill:"forwards"});
+            await new Promise(done => setTimeout(done, 235));
+          }
+          resolve();
+        }, {once:true});
+      });
+    },
   };
 }

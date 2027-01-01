@@ -1130,13 +1130,13 @@ class UpdateManager:
                     backed_up.append(fname)
 
             # 2. Download CDB(s)
-            self._set_job(phase="download_cdb", percent=20, message="Downloading latest card database...")
+            self._set_job(phase="download_cdb", percent=20, message="Downloading latest card data...")
             all_datas, all_texts, prerelease_codes = self._collect_eligible_cdb(
                 data_dir, include_unreleased=include_unreleased, reuse_recent_check=True
             )
 
             # 3. Download CardScripts zip directly into memory (avoids .zip.tmp AV locks)
-            self._set_job(phase="download_scripts", percent=45, message="Downloading card effect scripts (Project Ignis)...")
+            self._set_job(phase="download_scripts", percent=45, message="Downloading card effect scripts...")
             raw_scripts_zip = _http_get_bytes(SCRIPTS_ZIP_URL, timeout=180)
 
             # 4. Download Banlists
@@ -1332,7 +1332,7 @@ class UpdateManager:
                 },
             }
 
-            self._set_job(phase="reload", percent=92, message="Saving & reloading game database...")
+            self._set_job(phase="reload", percent=92, message="Saving & reloading game data...")
             # Readers see either the old database or the fully loaded new generation.
             # Network failures before this point never touch the active files.
             with (publish_lock or nullcontext()):
@@ -1383,11 +1383,17 @@ class UpdateManager:
                 },
             )
         except Exception as exc:
+            err_text = str(exc)
+            clean_msg = (
+                "Update failed. Please check your internet connection and try again."
+                if any(k in err_text.lower() for k in ("http", "github", "ignis", "ygopro", "urllib", "getaddrinfo", "ssl"))
+                else f"Update failed: {err_text}"
+            )
             self._set_job(
                 running=False,
                 phase="error",
-                message=f"Update failed: {exc}",
-                error=str(exc),
+                message=clean_msg,
+                error=err_text,
             )
         finally:
             for p in (tmp_scripts, tmp_cdb, data_dir / "ocg_scripts.zip.tmp"):
@@ -1508,9 +1514,15 @@ class UpdateManager:
                 result={"downloaded": downloaded, "failed": failed, "cancelled": cancelled},
             )
         except Exception as exc:
+            err_text = str(exc)
+            clean_msg = (
+                "Artwork download interrupted. Please check your internet connection."
+                if any(k in err_text.lower() for k in ("http", "github", "ignis", "ygopro", "urllib", "getaddrinfo", "ssl"))
+                else f"Artwork download error: {err_text}"
+            )
             self._set_job(
                 running=False,
                 phase="error",
-                message=f"Artwork download error: {exc}",
-                error=str(exc),
+                message=clean_msg,
+                error=err_text,
             )

@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<title>Millennium Coin Toss · Flow Review</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #14110e; color: #f3ead8; font: 14px/1.55 "Segoe UI", sans-serif; padding: 24px 32px 48px; }
+  h1 { font-size: 21px; color: #f6d58b; margin-bottom: 6px; }
+  h2 { font-size: 16px; color: #f6d58b; margin: 26px 0 10px; border-bottom: 1px solid #85613c55; padding-bottom: 6px; }
+  p { color: #cfc3ab; margin-bottom: 10px; max-width: 1120px; }
+  code { background: #26201a; color: #ffe6a8; padding: 1px 5px; border-radius: 3px; font-size: 12.5px; }
+  .bar { margin: 14px 0 18px; }
+  button { padding: 7px 14px; background: #2c231a; color: #f6d58b; border: 1px solid #85613c; cursor: pointer; font-weight: 600; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+  .card { background: #1c1814; border: 1px solid #85613c55; padding: 12px; }
+  .stage { padding: 16px; min-height: 180px; display: grid; place-items: center; background: #101010; }
+  body.light .stage { background: #f0f0f0; }
+  .stage img { max-width: 100%; max-height: 180px; display: block; }
+  .meta { font-size: 12.5px; color: #cfc3ab; margin-top: 8px; }
+  .preview { width: 100%; max-width: 1440px; display: block; border: 1px solid #85613c66; margin-bottom: 14px; }
+  .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 16px; }
+</style>
+</head>
+<body>
+  <h1>Millennium Coin Toss (match-pre-stage) · Google Flow Review (0 credits)</h1>
+  <p>Tái sử dụng nền <code>public/assets/temple/portal.jpg</code> (phủ scrim tối ấm), đồng xu <code>coin_heads.png</code> / <code>coin_tails.png</code> và nút <code>btn-gold.png</code> / <code>btn-dark.png</code>. Chưa sửa <code>public/</code>, chưa chạm <code>data/player_profile.json</code>, chưa commit.</p>
+  <div class="bar"><button onclick="document.body.classList.toggle('light')">Đổi nền sáng / tối</button></div>
+
+  <h2>3 asset mới đã tách nền sạch</h2>
+  <div class="grid">
+    <div class="card"><div class="stage"><img src="coin-toss-panel.png" alt="" /></div><div class="meta"><b>coin-toss-panel.png</b> · 1752×1406 RGBA · <code>inner_min_alpha=255</code>, <code>pink=0</code></div></div>
+    <div class="card"><div class="stage"><img src="coin-call-card.png" alt="" /></div><div class="meta"><b>coin-call-card.png</b> · 1364×1365 RGBA · <code>inner_min_alpha=255</code>, <code>pink=0</code></div></div>
+    <div class="card"><div class="stage"><img src="coin-toss-crest.png" alt="" /></div><div class="meta"><b>coin-toss-crest.png</b> · 2410×631 RGBA · <code>pink=0</code>, men xanh lapis nguyên vẹn</div></div>
+  </div>
+
+  <h2>Trạng thái 1 · Chọn HEADS / TAILS (1600×940 &amp; 1120×720)</h2>
+  <div class="pair">
+    <div><img class="preview" src="preview-coin-call-1600x940.jpg" alt="" /><div class="meta">1600×940</div></div>
+    <div><img class="preview" src="preview-coin-call-1120x720.jpg" alt="" /><div class="meta">1120×720</div></div>
+  </div>
+
+  <h2>Trạng thái 2 · Kết quả &amp; chọn lượt GO FIRST / GO SECOND (1600×940 &amp; 1120×720)</h2>
+  <div class="pair">
+    <div><img class="preview" src="preview-coin-choose-1600x940.jpg" alt="" /><div class="meta">1600×940</div></div>
+    <div><img class="preview" src="preview-coin-choose-1120x720.jpg" alt="" /><div class="meta">1120×720</div></div>
+  </div>
+
+  <h2>QA tách nền sáng / tối &amp; kiểm tra men xanh cánh chim</h2>
+  <img class="preview" src="qa-coin-toss.png" alt="" />
+</body>
+</html>

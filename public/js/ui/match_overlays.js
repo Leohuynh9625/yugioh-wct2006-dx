@@ -54,19 +54,11 @@ export function runCoinTossAndTurnChoiceOverlay(root, opts) {
     resolveFn?.(val);
   };
 
-  const matchTag = [
-    tournamentRoundLabel ? tournamentRoundLabel.toUpperCase() : "",
-    matchFormat === "bo3" ? `MATCH BO3 • GAME ${gameNumber} (${score[0]} – ${score[1]})` : "SINGLE DUEL",
-    rulesetBadge || "",
-  ]
-    .filter(Boolean)
-    .join(" • ");
-
   const toss = chooserSide !== 0 && chooserSide !== 1;
   root.innerHTML = `
     <div class="vault-screen-bg match-pre-stage">
       <div class="match-pre-card" id="match-pre-card">
-        <div class="match-pre-tag">${escapeHtml(matchTag)}</div>
+        <img class="coin-crest" src="/assets/tournament/coin-toss-crest.png" alt="">
         <h2 class="match-pre-title">${toss ? "MILLENNIUM COIN TOSS" : "TURN ORDER"}</h2>
         <div class="match-pre-body${toss ? " has-toss" : ""}" id="match-pre-body">
           <div class="match-pre-visual"></div>
@@ -94,13 +86,15 @@ export function runCoinTossAndTurnChoiceOverlay(root, opts) {
     finish({ startingPlayer });
   };
 
-  const chooseTurn = (side) => {
+  const chooseTurn = (side, tossFace = "") => {
     if (finished) return;
     if (isSpectate || side === 1) {
       const second = side === 0 ? p0PreferSecond : p1PreferSecond;
       return announceChoice(side, second ? 1 - side : side);
     }
     reveal(`
+      ${tossFace ? `<div class="coin-result-badge">${tossFace} — YOU WON THE TOSS</div>` : ""}
+      <div class="coin-result-sub"><strong>Choose turn order</strong> to begin Game ${escapeHtml(String(gameNumber))}</div>
       <div class="match-pre-actions">
         <button type="button" id="btn-go-first" class="blade-btn blade-gold match-choice-btn"><strong>GO FIRST</strong></button>
         <button type="button" id="btn-go-second" class="blade-btn blade-dark match-choice-btn"><strong>GO SECOND</strong></button>
@@ -140,7 +134,7 @@ export function runCoinTossAndTurnChoiceOverlay(root, opts) {
     if (finished) return;
 
     if (!isSpectate && playerWonToss) sfx.packRip?.(false);
-    chooseTurn(coinWinner);
+    chooseTurn(coinWinner, isHeads ? "HEADS" : "TAILS");
   };
 
   const promise = new Promise((resolve) => {
@@ -245,13 +239,17 @@ export function runSideDeckOverlay(root, ctx, opts) {
             <button type="button" class="deck-zone-tab" data-zone="main" aria-controls="siding-main-grid">MAIN DECK <strong><span id="sm-count"></span> / ${origCounts.main}</strong></button>
             <button type="button" class="deck-zone-tab" data-zone="extra" aria-controls="siding-extra-grid">EXTRA DECK <strong><span id="se-count"></span> / ${origCounts.extra}</strong></button>
           </div>
-          <div class="siding-card-grid" id="siding-main-grid"></div>
-          <div class="siding-card-grid" id="siding-extra-grid" hidden></div>
+          <div class="siding-tray">
+            <div class="siding-card-grid" id="siding-main-grid"></div>
+            <div class="siding-card-grid" id="siding-extra-grid" hidden></div>
+          </div>
         </section>
 
         <aside class="studio-deck-panel siding-side-col">
-          <div class="deck-header-banner">SIDE DECK <strong><span id="ss-count"></span> / ${origCounts.side}</strong></div>
-          <div class="deck-list-scroll" id="siding-side-grid"></div>
+          <div class="siding-side-inner">
+            <div class="deck-header-banner">SIDE DECK <strong><span id="ss-count"></span> / ${origCounts.side}</strong></div>
+            <div class="deck-list-scroll" id="siding-side-grid"></div>
+          </div>
         </aside>
       </div>
     </div>
@@ -318,6 +316,9 @@ export function runSideDeckOverlay(root, ctx, opts) {
     const confirmBtn = root.querySelector("#btn-siding-confirm");
     const msgEl = root.querySelector(".siding-message");
     confirmBtn.disabled = !allValid;
+    root.querySelector(".siding-side-col .deck-header-banner").classList.toggle("invalid", !sideOk);
+    msgEl.classList.toggle("invalid", !allValid);
+    msgEl.classList.toggle("is-info", origCounts.side === 0);
     if (origCounts.side === 0) {
       msgEl.textContent = "No Side Deck registered. Ready for the next game.";
     } else if (!allValid) {

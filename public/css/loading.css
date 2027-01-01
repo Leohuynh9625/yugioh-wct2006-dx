@@ -1,0 +1,381 @@
+/* =====================================================================
+   Final Overhaul Egyptian Loading Screen & Intro Progress Bar
+   Matches approved sandstone/obsidian/gold/cyan Final Overhaul palette.
+   Works cleanly at 1600x940, 1120x720, and honors prefers-reduced-motion.
+   ===================================================================== */
+
+/* Intro-integrated slim progress indicator (on the Welcome screen) */
+.intro-progress-wrap {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-right: 18px;
+  min-width: 140px;
+  align-self: center;
+}
+.intro-progress-wrap.is-done {
+  opacity: 0.85;
+}
+.intro-progress-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font: 600 11px/1.2 var(--font-action, "WCT Chakra Petch", "Chakra Petch", sans-serif);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #e6c583;
+}
+.intro-progress-pct {
+  font-variant-numeric: tabular-nums;
+  color: #ffe8a6;
+}
+.intro-progress-track {
+  position: relative;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(7, 11, 20, 0.88);
+  border: 1px solid rgba(230, 197, 131, 0.42);
+  overflow: hidden;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.85);
+}
+.intro-progress-fill {
+  display: block;
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #9a6d2a 0%, #e6c583 58%, #fff1be 100%);
+  box-shadow: 0 0 10px rgba(245, 196, 81, 0.65);
+  transition: width 180ms ease-out;
+}
+.intro-cover-progress {
+  margin-top: calc(2.4 * var(--intro-unit, 1vw));
+  width: min(76%, 340px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  opacity: 0.92;
+  transition: opacity 280ms ease;
+}
+.intro-cover-progress.is-done {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Pre-Duel Fullscreen Egyptian Sanctum Loading Screen */
+.dx-duel-loading {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding: clamp(20px, 3.6vh, 38px) clamp(24px, 4vw, 56px);
+  background: #060912;
+  color: #f8f1df;
+  isolation: isolate;
+  z-index: 50;
+  animation: dx-load-fade-in 200ms ease-out both;
+}
+
+.dx-duel-loading.is-leaving {
+  animation: dx-load-fade-out 240ms ease-in forwards;
+  pointer-events: none;
+}
+
+.dx-load-bg {
+  position: absolute;
+  inset: 0;
+  background-color: #060912;
+  background-image:
+    linear-gradient(180deg, rgba(6, 9, 18, 0.46) 0%, rgba(6, 9, 18, 0.24) 48%, rgba(6, 9, 18, 0.72) 100%),
+    var(--load-bg-url, url("/assets/temple/portal.jpg"));
+  background-position: center center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  filter: saturate(1.0);
+  z-index: -3;
+}
+
+.dx-load-vignette {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 68% 58% at 50% 46%, rgba(56, 189, 248, 0.10) 0%, rgba(6, 9, 18, 0.42) 55%, rgba(4, 6, 12, 0.92) 100%),
+    linear-gradient(90deg, rgba(5, 8, 16, 0.72) 0%, transparent 24%, transparent 76%, rgba(5, 8, 16, 0.72) 100%);
+  pointer-events: none;
+  z-index: -2;
+}
+
+.dx-load-top {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  z-index: 2;
+}
+
+.dx-load-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 20px;
+  font: 700 clamp(11px, 1.35vh, 13px)/1 var(--font-action, "WCT Chakra Petch", "Chakra Petch", sans-serif);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #ffe8a6;
+  background: linear-gradient(180deg, rgba(28, 22, 14, 0.92), rgba(14, 12, 10, 0.94));
+  border: 1px solid rgba(230, 197, 131, 0.58);
+  clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0 50%);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+}
+
+.dx-load-pill-dot {
+  width: 6px;
+  height: 6px;
+  background: #38bdf8;
+  transform: rotate(45deg);
+  box-shadow: 0 0 8px #38bdf8;
+}
+
+.dx-load-title {
+  margin: 0;
+  font: 800 clamp(22px, 3.3vh, 34px)/1.12 var(--font-display, "Cinzel", Georgia, serif);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #f7e4b2;
+  text-shadow: 0 4px 18px rgba(0, 0, 0, 0.92), 0 0 28px rgba(230, 197, 131, 0.24);
+}
+
+/* Center Stage: Frameless Large Hooded Arena Duelists — Rotating Astrolabe & Arena VS */
+.dx-load-stage {
+  position: relative;
+  width: min(1480px, 100%);
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(230px, 30vh, 330px) minmax(0, 1fr);
+  align-items: end;
+  gap: clamp(8px, 1.8vw, 28px);
+  margin-bottom: clamp(-10px, -1vh, 0px);
+}
+
+.dx-load-duelist {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 0;
+  height: 100%;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+}
+
+.dx-load-standee {
+  position: relative;
+  width: min(100%, clamp(340px, 68vh, 660px));
+  height: min(100%, 76vh);
+  aspect-ratio: 864 / 1040;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.dx-load-standee img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center bottom;
+  display: block;
+  mask-image: linear-gradient(to bottom, black 74%, rgba(0, 0, 0, 0.78) 87%, rgba(0, 0, 0, 0.20) 97%, transparent 100%);
+  filter: drop-shadow(0 0 12px rgba(56, 189, 248, 0.28)) drop-shadow(0 18px 28px rgba(0, 0, 0, 0.78));
+}
+
+.dx-load-duelist.is-opponent .dx-load-standee img {
+  transform: scaleX(-1);
+  filter: drop-shadow(0 0 12px rgba(245, 110, 82, 0.26)) drop-shadow(0 18px 28px rgba(0, 0, 0, 0.78));
+}
+
+/* Central Rotating Egyptian Astrolabe Crest + Arena VS Image */
+.dx-load-center {
+  position: relative;
+  align-self: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1 / 1;
+  width: 100%;
+  margin-bottom: 12%;
+}
+
+.dx-load-crest {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 0 18px rgba(245, 196, 81, 0.36)) drop-shadow(0 8px 22px rgba(0, 0, 0, 0.72));
+  animation: dx-crest-spin 18s linear infinite;
+  pointer-events: none;
+}
+
+.dx-load-crest-fallback {
+  position: absolute;
+  inset: 6%;
+  border-radius: 50%;
+  border: 2px solid rgba(230, 197, 131, 0.58);
+  box-shadow: 0 0 26px rgba(245, 196, 81, 0.35), inset 0 0 24px rgba(56, 189, 248, 0.22);
+  animation: dx-crest-spin 12s linear infinite;
+}
+
+.dx-load-crest-fallback::before {
+  content: "";
+  position: absolute;
+  inset: 14%;
+  border-radius: 50%;
+  border: 1px dashed rgba(56, 189, 248, 0.72);
+}
+
+.dx-load-vs-img {
+  position: relative;
+  width: 78%;
+  height: 78%;
+  object-fit: contain;
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+
+/* Bottom Progress Plaque */
+.dx-load-bottom {
+  width: min(860px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  z-index: 2;
+}
+
+.dx-load-status-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.dx-load-stage-label {
+  font: 700 clamp(12px, 1.55vh, 14px)/1.2 var(--font-action, "WCT Chakra Petch", "Chakra Petch", sans-serif);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #e6c583;
+}
+
+.dx-load-pct {
+  font: 800 clamp(16px, 2.2vh, 22px)/1 var(--font-action, "WCT Chakra Petch", "Chakra Petch", sans-serif);
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+  color: #ffe8a6;
+  text-shadow: 0 0 12px rgba(245, 196, 81, 0.52);
+}
+
+.dx-load-bar-frame {
+  position: relative;
+  padding: 4px;
+  background: linear-gradient(180deg, rgba(24, 18, 12, 0.95), rgba(10, 12, 18, 0.95));
+  border: 1px solid rgba(230, 197, 131, 0.72);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.75), inset 0 1px 4px rgba(0, 0, 0, 0.9);
+  clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0 50%);
+}
+
+.dx-load-bar-track {
+  position: relative;
+  height: clamp(10px, 1.5vh, 14px);
+  background: repeating-linear-gradient(
+    90deg,
+    rgba(230, 197, 131, 0.06) 0 16px,
+    rgba(0, 0, 0, 0.35) 16px 18px
+  ), #070b14;
+  overflow: hidden;
+  clip-path: polygon(7px 0, calc(100% - 7px) 0, 100% 50%, calc(100% - 7px) 100%, 7px 100%, 0 50%);
+}
+
+.dx-load-bar-fill {
+  position: relative;
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #8b5c1a 0%, #d49f3f 38%, #f5c451 74%, #fff3c7 100%);
+  box-shadow: 0 0 18px rgba(245, 196, 81, 0.78);
+  transition: width 180ms ease-out;
+}
+
+.dx-load-bar-fill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.48) 50%, transparent 100%);
+  transform: translateX(-100%);
+  animation: dx-bar-shimmer 1.8s ease-in-out infinite;
+}
+
+.dx-load-tip {
+  text-align: center;
+  font: 500 clamp(11.5px, 1.4vh, 13px)/1.35 var(--font-body, "Segoe UI", sans-serif);
+  color: rgba(214, 200, 172, 0.72);
+  letter-spacing: 0.04em;
+}
+
+/* Compact 1120x720 tightening */
+@media (max-height: 760px), (max-width: 1200px) {
+  .dx-duel-loading {
+    padding: 16px 20px 20px;
+  }
+  .dx-load-stage {
+    gap: 10px;
+    grid-template-columns: minmax(0, 1fr) 210px minmax(0, 1fr);
+    margin-bottom: -6px;
+  }
+  .dx-load-standee {
+    width: min(100%, 440px);
+    height: min(100%, 74vh);
+  }
+}
+
+@keyframes dx-crest-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes dx-bar-shimmer {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+
+@keyframes dx-load-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes dx-load-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dx-load-crest,
+  .dx-load-crest-fallback,
+  .dx-load-bar-fill::after,
+  .dx-duel-loading,
+  .dx-duel-loading.is-leaving {
+    animation: none;
+  }
+  .dx-load-bar-fill,
+  .intro-progress-fill {
+    transition: none;
+  }
+}

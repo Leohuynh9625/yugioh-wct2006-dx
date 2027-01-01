@@ -1,0 +1,979 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Tournament · Bracket & Finals Mockup</title>
+<style>
+  @font-face {
+    font-family: "WCT Chakra Petch";
+    src: url("../../../../public/assets/fonts/chakra-petch/files/chakra-petch-latin-700-normal.woff2") format("woff2");
+    font-weight: 700;
+    font-style: normal;
+  }
+
+  :root {
+    --font-ui: "WCT Chakra Petch", "Segoe UI", system-ui, sans-serif;
+    --font-body: "Segoe UI", "Inter", system-ui, sans-serif;
+    --gold-bright: #ffe6a8;
+    --gold-warm: #d7ad68;
+    --gold-amber: #f5c451;
+    --bronze: #85613c;
+    --ivory: #fff0d3;
+    --text-main: #ede1ca;
+    --text-muted: #c8b48e;
+    --wire-dim: #9e8254;
+    --wire-live: #ffe195;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #0e0b09;
+    color: var(--ivory);
+    font-family: var(--font-ui);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* User-selected shared rotunda.jpg background + warm Egyptian scrim */
+  .screen {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background:
+      radial-gradient(ellipse 36% 60% at 44% 40%, rgba(255, 206, 118, 0.14), transparent 72%),
+      linear-gradient(180deg, rgba(12, 9, 7, 0.56) 0%, rgba(14, 10, 7, 0.34) 45%, rgba(8, 6, 5, 0.72) 100%),
+      radial-gradient(ellipse 90% 85% at 50% 45%, transparent 40%, rgba(6, 4, 3, 0.68) 100%),
+      url("../../../../public/assets/temple/rotunda.jpg") center 48% / cover no-repeat;
+  }
+
+  /* Shared temple header */
+  .hdr {
+    --bar-h: clamp(46px, 6vh, 58px);
+    position: relative;
+    z-index: 10;
+    height: var(--bar-h);
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #1c1814;
+    border-style: solid;
+    border-color: transparent;
+    border-width: 0;
+    border-image: url("../../../../public/assets/shared/header/lintel.png") 12 0 12 0 fill / 5px 0 5px 0 repeat stretch;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.72);
+  }
+  .hdr-l, .hdr-r {
+    height: 100%;
+    display: flex;
+    align-items: center;
+    gap: 0.55em;
+    font: 700 clamp(13px, calc(var(--bar-h) * 0.29), 18px) / 1 var(--font-ui);
+    letter-spacing: 0.08em;
+    color: #ffe8b3;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.88);
+    border-style: solid;
+    border-color: transparent;
+    border-width: 0;
+  }
+  .hdr-l {
+    --u: calc(var(--bar-h) / 394);
+    padding: 0 calc(260 * var(--u) + 18px) 0 24px;
+    border-image: url("../../../../public/assets/shared/header/cap-left.png") 0 260 0 0 fill / 0 calc(260 * var(--u)) 0 0 stretch;
+  }
+  .hdr-r {
+    --u: calc(var(--bar-h) / 377);
+    padding: 0 24px 0 calc(230 * var(--u) + 18px);
+    border-image: url("../../../../public/assets/shared/header/cap-right.png") 0 0 0 230 fill / 0 0 0 calc(230 * var(--u)) stretch;
+    font-variant-numeric: tabular-nums;
+  }
+  .hdr-chevron { width: 0.65em; height: 1em; color: #f4cc7c; }
+  .vault-coin { width: 1.05em; height: 1.05em; color: #f5c451; display: grid; place-items: center; }
+
+  /* Bracket shell: Left tree + Right Scout Panel */
+  .bracket-shell {
+    position: relative;
+    z-index: 2;
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(246px, 20.5vw, 316px);
+    gap: clamp(12px, 1.4vw, 22px);
+    padding: clamp(8px, 1.1vh, 14px) clamp(14px, 1.5vw, 22px) clamp(12px, 1.6vh, 18px);
+    overflow: hidden;
+  }
+
+  /* ---- LEFT: MAIN BRACKET AREA ---- */
+  .bracket-main {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: clamp(6px, 1vh, 10px);
+  }
+
+  /* Top header row: Winged ROUND OF 32 ribbon centered + tabs left + locked deck pill right */
+  .bracket-hero-bar {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 10px;
+    min-height: clamp(50px, 7vh, 66px);
+    flex: none;
+  }
+  .ribbon-wrap {
+    grid-column: 2;
+    position: relative;
+    height: clamp(56px, 7.8vh, 76px);
+    aspect-ratio: 4.25 / 1;
+    display: grid;
+    place-items: center;
+    filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.78));
+  }
+  .ribbon-wrap img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    pointer-events: none;
+  }
+  .ribbon-text {
+    position: relative;
+    z-index: 1;
+    font: 700 clamp(14px, 1.32vw, 19.5px) / 1 var(--font-ui);
+    letter-spacing: 0.13em;
+    color: var(--gold-bright);
+    text-transform: uppercase;
+    text-shadow: 0 2px 0 #5b3714, 0 3px 8px rgba(0, 0, 0, 0.95);
+    padding-bottom: 1px;
+  }
+  .locked-pill {
+    grid-column: 3;
+    justify-self: end;
+    max-width: 100%;
+    padding: 6px 12px;
+    background: linear-gradient(180deg, rgba(44, 34, 24, 0.92), rgba(20, 16, 13, 0.94));
+    border: 1px solid rgba(215, 173, 104, 0.56);
+    border-radius: 3px;
+    box-shadow: inset 0 1px 0 rgba(255, 232, 168, 0.2), 0 4px 10px rgba(0, 0, 0, 0.6);
+    font: 700 clamp(10px, 0.76vw, 11.5px) / 1.2 var(--font-ui);
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .locked-pill strong { color: var(--gold-bright); }
+
+  /* Tabs row */
+  .bracket-subbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex: none;
+    border-bottom: 1px solid rgba(215, 173, 104, 0.28);
+    padding-bottom: 7px;
+  }
+  .tab-strip {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .wing-tab {
+    position: relative;
+    height: clamp(30px, 3.8vh, 36px);
+    padding: 0 clamp(12px, 1.2vw, 18px);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
+    border: none;
+    background: url("../../../../public/assets/options/btn-dark.png") center / 100% 100% no-repeat;
+    color: var(--text-main);
+    font: 700 clamp(10.5px, 0.8vw, 12px) / 1 var(--font-ui);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    text-shadow: 0 1px 2px #000;
+    filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.6));
+  }
+  .wing-tab.active {
+    background-image: url("../../../../public/assets/options/btn-gold.png");
+    color: #241404;
+    text-shadow: 0 1px 0 rgba(255, 240, 195, 0.5);
+  }
+  .subbar-meta {
+    font: 700 clamp(10px, 0.78vw, 11.5px) / 1 var(--font-ui);
+    letter-spacing: 0.08em;
+    color: var(--text-muted);
+    text-transform: uppercase;
+  }
+  .subbar-meta strong { color: var(--gold-bright); }
+
+  /* ---- BRACKET TREE GRID ---- */
+  .tourney-tree {
+    --gap: clamp(14px, 1.55vw, 24px);
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0 var(--gap);
+    padding: 2px 2px 0;
+  }
+  .tourney-tree.is-finals {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    --gap: clamp(12px, 1.25vw, 20px);
+  }
+
+  .tb-col {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    gap: clamp(6px, 0.9vh, 10px);
+  }
+
+  /* Column Header Bar using bracket-col-header.png */
+  .tb-col-title {
+    flex: none;
+    height: clamp(26px, 3.6vh, 32px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font: 700 clamp(10px, 0.78vw, 12px) / 1 var(--font-ui);
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--gold-bright);
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+    /* Crisp 9-slice-like horizontal stretch via border-image (keeps stepped bronze end caps sharp!) */
+    border-style: solid;
+    border-color: transparent;
+    border-width: 0 24px;
+    border-image-source: url("bracket-col-header.png");
+    border-image-slice: 0 380 fill;
+    border-image-width: 0 24px;
+    border-image-repeat: stretch;
+    filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.65));
+  }
+  .tb-col-title.is-gold {
+    color: #ffe399;
+  }
+  .tb-col-title svg { color: var(--gold-amber); }
+
+  .tb-col-list {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Each slot spans exact feeder height -> connectors hit exact vertical midpoints */
+  .tb-slot {
+    flex: 1 1 0;
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-height: 0;
+    --wire: var(--wire-dim);
+  }
+  .tb-slot.on-route {
+    --wire: var(--wire-live);
+  }
+
+  /* Match card using bracket-match.png */
+  .tb-match {
+    position: relative;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    border-style: solid;
+    border-color: transparent;
+    border-width: 8px 14px;
+    border-image-source: url("bracket-match.png");
+    border-image-slice: 110 170 fill;
+    border-image-width: 8px 14px;
+    border-image-repeat: stretch;
+    filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.72));
+  }
+  .tb-match-inner {
+    margin: -5px -10px;
+    width: calc(100% + 20px);
+    display: flex;
+    flex-direction: column;
+  }
+  .tb-match.is-live-match {
+    filter:
+      drop-shadow(0 0 8px rgba(245, 196, 81, 0.52))
+      drop-shadow(0 4px 10px rgba(0, 0, 0, 0.78));
+  }
+  /* Ornate unified Championship / Wing Final frame (bracket-final-frame.png, 2288×1410, 1.623:1) */
+  .tb-match.is-final {
+    border: none;
+    border-image: none;
+    width: calc(100% + 26px);
+    margin-left: -13px;
+    aspect-ratio: 2288 / 1410;
+    background: url("bracket-final-frame.png") center / 100% 100% no-repeat;
+    filter:
+      drop-shadow(0 0 22px rgba(245, 196, 81, 0.36))
+      drop-shadow(0 10px 22px rgba(0, 0, 0, 0.86));
+  }
+  .tb-match.is-final .tb-final-title {
+    position: absolute;
+    left: 10%;
+    width: 80%;
+    top: 7.5%;
+    height: 24.5%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font: 700 clamp(12px, 1.05vw, 16px) / 1 var(--font-ui);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--gold-bright);
+    text-shadow: 0 2px 0 #5b3714, 0 3px 8px rgba(0, 0, 0, 0.95);
+    white-space: nowrap;
+  }
+  .tb-match.is-final .tb-final-rows {
+    position: absolute;
+    left: 8.5%;
+    width: 83%;
+    top: 38.5%;
+    height: 51%;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 7%;
+  }
+  .tb-match.is-final .tb-row {
+    flex: 1 1 0;
+    height: auto;
+    min-height: 0;
+    padding: 0 9px 0 6px;
+    border-radius: 3px;
+    background: linear-gradient(180deg, rgba(44, 34, 23, 0.92), rgba(22, 18, 14, 0.94));
+    border: 1px solid rgba(215, 173, 104, 0.56);
+    box-shadow: inset 0 1px 0 rgba(255, 232, 168, 0.18), 0 2px 6px rgba(0, 0, 0, 0.65);
+    color: var(--ivory);
+  }
+  .tb-match.is-final .tb-row:first-child {
+    background: linear-gradient(180deg, rgba(84, 58, 28, 0.88), rgba(44, 30, 16, 0.92));
+    border-color: rgba(245, 196, 81, 0.68);
+  }
+  .tb-match.is-final .tb-av-empty {
+    background: rgba(12, 10, 8, 0.72);
+    border-color: rgba(215, 173, 104, 0.42);
+    color: var(--gold-bright);
+  }
+
+  /* Match participant row */
+  .tb-row {
+    height: clamp(24px, 3.6vh, 33px);
+    padding: 0 7px 0 5px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font: 700 clamp(10px, 0.78vw, 12px) / 1 var(--font-ui);
+    color: var(--text-main);
+    min-width: 0;
+  }
+  .is-finals .tb-row {
+    height: clamp(28px, 4.3vh, 38px);
+  }
+  .tb-row.is-player {
+    background: linear-gradient(90deg, rgba(245, 196, 81, 0.24), rgba(245, 196, 81, 0.06) 80%, transparent);
+    box-shadow: inset 2.5px 0 0 var(--gold-amber);
+    color: #fff6df;
+  }
+  .tb-row.is-selected {
+    background: linear-gradient(90deg, rgba(215, 173, 104, 0.26), rgba(215, 173, 104, 0.06) 85%, transparent);
+    box-shadow: inset 2.5px 0 0 var(--gold-warm);
+  }
+  .tb-row.is-tbd {
+    color: #9e917d;
+    font-weight: 600;
+  }
+  .tb-av {
+    width: clamp(18px, 2.5vh, 24px);
+    height: clamp(18px, 2.5vh, 24px);
+    flex: none;
+    border-radius: 2px;
+    object-fit: cover;
+    object-position: top;
+    border: 1px solid rgba(215, 173, 104, 0.45);
+    background: #1a1612;
+  }
+  .tb-av-empty {
+    display: grid;
+    place-items: center;
+    font-size: 11px;
+    color: #9e917d;
+    border-color: rgba(168, 138, 92, 0.35);
+    background: rgba(14, 12, 10, 0.65);
+  }
+  .tb-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .tb-tier {
+    flex: none;
+    font: 700 clamp(8.5px, 0.66vw, 10px) / 1 var(--font-ui);
+    letter-spacing: 0.05em;
+    color: #e4c481;
+    padding: 2px 4px;
+    border-radius: 2px;
+    background: rgba(15, 12, 9, 0.55);
+    border: 1px solid rgba(215, 173, 104, 0.32);
+  }
+  .tb-tier.is-you {
+    background: #f5c451;
+    color: #241404;
+    border-color: #ffe6a8;
+  }
+  .tb-score {
+    flex: none;
+    min-width: 10px;
+    text-align: center;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Crisp Egyptian brass bracket connectors */
+  .tb-col:not(.tb-col-final) .tb-slot::after {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    left: 100%;
+    top: 50%;
+    width: calc(var(--gap) / 2);
+    height: 50%;
+    border-top: 1.5px solid var(--wire);
+    border-right: 1.5px solid var(--wire);
+  }
+  .tb-col:not(.tb-col-final) .tb-slot:nth-child(even)::after {
+    top: auto;
+    bottom: 50%;
+    transform: scaleY(-1);
+  }
+  .tb-col:not(:first-child) .tb-slot::before {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    right: 100%;
+    top: 50%;
+    width: calc(var(--gap) / 2);
+    height: 1.5px;
+    background: var(--wire);
+    transform: translateY(-50%);
+  }
+
+  /* Finals symmetrical mirrored connectors */
+  .is-finals .tb-col:nth-child(n+4) .tb-slot::after {
+    left: auto;
+    right: 100%;
+    transform: scaleX(-1);
+  }
+  .is-finals .tb-col:nth-child(n+4) .tb-slot:nth-child(even)::after {
+    top: auto;
+    bottom: 50%;
+    transform: scale(-1, -1);
+  }
+  .is-finals .tb-col:nth-child(5) .tb-slot::before { display: none; }
+  .is-finals .tb-col:nth-child(4) .tb-slot::before { right: auto; left: 100%; }
+  .is-finals .tb-col:is(:nth-child(2), :nth-child(4)) .tb-slot::after {
+    height: 0;
+    width: var(--gap);
+    border-right: 0;
+  }
+  .is-finals .tb-col-final .tb-slot::before { display: none; }
+
+  /* Floating Tournament Crest above Wing Final / Championship */
+  .tb-crest {
+    position: absolute;
+    left: 50%;
+    bottom: calc(50% + clamp(78px, 12vh, 102px));
+    transform: translateX(-50%);
+    width: min(92%, clamp(128px, 18.5vh, 180px));
+    height: auto;
+    filter:
+      drop-shadow(0 0 22px rgba(245, 196, 81, 0.52))
+      drop-shadow(0 8px 16px rgba(0, 0, 0, 0.85));
+    pointer-events: none;
+    z-index: 2;
+  }
+  .is-finals .tb-crest {
+    bottom: calc(50% + clamp(76px, 11.8vh, 104px));
+    width: min(106%, clamp(146px, 21vh, 204px));
+  }
+
+  /* Status box below Wing Final (reusing tournament-slab.png) */
+  .tb-status {
+    position: absolute;
+    bottom: 6px;
+    left: 0;
+    right: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    padding: 8px 10px;
+    text-align: center;
+    border-style: solid;
+    border-color: transparent;
+    border-width: 14px;
+    border-image-source: url("../../../../docs/final/tournament-flow/review/tournament-slab.png");
+    border-image-slice: 275 fill;
+    border-image-width: 24px;
+    border-image-repeat: stretch;
+    filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.72));
+  }
+  .tb-status strong {
+    font: 700 clamp(9.5px, 0.72vw, 11px) / 1.1 var(--font-ui);
+    letter-spacing: 0.12em;
+    color: var(--gold-warm);
+  }
+  .tb-status span {
+    font: 700 clamp(11px, 0.85vw, 13px) / 1.2 var(--font-ui);
+    color: var(--ivory);
+  }
+  .tb-status small {
+    font: 600 clamp(8.5px, 0.64vw, 9.8px) / 1.15 var(--font-ui);
+    letter-spacing: 0.08em;
+    color: var(--text-muted);
+  }
+
+  .tb-champ-pending {
+    position: absolute;
+    top: calc(50% + clamp(78px, 11.6vh, 102px));
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+    padding: 6px 14px;
+    font: 700 clamp(10.5px, 0.82vw, 12.5px) / 1 var(--font-ui);
+    letter-spacing: 0.08em;
+    color: var(--gold-bright);
+    background: linear-gradient(90deg, transparent, rgba(24, 18, 12, 0.88), transparent);
+    border-block: 1px solid rgba(215, 173, 104, 0.42);
+    text-shadow: 0 1px 4px #000;
+  }
+
+  /* ---- RIGHT: MONUMENTAL 4-SCARAB SCOUT PILLAR (3-slice: top + flexible mid + bot) ---- */
+  .scout-panel {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    filter: drop-shadow(0 18px 34px rgba(0, 0, 0, 0.82));
+  }
+  .pillar-top {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1208 / 1372;
+    flex: none;
+  }
+  .pillar-top-hdr {
+    position: absolute;
+    left: 11%;
+    width: 78%;
+    top: 9.8%;
+    height: 9.7%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    font: 700 clamp(9px, 0.78vw, 12px) / 1 var(--font-ui);
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--gold-bright);
+    text-shadow: 0 1px 3px #000;
+    white-space: nowrap;
+    z-index: 3;
+  }
+  .pillar-portrait-slot {
+    position: absolute;
+    left: 14.8%;
+    width: 70.4%;
+    top: 27.1%;
+    height: 63.1%;
+    overflow: hidden;
+    background: url("scout-portrait-backdrop.jpg") center / cover no-repeat;
+    z-index: 1;
+  }
+  .pillar-portrait-slot img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top center;
+    display: block;
+    filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.65));
+  }
+  .pillar-top-frame {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    height: 100%;
+    display: block;
+    pointer-events: none;
+  }
+
+  .pillar-mid {
+    position: relative;
+    flex: 1 1 0;
+    min-height: 0;
+    width: 100%;
+    margin-top: -1px;
+    background: url("scout-pillar-mid.png") center / 100% 100% no-repeat;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: clamp(6px, 1vh, 14px) 15%;
+    text-align: center;
+    gap: clamp(6px, 1.05vh, 11px);
+  }
+  .scout-badges {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+  }
+  .s-pill {
+    padding: 3.5px 9px;
+    font: 700 clamp(9.5px, 0.74vw, 11px) / 1 var(--font-ui);
+    letter-spacing: 0.08em;
+    border-radius: 2px;
+    color: var(--ivory);
+    background: rgba(14, 12, 10, 0.72);
+    border: 1px solid rgba(215, 173, 104, 0.48);
+  }
+  .s-pill.era {
+    background: rgba(116, 45, 38, 0.56);
+    border-color: rgba(215, 130, 96, 0.6);
+    color: #ffe2b8;
+  }
+  .scout-name {
+    position: relative;
+    width: 100%;
+    padding-bottom: 10px;
+    font: 700 clamp(17px, 1.55vw, 24px) / 1.08 var(--font-ui);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--gold-bright);
+    text-shadow: 0 2px 0 #5b3714, 0 4px 10px #000;
+    background: linear-gradient(90deg, transparent, rgba(215, 173, 104, 0.68), transparent) center bottom / 92% 1px no-repeat;
+  }
+  .scout-name::after {
+    content: "";
+    position: absolute;
+    bottom: -3.5px;
+    left: 50%;
+    width: 7px;
+    height: 7px;
+    transform: translateX(-50%) rotate(45deg);
+    background: #ffe8a3;
+    border: 1px solid #9c7238;
+  }
+  .scout-title {
+    font: 700 clamp(11px, 0.86vw, 13.5px) / 1.2 var(--font-body);
+    color: var(--text-main);
+  }
+  .scout-fog {
+    font: 400 clamp(10px, 0.78vw, 12px) / 1.3 var(--font-body);
+    color: var(--text-muted);
+  }
+
+  .pillar-bot {
+    position: relative;
+    width: 100%;
+    margin-top: -1px;
+    aspect-ratio: 1208 / 580;
+    min-height: 118px;
+    flex: none;
+    background: url("scout-pillar-bot.png") center / 100% 100% no-repeat;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 10% 11.5% 12%;
+    gap: 6px;
+  }
+  .img-btn {
+    width: 100%;
+    border: none;
+    background-color: transparent;
+    background-position: center;
+    background-size: 100% 100%;
+    background-repeat: no-repeat;
+    font-family: var(--font-ui);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
+    filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.72));
+  }
+  .img-btn-gold {
+    background-image: url("../../../../public/assets/options/btn-gold.png");
+    color: #241404;
+    text-shadow: 0 1px 0 rgba(255, 240, 195, 0.55);
+    height: clamp(38px, 5.2vh, 48px);
+    font-size: clamp(11.5px, 0.96vw, 14px);
+  }
+  .img-btn-danger {
+    background-image: url("btn-danger.png");
+    color: #ffe8d6;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.92);
+    height: clamp(33px, 4.4vh, 40px);
+    font-size: clamp(10px, 0.8vw, 11.8px);
+  }
+
+  /* Compact 1120×720 tuning */
+  @media (max-width: 1200px), (max-height: 760px) {
+    .bracket-shell {
+      grid-template-columns: minmax(0, 1fr) 240px;
+      gap: 12px;
+      padding: 8px 12px 10px;
+    }
+    .bracket-hero-bar { min-height: 46px; }
+    .ribbon-wrap { height: 50px; }
+    .ribbon-text { font-size: 13px; }
+    .locked-pill { font-size: 9.5px; padding: 5px 8px; }
+    .wing-tab { height: 28px; padding: 0 10px; font-size: 10px; }
+    .tourney-tree { --gap: 12px; }
+    .tb-col-title { height: 24px; font-size: 9.5px; border-width: 0 18px; border-image-width: 0 18px; }
+    .tb-match { border-width: 6px 10px; border-image-width: 6px 10px; }
+    .tb-match-inner { margin: -4px -8px; width: calc(100% + 16px); }
+    .tb-row { height: 23px; font-size: 9.5px; gap: 4px; padding: 0 5px 0 4px; }
+    .tb-av { width: 17px; height: 17px; }
+    .tb-tier { font-size: 8px; padding: 1.5px 3px; }
+    .tb-crest { bottom: calc(50% + 66px); width: 112px; }
+    .is-finals .tb-crest { bottom: calc(50% + 62px); width: 128px; }
+    .tb-match.is-final { width: calc(100% + 14px); margin-left: -7px; }
+    .tb-match.is-final .tb-final-title { font-size: 10.5px; }
+    .tb-match.is-final .tb-row { padding: 0 5px 0 4px; }
+    .tb-champ-pending { top: calc(50% + 64px); font-size: 10px; padding: 5px 10px; }
+    .tb-status { border-width: 10px; border-image-width: 18px; padding: 6px 6px; bottom: 4px; }
+    .tb-status strong { font-size: 8.5px; }
+    .tb-status span { font-size: 10px; }
+    .tb-status small { font-size: 7.5px; }
+    .pillar-top-hdr { font-size: 9px; letter-spacing: 0.06em; }
+    .pillar-mid { gap: 5px; padding: 6px 14%; }
+    .s-pill { padding: 2.5px 6px; font-size: 9px; }
+    .scout-name { font-size: 16.5px; padding-bottom: 8px; }
+    .scout-title { font-size: 11px; }
+    .scout-fog { font-size: 9.8px; }
+    .pillar-bot { min-height: 102px; aspect-ratio: 1208 / 550; padding: 9% 11% 11%; gap: 5px; }
+    .img-btn-gold { height: 37px; font-size: 11px; }
+    .img-btn-danger { height: 31px; font-size: 9.5px; }
+  }
+</style>
+</head>
+<body>
+<div class="screen">
+  <header class="hdr">
+    <div class="hdr-l">
+      <svg class="hdr-chevron" viewBox="0 0 24 36" fill="currentColor" aria-hidden="true">
+        <path d="M18 1L2 18l16 17 4-2L8 18 22 3z"/>
+      </svg>
+      <span>MENU</span>
+    </div>
+    <div class="hdr-r">
+      <span class="vault-coin" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="currentColor">
+          <path fill-rule="evenodd" d="M1 11Q12 0 23 11Q12 22 1 11M5 11Q12 4 19 11Q12 18 5 11"/>
+          <circle cx="12" cy="11" r="3.2"/>
+          <path d="M10 15h4l-2 6z"/>
+        </svg>
+      </span>
+      <span>23,750 DP</span>
+    </div>
+  </header>
+
+  <main class="bracket-shell">
+    <section class="bracket-main">
+      <div class="bracket-hero-bar">
+        <div></div>
+        <div class="ribbon-wrap">
+          <img src="../../../../public/assets/shared/modal/ribbon.png" alt="" />
+          <span class="ribbon-text" id="ribbon-label">ROUND OF 32</span>
+        </div>
+        <div class="locked-pill" title="Deck locked for the entire tournament">
+          LOCKED: <strong>WCT 2006 Starter</strong> (40/0/0)
+        </div>
+      </div>
+
+      <div class="bracket-subbar">
+        <div class="tab-strip">
+          <button type="button" class="wing-tab active" id="tab-wingA">WING A (16)</button>
+          <button type="button" class="wing-tab" id="tab-finals">FINALS STAGE (TOP 8)</button>
+          <button type="button" class="wing-tab" id="tab-wingB">WING B (16)</button>
+        </div>
+        <div class="subbar-meta">PRIZE: <strong>6,000 DP</strong> &nbsp;&bull;&nbsp; BEST OF 3</div>
+      </div>
+
+      <div class="tourney-tree" id="tourney-tree"></div>
+    </section>
+
+    <aside class="scout-panel">
+      <div class="pillar-top">
+        <div class="pillar-top-hdr">NEXT OPPONENT &bull; ROUND OF 32</div>
+        <div class="pillar-portrait-slot">
+          <img src="../../../../public/assets/avatars/400/duelist-dice-count.png" alt="Ryuji Otogi" />
+        </div>
+        <img class="pillar-top-frame" src="scout-pillar-top.png" alt="" />
+      </div>
+      <div class="pillar-mid">
+        <div class="scout-badges">
+          <span class="s-pill era">MR1</span>
+          <span class="s-pill">TIER 1</span>
+          <span class="s-pill">Virtuoso</span>
+        </div>
+        <h2 class="scout-name">Ryuji Otogi</h2>
+        <p class="scout-title">Dungeon Dice Master</p>
+        <p class="scout-fog">Decklist hidden under tournament rules.</p>
+      </div>
+      <div class="pillar-bot">
+        <button type="button" class="img-btn img-btn-gold">START MATCH &bull; BO3</button>
+        <button type="button" class="img-btn img-btn-danger">ABANDON TOURNAMENT</button>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<script>
+  const params = new URLSearchParams(location.search);
+  const view = params.get("view") || "wingA";
+  const AV = "../../../../public/assets/avatars/104/";
+  const TROPHY_SVG = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v4a6 6 0 0 1-12 0V3zm0 2H3v2a3 3 0 0 0 3 3m12-5h3v2a3 3 0 0 1-3 3M12 13v4m-4 4h8m-6-4h4l1 4H9l1-4z"/></svg>`;
+
+  const wingAMatches = [
+    [{ n: "WCT Challenger", p: true, av: "../../../../public/assets/avatars/pepe-player.png", t: "YOU" }, { n: "Ryuji Otogi", sel: true, av: AV + "duelist-dice-count.png", t: "T1" }],
+    [{ n: "Shay Obsidian", av: AV + "shay-obsidian.png", t: "T5" }, { n: "Ghost Gal", av: AV + "duelist-ghost-coder.png", t: "T6" }],
+    [{ n: "Dinosaur Ryuzaki", av: AV + "rex-raptor.png", t: "T1" }, { n: "Anna Kaboom", av: AV + "duelist-rail-captain.png", t: "T5" }],
+    [{ n: "Anzu Mazaki", av: AV + "ishizu-ishtar.png", t: "T1" }, { n: "Master of Chaos", av: AV + "yami-yugi.png", t: "T6" }],
+    [{ n: "Ghost Kotsuzuka", av: AV + "duelist-grave-stitch.png", t: "T1" }, { n: "Yugo", av: AV + "duelist-speed-pilot.png", t: "T5" }],
+    [{ n: "Kuriboh", av: AV + "duelist-koala-keeper.png", t: "T1" }, { n: "Yuri", av: AV + "duelist-thorn-alchemist.png", t: "T6" }],
+    [{ n: "Sangan", av: AV + "duelist-fiend-warden.png", t: "T1" }, { n: "Blue Angel", av: AV + "duelist-neon-idol.png", t: "T5" }],
+    [{ n: "Hayato Maeda", av: AV + "duelist-lion-sentinel.png", t: "T1" }, { n: "Blue-Eyes Chaos Sovereign", av: AV + "seto-kaiba.png", t: "T6" }],
+  ];
+
+  function rowHtml(ent) {
+    if (!ent) {
+      return `<div class="tb-row is-tbd"><span class="tb-av tb-av-empty">?</span><span class="tb-name">TBD</span><span class="tb-score">-</span></div>`;
+    }
+    return `
+      <div class="tb-row ${ent.p ? "is-player" : ""} ${ent.sel ? "is-selected" : ""}">
+        <img class="tb-av" src="${ent.av}" alt="" />
+        <span class="tb-name">${ent.n}</span>
+        <span class="tb-tier ${ent.p ? "is-you" : ""}">${ent.t}</span>
+      </div>`;
+  }
+
+  function matchHtml(pair, opts = {}) {
+    if (opts.final) {
+      return `
+        <div class="tb-slot ${opts.route ? "on-route" : ""}">
+          <div class="tb-match is-final">
+            <div class="tb-final-title">${opts.banner || "CHAMPIONSHIP"}</div>
+            <div class="tb-final-rows">
+              ${rowHtml(pair ? pair[0] : null)}
+              ${rowHtml(pair ? pair[1] : null)}
+            </div>
+          </div>
+        </div>`;
+    }
+    const cls = ["tb-match"];
+    if (opts.live) cls.push("is-live-match");
+    return `
+      <div class="tb-slot ${opts.route ? "on-route" : ""}">
+        <div class="${cls.join(" ")}">
+          <div class="tb-match-inner">
+            ${rowHtml(pair ? pair[0] : null)}
+            ${rowHtml(pair ? pair[1] : null)}
+          </div>
+        </div>
+      </div>`;
+  }
+
+  const tree = document.getElementById("tourney-tree");
+  const crest = `<img class="tb-crest" src="../../../../public/assets/tournament_crest.png" alt="" />`;
+
+  if (view === "finals") {
+    document.getElementById("ribbon-label").textContent = "FINALS STAGE";
+    document.getElementById("tab-wingA").classList.remove("active");
+    document.getElementById("tab-finals").classList.add("active");
+    tree.classList.add("is-finals");
+    tree.innerHTML = `
+      <div class="tb-col">
+        <div class="tb-col-title">QUARTERFINALS A</div>
+        <div class="tb-col-list">${matchHtml(null)}${matchHtml(null)}</div>
+      </div>
+      <div class="tb-col">
+        <div class="tb-col-title">SEMIFINAL A</div>
+        <div class="tb-col-list">${matchHtml(null)}</div>
+      </div>
+      <div class="tb-col tb-col-final">
+        <div class="tb-col-title is-gold">${TROPHY_SVG} GRAND FINALS</div>
+        <div class="tb-col-list">
+          ${crest}
+          ${matchHtml(null, { final: true, banner: "CHAMPIONSHIP" })}
+          <div class="tb-champ-pending">Best of 3 &bull; 6,000 DP Prize</div>
+        </div>
+      </div>
+      <div class="tb-col">
+        <div class="tb-col-title">SEMIFINAL B</div>
+        <div class="tb-col-list">${matchHtml(null)}</div>
+      </div>
+      <div class="tb-col">
+        <div class="tb-col-title">QUARTERFINALS B</div>
+        <div class="tb-col-list">${matchHtml(null)}${matchHtml(null)}</div>
+      </div>
+    `;
+  } else {
+    tree.innerHTML = `
+      <div class="tb-col">
+        <div class="tb-col-title">ROUND OF 32 A</div>
+        <div class="tb-col-list">${wingAMatches.map((p, i) => matchHtml(p, { live: i === 0, route: i === 0 })).join("")}</div>
+      </div>
+      <div class="tb-col">
+        <div class="tb-col-title">ROUND OF 16 A</div>
+        <div class="tb-col-list">${Array.from({ length: 4 }, () => matchHtml(null)).join("")}</div>
+      </div>
+      <div class="tb-col">
+        <div class="tb-col-title">QUARTERFINALS A</div>
+        <div class="tb-col-list">${Array.from({ length: 2 }, () => matchHtml(null)).join("")}</div>
+      </div>
+      <div class="tb-col tb-col-final">
+        <div class="tb-col-title is-gold">SEMIFINAL A</div>
+        <div class="tb-col-list">
+          ${crest}
+          ${matchHtml(null, { final: true, banner: "WING FINAL" })}
+          <div class="tb-status">
+            <strong>WING A &bull; STATUS</strong>
+            <span>16 / 16 DUELISTS REMAIN</span>
+            <small>BEST OF 3 &bull; SINGLE ELIMINATION</small>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+</script>
+</body>
+</html>

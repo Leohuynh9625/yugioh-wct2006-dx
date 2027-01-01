@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Tournament · Knockout Cup Lobby Mockup</title>
+<style>
+  @font-face {
+    font-family: "WCT Chakra Petch";
+    src: url("../../../../public/assets/fonts/chakra-petch/files/chakra-petch-latin-700-normal.woff2") format("woff2");
+    font-weight: 700;
+    font-style: normal;
+  }
+
+  :root {
+    --font-ui: "WCT Chakra Petch", "Segoe UI", system-ui, sans-serif;
+    --font-body: "Segoe UI", "Inter", system-ui, sans-serif;
+    --gold-bright: #ffe6a8;
+    --gold-warm: #d7ad68;
+    --gold-amber: #f5c451;
+    --bronze: #85613c;
+    --ivory: #fff0d3;
+    --text-main: #ede1ca;
+    --text-muted: #c8b48e;
+    --stone-dark: #181513;
+    --err-text: #ffaba0;
+    --ok-text: #c9d9cc;
+    --bg-scene: url("../../../../public/assets/temple/rotunda.jpg");
+  }
+
+  body.bg-hall {
+    --bg-scene: url("tournament-hall.jpg");
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #0e0b09;
+    color: var(--ivory);
+    font-family: var(--font-ui);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Full-bleed background scene + subtle warm scrim so dark stone panels integrate naturally */
+  .screen {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background:
+      radial-gradient(ellipse 30% 62% at 50% 42%, rgba(255, 206, 118, 0.14), transparent 72%),
+      linear-gradient(180deg, rgba(12, 9, 7, 0.50) 0%, rgba(12, 9, 7, 0.30) 44%, rgba(8, 6, 5, 0.66) 100%),
+      radial-gradient(ellipse 88% 82% at 50% 46%, transparent 45%, rgba(6, 4, 3, 0.62) 100%),
+      var(--bg-scene) center 48% / cover no-repeat;
+  }
+
+  /* Shared rotunda adjustment: gently warm & calm cyan floor glow when rotunda.jpg is active */
+  body.bg-rotunda .screen::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background:
+      linear-gradient(180deg, rgba(24, 17, 10, 0.12) 0%, rgba(28, 19, 10, 0.20) 60%, rgba(12, 9, 6, 0.72) 100%),
+      radial-gradient(ellipse 26% 70% at 50% 35%, rgba(255, 212, 130, 0.10), transparent 70%);
+    z-index: 0;
+  }
+
+  /* Shared temple header (exact match with Card Gallery / Card Shop) */
+  .hdr {
+    --bar-h: clamp(48px, 6.4vh, 62px);
+    position: relative;
+    z-index: 10;
+    height: var(--bar-h);
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #1c1814;
+    border-style: solid;
+    border-color: transparent;
+    border-width: 0;
+    border-image: url("../../../../public/assets/shared/header/lintel.png") 12 0 12 0 fill / 5px 0 5px 0 repeat stretch;
+    box-shadow: 0 6px 22px rgba(0, 0, 0, 0.72);
+  }
+  .hdr-l, .hdr-r {
+    height: 100%;
+    display: flex;
+    align-items: center;
+    gap: 0.55em;
+    font: 700 clamp(13px, calc(var(--bar-h) * 0.29), 18px) / 1 var(--font-ui);
+    letter-spacing: 0.08em;
+    color: #ffe8b3;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.88);
+    border-style: solid;
+    border-color: transparent;
+    border-width: 0;
+  }
+  .hdr-l {
+    --u: calc(var(--bar-h) / 394);
+    padding: 0 calc(260 * var(--u) + 18px) 0 24px;
+    border-image: url("../../../../public/assets/shared/header/cap-left.png") 0 260 0 0 fill / 0 calc(260 * var(--u)) 0 0 stretch;
+  }
+  .hdr-r {
+    --u: calc(var(--bar-h) / 377);
+    padding: 0 24px 0 calc(230 * var(--u) + 18px);
+    border-image: url("../../../../public/assets/shared/header/cap-right.png") 0 0 0 230 fill / 0 0 0 calc(230 * var(--u)) stretch;
+    font-variant-numeric: tabular-nums;
+  }
+  .hdr-chevron {
+    width: 0.65em;
+    height: 1em;
+    display: block;
+    color: #f4cc7c;
+    filter: drop-shadow(0 1px 2px #000);
+  }
+  .vault-coin {
+    width: 1.05em;
+    height: 1.05em;
+    display: grid;
+    place-items: center;
+    color: #f5c451;
+    filter: drop-shadow(0 0 4px rgba(245, 196, 81, 0.45));
+  }
+  .vault-coin svg { width: 100%; height: 100%; display: block; }
+
+  /* Two-column Knockout Cup Lobby stage (1.26 : 1, gap 3vw, max-width 1190px) */
+  .lobby-stage {
+    position: relative;
+    z-index: 2;
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    display: grid;
+    place-items: center;
+    padding: clamp(22px, 3.2vh, 34px) clamp(20px, 3vw, 40px) clamp(18px, 2.8vh, 30px);
+  }
+
+  .tourney-lobby-layout {
+    width: 100%;
+    max-width: 1190px;
+    height: 100%;
+    max-height: clamp(580px, 80vh, 710px);
+    display: grid;
+    grid-template-columns: minmax(0, 1.26fr) minmax(330px, 1fr);
+    gap: 3vw;
+    align-items: stretch;
+  }
+
+  /* 9-slice Egyptian dark basalt stone plaque (tournament-slab.png, 1464x1464, slice 275px) */
+  .slab {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding: clamp(32px, 4.4vh, 42px) clamp(26px, 2.7vw, 44px) clamp(22px, 3.2vh, 32px);
+    /* Crisp 9-slice borders: corners never stretch */
+    border-style: solid;
+    border-color: transparent;
+    --slice-w: clamp(52px, 5.2vw, 78px);
+    border-width: var(--slice-w);
+    border-image-source: url("tournament-slab.png");
+    border-image-slice: 275 fill;
+    border-image-width: var(--slice-w);
+    border-image-repeat: stretch;
+    background: transparent;
+    filter: drop-shadow(0 18px 36px rgba(0, 0, 0, 0.72));
+  }
+  /* Inner content layer sits cleanly over the border-image padding box */
+  .slab-inner {
+    margin: calc(-1 * var(--slice-w) + clamp(30px, 4.2vh, 40px))
+            calc(-1 * var(--slice-w) + clamp(24px, 2.6vw, 42px))
+            calc(-1 * var(--slice-w) + clamp(20px, 2.8vh, 28px));
+    width: calc(100% + 2 * var(--slice-w) - 2 * clamp(24px, 2.6vw, 42px));
+    height: calc(100% + 2 * var(--slice-w) - clamp(30px, 4.2vh, 40px) - clamp(20px, 2.8vh, 28px));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 0;
+  }
+
+  /* Slight warm depth vignette strictly inside plaque without hurting stone clarity */
+  .slab-tag {
+    position: absolute;
+    top: calc(-1 * var(--slice-w) + 6px);
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 4;
+    padding: 0.44em 2em;
+    white-space: nowrap;
+    font: 700 clamp(11px, 1.45vh, 13.5px) / 1.1 var(--font-ui);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--gold-bright);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+    background: linear-gradient(180deg, #3c3022 0%, #1d1712 85%);
+    border-block: 1.5px solid #c9a15a;
+    clip-path: polygon(0 50%, 0.95em 0, calc(100% - 0.95em) 0, 100% 50%, calc(100% - 0.95em) 100%, 0.95em 100%);
+  }
+  .slab-tag::before,
+  .slab-tag::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 1.25em;
+    background: linear-gradient(135deg, #ffeab3, #9e743c 55%, #e5be72);
+    clip-path: polygon(0 50%, 68% 0, 100% 0, 32% 50%, 100% 100%, 68% 100%);
+  }
+  .slab-tag::before { left: 0; }
+  .slab-tag::after { right: 0; transform: scaleX(-1); }
+
+  /* Subtle dark radial sheen behind content via inner pseudo is unnecessary; stone is already clean & matte */
+
+  /* ---- LEFT COLUMN: KNOCKOUT CUP INFO ---- */
+  .info-inner {
+    justify-content: space-between;
+    gap: clamp(8px, 1.5vh, 14px);
+    padding-top: 8px;
+  }
+  .info-hero {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: clamp(4px, 0.8vh, 8px);
+    width: 100%;
+  }
+  .cup-emblem {
+    height: clamp(82px, 14.5vh, 136px);
+    width: auto;
+    display: block;
+    object-fit: contain;
+    filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.78));
+  }
+  .cup-title {
+    position: relative;
+    width: 100%;
+    padding-bottom: clamp(10px, 1.4vh, 14px);
+    font: 700 clamp(32px, 3.6vw, 52px) / 1.04 var(--font-ui);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--gold-bright);
+    text-shadow: 0 2px 0 #6e451e, 0 5px 14px rgba(0, 0, 0, 0.92);
+    background: linear-gradient(90deg, transparent, rgba(215, 173, 104, 0.78), transparent) center bottom / 92% 1px no-repeat;
+  }
+  .cup-title::after {
+    content: "";
+    position: absolute;
+    bottom: -4px;
+    left: 50%;
+    width: 8px;
+    height: 8px;
+    transform: translateX(-50%) rotate(45deg);
+    background: #ffe8a3;
+    border: 1px solid #9c7238;
+    box-shadow: 0 0 10px rgba(245, 196, 81, 0.55);
+  }
+  .cup-format {
+    margin-top: 2px;
+    font: 700 clamp(12.5px, 1.08vw, 16px) / 1.25 var(--font-ui);
+    letter-spacing: 0.05em;
+    color: var(--text-main);
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+  }
+  .cup-format .dot { color: var(--gold-warm); margin: 0 0.55em; }
+
+  /* Champion Prize Bar — Largest numeral on the screen */
+  .cup-prize {
+    width: 100%;
+    padding: clamp(8px, 1.3vh, 13px) 16px;
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: clamp(8px, 0.9vw, 14px);
+    background: linear-gradient(90deg, transparent 0%, rgba(168, 114, 42, 0.24) 22%, rgba(168, 114, 42, 0.30) 50%, rgba(168, 114, 42, 0.24) 78%, transparent 100%);
+    border-block: 1px solid rgba(215, 173, 104, 0.36);
+  }
+  .cup-prize-label {
+    font: 700 clamp(11px, 0.95vw, 13.5px) / 1 var(--font-ui);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--gold-warm);
+  }
+  .cup-prize-amount {
+    font: 700 clamp(30px, 3.2vw, 46px) / 1 var(--font-ui);
+    letter-spacing: 0.03em;
+    color: var(--gold-amber);
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 2px 0 #5b3814, 0 0 18px rgba(245, 196, 81, 0.35);
+  }
+  .cup-prize-amount small {
+    font-size: 0.5em;
+    letter-spacing: 0.08em;
+    color: var(--gold-bright);
+    margin-left: 0.18em;
+  }
+  .cup-prize-plus {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font: 700 clamp(11px, 0.95vw, 13.5px) / 1 var(--font-ui);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ivory);
+  }
+  .cup-prize-plus svg { color: var(--gold-amber); }
+
+  /* Elimination Payout Table (strictly aligned DP column/row using CSS grid + tabular-nums) */
+  .cup-payout-block {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: clamp(6px, 1vh, 9px);
+  }
+  .cup-caption {
+    font: 700 clamp(10px, 0.8vw, 11.5px) / 1 var(--font-ui);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+  .cup-route {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    list-style: none;
+    background: rgba(14, 12, 10, 0.56);
+    border: 1px solid rgba(168, 128, 72, 0.30);
+    padding: clamp(8px, 1.3vh, 12px) 0;
+  }
+  .cup-route li {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 2px 6px;
+  }
+  .cup-route li + li {
+    border-left: 1px solid rgba(215, 173, 104, 0.22);
+  }
+  .cup-route .r-name {
+    font: 700 clamp(10px, 0.82vw, 11.5px) / 1 var(--font-ui);
+    letter-spacing: 0.12em;
+    color: var(--gold-warm);
+  }
+  .cup-route .r-dp {
+    font: 700 clamp(16px, 1.38vw, 21px) / 1.15 var(--font-ui);
+    font-variant-numeric: tabular-nums;
+    color: var(--ivory);
+  }
+
+  .cup-rules {
+    font: 600 clamp(11.5px, 0.92vw, 13.5px) / 1.3 var(--font-body);
+    color: #d6c8b0;
+    letter-spacing: 0.02em;
+  }
+  .cup-rules .dot { color: var(--gold-warm); margin: 0 0.5em; }
+
+  /* Bottom Record Strip */
+  .tourney-trophy-strip {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    border-top: 1px solid rgba(215, 173, 104, 0.28);
+    padding-top: clamp(10px, 1.5vh, 14px);
+  }
+  .tts-stat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+  .tts-stat + .tts-stat {
+    border-left: 1px solid rgba(215, 173, 104, 0.20);
+  }
+  .tts-stat span {
+    font: 700 clamp(10px, 0.78vw, 11px) / 1 var(--font-ui);
+    letter-spacing: 0.14em;
+    color: var(--text-muted);
+    text-transform: uppercase;
+  }
+  .tts-stat strong {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font: 700 clamp(16px, 1.35vw, 20px) / 1.15 var(--font-ui);
+    letter-spacing: 0.05em;
+    color: var(--gold-bright);
+    font-variant-numeric: tabular-nums;
+  }
+  .tts-stat svg { color: var(--gold-amber); }
+
+  /* ---- RIGHT COLUMN: DECK REGISTRATION ---- */
+  .deck-inner {
+    justify-content: space-between;
+    gap: clamp(8px, 1.2vh, 12px);
+    padding-top: 4px;
+  }
+
+  /* Ace card strictly 813:1185, raw edge, NO extra frame */
+  .tourney-deck-stage {
+    flex: 1 1 0;
+    min-height: 0;
+    width: 100%;
+    padding: 4px 0 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    background: radial-gradient(ellipse 68% 72% at 50% 50%, rgba(245, 196, 81, 0.16), transparent 72%);
+  }
+  .ace-card {
+    height: 100%;
+    width: auto;
+    max-width: 100%;
+    max-height: 318px;
+    aspect-ratio: 813 / 1185;
+    display: block;
+    object-fit: contain;
+    /* Raw card edge, zero extra border/frame */
+    filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.85));
+  }
+
+  .deck-meta {
+    width: 100%;
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: clamp(6px, 0.9vh, 9px);
+  }
+
+  /* Max 2 lines with FIXED 2-line height so buttons NEVER shift */
+  .tdb-name-wrap {
+    width: 100%;
+    height: calc(clamp(16px, 1.45vw, 22px) * 1.18 * 2 + 10px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    padding-bottom: 10px;
+    background: linear-gradient(90deg, transparent, rgba(215, 173, 104, 0.65), transparent) center bottom / 94% 1px no-repeat;
+  }
+  .tdb-name-wrap::after {
+    content: "";
+    position: absolute;
+    bottom: -3.5px;
+    left: 50%;
+    width: 7px;
+    height: 7px;
+    transform: translateX(-50%) rotate(45deg);
+    background: #ffe8a3;
+    border: 1px solid #9c7238;
+  }
+  .tdb-name {
+    font: 700 clamp(16px, 1.45vw, 22px) / 1.18 var(--font-ui);
+    letter-spacing: 0.03em;
+    color: var(--gold-bright);
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    text-wrap: balance;
+    max-width: 100%;
+  }
+
+  .tdb-counts {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(12px, 1.4vw, 20px);
+    margin-top: 2px;
+    font: 700 clamp(11px, 0.9vw, 12.5px) / 1 var(--font-ui);
+    letter-spacing: 0.09em;
+    color: var(--text-muted);
+  }
+  .tdb-counts span {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 5px;
+  }
+  .tdb-counts strong {
+    font-size: clamp(15px, 1.25vw, 18px);
+    color: var(--ivory);
+    font-variant-numeric: tabular-nums;
+  }
+  .tdb-counts .count-bad {
+    color: var(--err-text);
+  }
+
+  /* Reserved fixed-height warning slot — prevents ANY button jump */
+  .tdb-status-slot {
+    width: 100%;
+    height: clamp(32px, 4.2vh, 38px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 10px;
+    border-radius: 3px;
+    font: 600 clamp(11.5px, 0.88vw, 12.8px) / 1.25 var(--font-body);
+    color: var(--ok-text);
+    background: rgba(16, 14, 12, 0.38);
+    border: 1px solid rgba(168, 128, 72, 0.18);
+  }
+  .tdb-status-slot.is-invalid {
+    color: var(--err-text);
+    font-weight: 700;
+    background: rgba(116, 45, 38, 0.36);
+    border: 1px solid rgba(220, 108, 92, 0.56);
+  }
+  .tdb-status-slot svg {
+    flex: none;
+    margin-right: 6px;
+  }
+
+  /* Image-backed buttons reusing btn-gold.png & btn-dark.png */
+  .tdb-actions {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex: none;
+  }
+  .img-btn {
+    position: relative;
+    border: none;
+    background-color: transparent;
+    background-position: center;
+    background-size: 100% 100%;
+    background-repeat: no-repeat;
+    font-family: var(--font-ui);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
+    cursor: pointer;
+    filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.65));
+  }
+  .img-btn-gold {
+    background-image: url("../../../../public/assets/options/btn-gold.png");
+    color: #241404;
+    text-shadow: 0 1px 0 rgba(255, 240, 195, 0.55);
+    height: clamp(46px, 6vh, 56px);
+    font-size: clamp(14px, 1.15vw, 17px);
+    letter-spacing: 0.1em;
+  }
+  .img-btn-gold.is-disabled {
+    filter: grayscale(0.55) brightness(0.62) drop-shadow(0 3px 8px rgba(0, 0, 0, 0.6));
+    color: #2d2419;
+  }
+  .img-btn-dark {
+    background-image: url("../../../../public/assets/options/btn-dark.png");
+    color: var(--ivory);
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.92);
+    height: clamp(38px, 4.9vh, 44px);
+    font-size: clamp(11.5px, 0.92vw, 13px);
+    letter-spacing: 0.07em;
+  }
+  .tdb-sub-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  /* Compact 1120×720 tuning — KEEP two columns, zero scrolling, zero clipping */
+  @media (max-width: 1200px), (max-height: 760px) {
+    .lobby-stage {
+      padding: 24px 22px 14px;
+    }
+    .tourney-lobby-layout {
+      max-height: 616px;
+      gap: 2.6vw;
+      grid-template-columns: minmax(0, 1.24fr) minmax(320px, 1fr);
+    }
+    .slab {
+      --slice-w: 54px;
+    }
+    .slab-inner {
+      margin: calc(-1 * var(--slice-w) + 26px)
+              calc(-1 * var(--slice-w) + 24px)
+              calc(-1 * var(--slice-w) + 18px);
+      width: calc(100% + 2 * var(--slice-w) - 48px);
+      height: calc(100% + 2 * var(--slice-w) - 44px);
+    }
+    .cup-emblem { height: 86px; }
+    .cup-title { font-size: 36px; padding-bottom: 10px; }
+    .cup-prize { padding: 7px 10px; }
+    .cup-prize-amount { font-size: 32px; }
+    .cup-route { padding: 7px 0; }
+    .cup-route .r-dp { font-size: 16px; }
+    .ace-card { max-height: 244px; }
+    .tdb-name-wrap { height: calc(17px * 1.18 * 2 + 10px); }
+    .tdb-name { font-size: 17px; }
+    .img-btn-gold { height: 46px; font-size: 14.5px; }
+    .img-btn-dark { height: 38px; font-size: 11.5px; }
+  }
+</style>
+</head>
+<body class="bg-rotunda">
+<div class="screen">
+  <header class="hdr">
+    <div class="hdr-l">
+      <svg class="hdr-chevron" viewBox="0 0 24 36" fill="currentColor" aria-hidden="true">
+        <path d="M18 1L2 18l16 17 4-2L8 18 22 3z"/>
+      </svg>
+      <span>MENU</span>
+    </div>
+    <div class="hdr-r">
+      <span class="vault-coin" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="currentColor">
+          <path fill-rule="evenodd" d="M1 11Q12 0 23 11Q12 22 1 11M5 11Q12 4 19 11Q12 18 5 11"/>
+          <circle cx="12" cy="11" r="3.2"/>
+          <path d="M10 15h4l-2 6z"/>
+        </svg>
+      </span>
+      <span>23,750 DP</span>
+    </div>
+  </header>
+
+  <main class="lobby-stage">
+    <div class="tourney-lobby-layout">
+      <!-- LEFT COLUMN: KNOCKOUT CUP INFO -->
+      <section class="slab">
+        <div class="slab-tag">WORLD CHAMPIONSHIP</div>
+        <div class="slab-inner info-inner">
+          <div class="info-hero">
+            <img class="cup-emblem" src="../../../../public/assets/tournament_crest.png" alt="Tournament Crest" />
+            <h1 class="cup-title">Knockout Cup</h1>
+            <p class="cup-format">32 Duelists<span class="dot">&bull;</span>5 Rounds<span class="dot">&bull;</span>Best of 3</p>
+          </div>
+
+          <div class="cup-prize">
+            <span class="cup-prize-label">Champion</span>
+            <span class="cup-prize-amount">6,000<small>DP</small></span>
+            <span class="cup-prize-plus">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v4a6 6 0 0 1-12 0V3zm0 2H3v2a3 3 0 0 0 3 3m12-5h3v2a3 3 0 0 1-3 3M12 13v4m-4 4h8m-6-4h4l1 4H9l1-4z"/></svg>
+              + Trophy
+            </span>
+          </div>
+
+          <div class="cup-payout-block">
+            <div class="cup-caption">Payout If Eliminated (DP)</div>
+            <ol class="cup-route">
+              <li><span class="r-name">R32</span><b class="r-dp">150</b></li>
+              <li><span class="r-name">R16</span><b class="r-dp">500</b></li>
+              <li><span class="r-name">QF</span><b class="r-dp">1,200</b></li>
+              <li><span class="r-name">SF</span><b class="r-dp">2,500</b></li>
+              <li><span class="r-name">FINAL</span><b class="r-dp">3,500</b></li>
+            </ol>
+          </div>
+
+          <p class="cup-rules">AUTO (ERA-SYNC)<span class="dot">&bull;</span>Coin toss<span class="dot">&bull;</span>No Atem assist</p>
+
+          <div class="tourney-trophy-strip">
+            <div class="tts-stat">
+              <span>Titles</span>
+              <strong>
+                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v4a6 6 0 0 1-12 0V3zm0 2H3v2a3 3 0 0 0 3 3m12-5h3v2a3 3 0 0 1-3 3M12 13v4m-4 4h8m-6-4h4l1 4H9l1-4z"/></svg>
+                2
+              </strong>
+            </div>
+            <div class="tts-stat">
+              <span>Best Finish</span>
+              <strong>CHAMPION</strong>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT COLUMN: DECK REGISTRATION -->
+      <aside class="slab">
+        <div class="slab-tag">DECK REGISTRATION</div>
+        <div class="slab-inner deck-inner">
+          <div class="tourney-deck-stage">
+            <img class="ace-card" id="ace-img" src="../../../../cache/full/89631139.jpg" alt="Ace Card" />
+          </div>
+
+          <div class="deck-meta">
+            <div class="tdb-name-wrap">
+              <div class="tdb-name" id="deck-name">Blue-Eyes Championship Build</div>
+            </div>
+            <div class="tdb-counts">
+              <span>MAIN <strong id="cnt-main">40</strong></span>
+              <span>EXTRA <strong id="cnt-extra">15</strong></span>
+              <span>SIDE <strong id="cnt-side">15</strong>/15</span>
+            </div>
+            <div class="tdb-status-slot" id="status-slot">
+              <span id="status-text">Deck locks on entry. Side between games.</span>
+            </div>
+          </div>
+
+          <div class="tdb-actions">
+            <button type="button" class="img-btn img-btn-gold" id="btn-enter">ENTER TOURNAMENT</button>
+            <div class="tdb-sub-actions">
+              <button type="button" class="img-btn img-btn-dark">CHANGE DECK</button>
+              <button type="button" class="img-btn img-btn-dark">DECK STUDIO</button>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </main>
+</div>
+
+<script>
+  const params = new URLSearchParams(location.search);
+  const bg = params.get("bg") || "rotunda";
+  document.body.className = bg === "hall" ? "bg-hall" : "bg-rotunda";
+
+  const state = params.get("state") || "normal";
+  if (state === "long") {
+    document.getElementById("deck-name").textContent =
+      "Blue-Eyes Chaos MAX Ritual — World Championship Qualifier Edition (Extended Name)";
+    document.getElementById("cnt-main").textContent = "44";
+    document.getElementById("cnt-extra").textContent = "15";
+    document.getElementById("cnt-side").textContent = "15";
+    document.getElementById("status-text").textContent = "Deck locks on entry. Side between games.";
+  } else if (state === "invalid") {
+    document.getElementById("deck-name").textContent =
+      "Incomplete Ritual Draft — Missing Core Monsters For Tournament Entry";
+    const mainEl = document.getElementById("cnt-main");
+    mainEl.textContent = "32";
+    mainEl.classList.add("count-bad");
+    document.getElementById("cnt-extra").textContent = "8";
+    document.getElementById("cnt-side").textContent = "0";
+    const slot = document.getElementById("status-slot");
+    slot.classList.add("is-invalid");
+    slot.innerHTML = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg><span>Main Deck must contain 40–60 cards.</span>`;
+    const btn = document.getElementById("btn-enter");
+    btn.classList.add("is-disabled");
+    btn.disabled = true;
+  }
+</script>
+</body>
+</html>

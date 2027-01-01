@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Duel Popup · Decision UI Mockup</title>
+<style>
+  @font-face {
+    font-family: "WCT Chakra Petch";
+    src: url("../../../../public/assets/fonts/chakra-petch/files/chakra-petch-latin-700-normal.woff2") format("woff2");
+    font-weight: 700;
+    font-style: normal;
+  }
+
+  :root {
+    --font-ui: "WCT Chakra Petch", "Segoe UI", system-ui, sans-serif;
+    --font-body: "Segoe UI", "Inter", system-ui, sans-serif;
+    --gold-bright: #ffe6a8;
+    --gold-warm: #d7ad68;
+    --gold-amber: #f5c451;
+    --ivory: #fff0d3;
+    --text-main: #ede1ca;
+    --text-muted: #c8b48e;
+    --err-text: #ffaba0;
+    --cyan-own: #8ce6ff;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #0d0a08;
+    color: var(--ivory);
+    font-family: var(--font-ui);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ---- SIMULATED LIVE 3D EGYPTIAN DUEL BOARD BACKDROP (for translucency & clearance check ONLY) ---- */
+  .duel-backdrop {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background:
+      linear-gradient(180deg, rgba(10, 8, 6, 0.28) 0%, rgba(10, 8, 6, 0.14) 52%, rgba(6, 5, 4, 0.56) 100%),
+      url("../../../../public/assets/arenas/egypt/background.jpg") center 40% / cover no-repeat;
+  }
+  .board-plane-wrap {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    perspective: 920px;
+    pointer-events: none;
+  }
+  .board-plane {
+    width: min(74vw, 1020px);
+    aspect-ratio: 16 / 9.2;
+    transform: translateY(8vh) rotateX(46deg);
+    transform-style: preserve-3d;
+    background: url("../../../../public/assets/arenas/egypt/board-surface.jpg") center / cover no-repeat;
+    border: 3px solid rgba(215, 173, 104, 0.65);
+    box-shadow: 0 30px 70px rgba(0, 0, 0, 0.85), inset 0 0 40px rgba(0, 0, 0, 0.55);
+    position: relative;
+    display: grid;
+    grid-template-rows: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
+    gap: 10px;
+    padding: 22px 68px;
+  }
+  .b-zone {
+    border: 1.5px solid rgba(215, 173, 104, 0.28);
+    background: rgba(14, 11, 8, 0.28);
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+  }
+  .b-zone img {
+    height: 88%;
+    width: auto;
+    aspect-ratio: 813 / 1185;
+    object-fit: cover;
+    box-shadow: 0 6px 14px rgba(0, 0, 0, 0.78);
+  }
+  .b-zone img.atk-glow {
+    box-shadow: 0 0 18px rgba(255, 130, 80, 0.85), 0 6px 14px rgba(0, 0, 0, 0.8);
+  }
+  .b-zone.opp-zone { border-color: rgba(239, 110, 96, 0.28); }
+  .b-zone.you-zone { border-color: rgba(120, 210, 240, 0.25); }
+
+  /* Subtle HUD silhouette reference (top LP, right Duel Log hint, bottom Hand tops) */
+  .sim-hud-lp {
+    position: absolute;
+    padding: 8px 16px;
+    background: rgba(14, 12, 10, 0.72);
+    border: 1px solid rgba(215, 173, 104, 0.42);
+    font: 700 13px / 1.15 var(--font-ui);
+    color: var(--ivory);
+    pointer-events: none;
+  }
+  .sim-hud-lp small { display: block; font-size: 9.5px; letter-spacing: 0.12em; color: var(--text-muted); }
+  .sim-hud-lp strong { font-size: 21px; color: var(--gold-bright); font-variant-numeric: tabular-nums; }
+  .sim-lp-cpu { top: 14px; right: 18px; text-align: right; border-color: rgba(239, 110, 96, 0.45); }
+  .sim-lp-you { bottom: 14px; left: 18px; border-color: rgba(120, 210, 240, 0.45); }
+  .sim-hand-strip {
+    position: absolute;
+    bottom: -36px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 10px;
+    pointer-events: none;
+    opacity: 0.88;
+  }
+  .sim-hand-strip img {
+    width: 82px;
+    aspect-ratio: 813 / 1185;
+    box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.85);
+  }
+  .sim-note {
+    position: absolute;
+    top: 12px;
+    left: 16px;
+    padding: 4px 10px;
+    background: rgba(12, 10, 8, 0.68);
+    border: 1px solid rgba(215, 173, 104, 0.25);
+    font: 600 10.5px / 1 var(--font-body);
+    color: #c8b48e;
+    pointer-events: none;
+  }
+
+  /* =====================================================================
+   * NEW FINAL OVERHAUL: #duel-prompt-tray (ZERO-BLUR, 9-slice translucent)
+   * ===================================================================== */
+  .duel-prompt-tray {
+    position: absolute;
+    bottom: clamp(148px, 18.5vh, 174px);
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 56;
+    width: min(860px, calc(100vw - 88px));
+    max-height: calc(100vh - 205px);
+    display: flex;
+    flex-direction: column;
+    border-style: solid;
+    border-color: transparent;
+    --slice-w: clamp(30px, 3vw, 42px);
+    border-width: var(--slice-w);
+    border-image-source: url("duel-tray-frame.png");
+    border-image-slice: 275 fill;
+    border-image-width: var(--slice-w);
+    border-image-repeat: stretch;
+    filter: drop-shadow(0 18px 36px rgba(0, 0, 0, 0.82));
+  }
+  .duel-prompt-tray.is-compact {
+    width: min(720px, calc(100vw - 120px));
+  }
+  .tray-inner {
+    margin: calc(-1 * var(--slice-w) + 14px) calc(-1 * var(--slice-w) + 18px) calc(-1 * var(--slice-w) + 14px);
+    width: calc(100% + 2 * var(--slice-w) - 36px);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 0;
+  }
+
+  /* Active Attack / Source Card Banner */
+  .prompt-attack-banner {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 6px 10px;
+    background: linear-gradient(90deg, rgba(116, 45, 38, 0.68), rgba(28, 18, 14, 0.72));
+    border: 1px solid rgba(220, 118, 96, 0.5);
+    border-left: 3px solid #f59e0b;
+    font: 700 12px / 1.2 var(--font-ui);
+  }
+  .prompt-attack-banner img {
+    width: 30px;
+    height: 30px;
+    object-fit: cover;
+    border: 1px solid rgba(245, 196, 81, 0.55);
+    flex: none;
+  }
+  .pab-tag {
+    color: #ffd180;
+    letter-spacing: 0.09em;
+    flex: none;
+  }
+  .pab-attacker { color: var(--ivory); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pab-arrow { color: var(--gold-amber); }
+  .pab-target { color: #ffaba0; font-weight: 700; white-space: nowrap; }
+
+  /* Header Bar */
+  .prompt-tray-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-bottom: 9px;
+    border-bottom: 1px solid rgba(215, 173, 104, 0.34);
+    flex-wrap: wrap;
+  }
+  .prompt-title-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 1 1 200px;
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+  .modal-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 12px;
+    background: linear-gradient(180deg, rgba(84, 62, 34, 0.92), rgba(32, 24, 16, 0.95));
+    border-block: 1px solid rgba(230, 197, 131, 0.7);
+    clip-path: polygon(0 50%, 7px 0, calc(100% - 7px) 0, 100% 50%, calc(100% - 7px) 100%, 7px 100%);
+    font: 700 11px / 1 var(--font-ui);
+    letter-spacing: 0.11em;
+    color: var(--gold-bright);
+    white-space: nowrap;
+  }
+  .modal-tag svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.2; }
+  .prompt-trigger-text {
+    font: 600 13.5px / 1.25 var(--font-body);
+    color: var(--text-main);
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .prompt-bar-actions {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex: none;
+  }
+
+  /* 3-slice DX Egyptian Buttons (btn-gold / btn-dark / btn-danger) */
+  .dx-btn {
+    position: relative;
+    height: 34px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    white-space: nowrap;
+    border-style: solid;
+    border-color: transparent;
+    background: transparent;
+    font: 700 11.5px / 1 var(--font-ui);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+    filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.65));
+  }
+  .dx-btn-gold {
+    border-width: 0 18px;
+    border-image: url("../../../../public/assets/options/btn-gold.png") 0 150 fill / 0 18px stretch;
+    color: #241404;
+    text-shadow: 0 1px 0 rgba(255, 240, 195, 0.55);
+  }
+  .dx-btn-dark {
+    border-width: 0 17px;
+    border-image: url("../../../../public/assets/options/btn-dark.png") 0 140 fill / 0 17px stretch;
+    color: var(--ivory);
+    text-shadow: 0 1px 3px #000;
+  }
+  .dx-btn-danger {
+    border-width: 0 18px;
+    border-image: url("../../../../docs/final/tournament-bracket-flow/review/btn-danger.png") 0 260 fill / 0 18px stretch;
+    color: #ffeae0;
+    text-shadow: 0 1px 3px #000;
+  }
+  .dx-btn:disabled {
+    filter: grayscale(0.55) brightness(0.62) drop-shadow(0 2px 5px rgba(0, 0, 0, 0.5));
+    cursor: default;
+  }
+
+  /* ---- GROUP A: BATTLE POSITION ---- */
+  .pos-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    padding: 4px 0 2px;
+  }
+  .pos-card {
+    position: relative;
+    padding: 14px 10px 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    background: linear-gradient(180deg, rgba(44, 34, 24, 0.86), rgba(20, 16, 13, 0.90));
+    border: 1.5px solid rgba(215, 173, 104, 0.42);
+    border-radius: 4px;
+    cursor: pointer;
+    box-shadow: inset 0 1px 0 rgba(255, 232, 168, 0.16), 0 6px 14px rgba(0, 0, 0, 0.6);
+  }
+  .pos-card.is-primary {
+    border-color: rgba(245, 196, 81, 0.88);
+    background: linear-gradient(180deg, rgba(112, 76, 30, 0.62), rgba(32, 22, 14, 0.92));
+    box-shadow: 0 0 16px rgba(245, 196, 81, 0.25), inset 0 1px 0 rgba(255, 238, 178, 0.3);
+  }
+  .pos-visual {
+    height: 68px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+  }
+  .pos-mini-card {
+    width: 44px;
+    height: 64px;
+    border: 1.5px solid rgba(215, 173, 104, 0.72);
+    background: linear-gradient(135deg, rgba(58, 44, 28, 0.9), rgba(20, 16, 12, 0.95));
+    display: grid;
+    place-items: center;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.72);
+  }
+  .pos-mini-card.is-def {
+    transform: rotate(90deg);
+  }
+  .pos-mini-card.is-fd {
+    transform: rotate(90deg);
+    background: linear-gradient(135deg, #4b2d1b, #23140c);
+    border-color: rgba(168, 122, 72, 0.75);
+  }
+  .pos-emblem {
+    position: absolute;
+    width: 40px;
+    height: 40px;
+    object-fit: contain;
+    filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.92));
+  }
+  .pos-label {
+    font: 700 12px / 1.15 var(--font-ui);
+    letter-spacing: 0.08em;
+    color: var(--gold-bright);
+    text-align: center;
+  }
+  .pos-stat {
+    font: 700 11px / 1 var(--font-ui);
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .pos-stat strong { color: var(--ivory); }
+
+  /* ---- GROUP B: CHAIN RESPONSE ---- */
+  .chain-strip {
+    display: flex;
+    justify-content: center;
+    align-items: stretch;
+    gap: 18px;
+    padding: 4px 2px;
+  }
+  .chain-slot {
+    width: 214px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 7px;
+    padding: 8px;
+    background: rgba(16, 13, 10, 0.62);
+    border: 1px solid rgba(215, 173, 104, 0.34);
+    border-radius: 4px;
+  }
+  .owner-pill {
+    width: 100%;
+    text-align: center;
+    padding: 3px 6px;
+    font: 700 9.5px / 1 var(--font-ui);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    border-radius: 2px;
+    color: #b7ebff;
+    background: rgba(14, 92, 118, 0.45);
+    border: 1px solid rgba(125, 211, 252, 0.42);
+  }
+  .owner-pill.is-opp {
+    color: #ffc2b8;
+    background: rgba(116, 45, 38, 0.48);
+    border-color: rgba(239, 130, 116, 0.45);
+  }
+  .chain-card-img {
+    width: 112px;
+    aspect-ratio: 813 / 1185;
+    box-shadow: 0 0 14px rgba(245, 196, 81, 0.42), 0 6px 14px rgba(0, 0, 0, 0.85);
+  }
+  .effect-caption {
+    width: 100%;
+    flex: 1;
+    display: flex;
+    align-items: center;
+    padding: 6px 8px;
+    background: rgba(12, 10, 8, 0.72);
+    border-left: 2.5px solid var(--gold-amber);
+    font: 400 11px / 1.32 var(--font-body);
+    color: #e6dbc6;
+  }
+  .effect-caption span {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .chain-slot .dx-btn { width: 100%; height: 32px; }
+
+  /* ---- GROUP B2: YES/NO EFFECT ---- */
+  .yn-layout {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    padding: 4px 2px;
+  }
+  .yn-card {
+    width: 122px;
+    flex: none;
+    aspect-ratio: 813 / 1185;
+    box-shadow: 0 0 16px rgba(245, 196, 81, 0.36), 0 8px 18px rgba(0, 0, 0, 0.85);
+  }
+  .yn-col {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .yn-summary {
+    padding: 12px 14px;
+    background: rgba(14, 12, 10, 0.68);
+    border: 1px solid rgba(215, 173, 104, 0.28);
+    border-left: 3px solid var(--gold-amber);
+  }
+  .yn-summary strong {
+    display: block;
+    font: 700 15.5px / 1.25 var(--font-ui);
+    color: var(--gold-bright);
+    margin-bottom: 6px;
+  }
+  .yn-summary p {
+    font: 400 12.5px / 1.42 var(--font-body);
+    color: #e6dbc6;
+    max-height: 5.7em;
+    overflow-y: auto;
+  }
+  .yn-actions { display: flex; gap: 10px; }
+  .yn-actions .dx-btn { min-width: 148px; height: 36px; }
+
+  /* ---- GROUP C: MULTI-CARD PICKER ---- */
+  .picker-strip {
+    display: flex;
+    gap: 10px;
+    overflow-x: auto;
+    padding: 4px 2px 6px;
+    scrollbar-width: thin;
+    scrollbar-color: #9a783d #1a1510;
+  }
+  .pick-slot {
+    width: 108px;
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 5px;
+    background: rgba(14, 12, 10, 0.56);
+    border: 1.5px solid rgba(215, 173, 104, 0.28);
+    border-radius: 4px;
+    position: relative;
+  }
+  .pick-slot.is-selected {
+    border-color: var(--gold-amber);
+    background: rgba(168, 118, 36, 0.24);
+    box-shadow: 0 0 12px rgba(245, 196, 81, 0.38);
+  }
+  .pick-slot.is-selected .owner-pill {
+    background: var(--gold-amber);
+    color: #241404;
+    border-color: var(--gold-bright);
+  }
+  .pick-slot img {
+    width: 100%;
+    aspect-ratio: 813 / 1185;
+    display: block;
+    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.72);
+  }
+  .pick-req {
+    position: absolute;
+    bottom: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 2px 6px;
+    font: 700 8.5px / 1 var(--font-ui);
+    letter-spacing: 0.08em;
+    background: #742d26;
+    color: #ffe8d6;
+    border: 1px solid #e08274;
+  }
+
+  /* ---- GROUP D: ANNOUNCE GRID ---- */
+  .announce-grid {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 9px;
+    padding: 6px 2px;
+  }
+  .ann-chip {
+    min-width: 112px;
+    height: 36px;
+    padding: 0 14px;
+    border: 1.5px solid rgba(215, 173, 104, 0.48);
+    background: linear-gradient(180deg, rgba(44, 34, 24, 0.88), rgba(20, 16, 12, 0.92));
+    color: var(--ivory);
+    font: 700 12px / 1 var(--font-ui);
+    letter-spacing: 0.08em;
+    border-radius: 3px;
+  }
+  .ann-chip.active {
+    background: linear-gradient(180deg, rgba(168, 122, 42, 0.88), rgba(92, 62, 18, 0.95));
+    border-color: var(--gold-bright);
+    color: #fff6df;
+  }
+
+  /* Compact 1120×720 tuning */
+  @media (max-width: 1200px), (max-height: 760px) {
+    .duel-prompt-tray {
+      bottom: 118px;
+      width: min(820px, calc(100vw - 44px));
+      --slice-w: 28px;
+    }
+    .duel-prompt-tray.is-compact { width: min(650px, calc(100vw - 60px)); }
+    .tray-inner {
+      margin: calc(-1 * var(--slice-w) + 12px) calc(-1 * var(--slice-w) + 14px) calc(-1 * var(--slice-w) + 12px);
+      width: calc(100% + 2 * var(--slice-w) - 28px);
+      gap: 8px;
+    }
+    .chain-slot { width: 196px; }
+    .chain-card-img { width: 96px; }
+    .yn-card { width: 102px; }
+    .pick-slot { width: 96px; }
+    .sim-hand-strip img { width: 68px; }
+  }
+</style>
+</head>
+<body>
+<div class="duel-backdrop">
+  <div class="sim-note">Simulated live Egypt Duel Board backdrop (arenas/egypt/) — checking popup translucency &amp; clearance</div>
+  <div class="sim-hud-lp sim-lp-cpu"><small>OPPONENT • LP</small><strong>8000</strong></div>
+  <div class="sim-hud-lp sim-lp-you"><small>YOU • LP</small><strong>7200</strong></div>
+
+  <div class="board-plane-wrap">
+    <div class="board-plane">
+      <!-- Opp backrow -->
+      <div class="b-zone opp-zone"></div><div class="b-zone opp-zone"><img src="../../../../public/assets/card_back.png" onerror="this.remove()" alt=""></div><div class="b-zone opp-zone"></div><div class="b-zone opp-zone"></div><div class="b-zone opp-zone"></div>
+      <!-- Opp monsters -->
+      <div class="b-zone opp-zone"></div><div class="b-zone opp-zone"><img class="atk-glow" src="../../../../cache/full/89631139.jpg" alt=""></div><div class="b-zone opp-zone"><img src="../../../../cache/full/70095154.jpg" alt=""></div><div class="b-zone opp-zone"></div><div class="b-zone opp-zone"></div>
+      <!-- Player monsters -->
+      <div class="b-zone you-zone"></div><div class="b-zone you-zone"><img src="../../../../cache/full/44508094.jpg" alt=""></div><div class="b-zone you-zone"></div><div class="b-zone you-zone"><img src="../../../../cache/full/14558127.jpg" alt=""></div><div class="b-zone you-zone"></div>
+      <!-- Player backrow -->
+      <div class="b-zone you-zone"></div><div class="b-zone you-zone"><img src="../../../../cache/full/44095762.jpg" alt=""></div><div class="b-zone you-zone"></div><div class="b-zone you-zone"><img src="../../../../cache/full/10045474.jpg" alt=""></div><div class="b-zone you-zone"></div>
+    </div>
+  </div>
+
+  <div class="sim-hand-strip">
+    <img src="../../../../cache/full/55144522.jpg" alt="" />
+    <img src="../../../../cache/full/53129443.jpg" alt="" />
+    <img src="../../../../cache/full/23434538.jpg" alt="" />
+    <img src="../../../../cache/full/65681983.jpg" alt="" />
+    <img src="../../../../cache/full/24224830.jpg" alt="" />
+  </div>
+
+  <!-- FLOATING DUEL PROMPT TRAY -->
+  <div class="duel-prompt-tray" id="tray"></div>
+</div>
+
+<script>
+  const state = new URLSearchParams(location.search).get("state") || "position";
+  const tray = document.getElementById("tray");
+  const FULL = "../../../../cache/full/";
+  const CROP = "../../../../cache/crop/";
+
+  const LINK_SVG = `<svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 0l4-4a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-4 4a5 5 0 0 0 7 7l2-2"/></svg>`;
+  const BOLT_SVG = `<svg viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-13h-7z"/></svg>`;
+
+  if (state === "position") {
+    tray.classList.add("is-compact");
+    tray.innerHTML = `
+      <div class="tray-inner">
+        <div class="prompt-tray-bar">
+          <div class="prompt-title-group">
+            <span class="modal-tag">BATTLE POSITION</span>
+            <span class="prompt-trigger-text">Choose position for <strong>Blue-Eyes Chaos MAX Dragon</strong></span>
+          </div>
+          <div class="prompt-bar-actions">
+            <button type="button" class="dx-btn dx-btn-danger">CANCEL</button>
+          </div>
+        </div>
+        <div class="pos-grid">
+          <button type="button" class="pos-card is-primary">
+            <div class="pos-visual">
+              <div class="pos-mini-card"></div>
+              <img class="pos-emblem" src="icon-pos-atk.png" alt="Attack" />
+            </div>
+            <span class="pos-label">FACE-UP ATTACK</span>
+            <span class="pos-stat">ATK <strong>4000</strong></span>
+          </button>
+          <button type="button" class="pos-card">
+            <div class="pos-visual">
+              <div class="pos-mini-card is-def"></div>
+              <img class="pos-emblem" src="icon-pos-def.png" alt="Defense" />
+            </div>
+            <span class="pos-label">FACE-UP DEFENSE</span>
+            <span class="pos-stat">DEF <strong>0</strong></span>
+          </button>
+          <button type="button" class="pos-card">
+            <div class="pos-visual">
+              <div class="pos-mini-card is-fd"></div>
+              <img class="pos-emblem" src="icon-pos-def.png" alt="Set Defense" />
+            </div>
+            <span class="pos-label">FACE-DOWN DEFENSE</span>
+            <span class="pos-stat">SET • DEF <strong>0</strong></span>
+          </button>
+        </div>
+      </div>`;
+  } else if (state === "chain") {
+    tray.innerHTML = `
+      <div class="tray-inner">
+        <div class="prompt-attack-banner">
+          <img src="${CROP}89631139.jpg" alt="" />
+          <span class="pab-tag">&#9876; ATTACKING</span>
+          <strong class="pab-attacker">CPU &bull; Blue-Eyes White Dragon (3000 ATK)</strong>
+          <span class="pab-arrow">&rarr;</span>
+          <span class="pab-target">DIRECT ATTACK!</span>
+        </div>
+        <div class="prompt-tray-bar">
+          <div class="prompt-title-group">
+            <span class="modal-tag">${LINK_SVG} CHAIN RESPONSE (2)</span>
+            <span class="prompt-trigger-text">Activate Trap, Quick-Play Spell, or Effect?</span>
+          </div>
+          <div class="prompt-bar-actions">
+            <button type="button" class="dx-btn dx-btn-dark">HIDE TRAY</button>
+            <button type="button" class="dx-btn dx-btn-danger">PASS</button>
+          </div>
+        </div>
+        <div class="chain-strip">
+          <div class="chain-slot">
+            <div class="owner-pill">YOU &bull; S/T ZONE 2</div>
+            <img class="chain-card-img" src="${FULL}44095762.jpg" alt="Mirror Force" />
+            <div class="effect-caption"><span>When an opponent's monster declares an attack: Destroy all your opponent's Attack Position monsters.</span></div>
+            <button type="button" class="dx-btn dx-btn-gold">ACTIVATE</button>
+          </div>
+          <div class="chain-slot">
+            <div class="owner-pill">YOU &bull; S/T ZONE 4</div>
+            <img class="chain-card-img" src="${FULL}10045474.jpg" alt="Infinite Impermanence" />
+            <div class="effect-caption"><span>Target 1 face-up monster your opponent controls; negate its effects until the end of this turn.</span></div>
+            <button type="button" class="dx-btn dx-btn-gold">ACTIVATE</button>
+          </div>
+        </div>
+      </div>`;
+  } else if (state === "yesno") {
+    tray.classList.add("is-compact");
+    tray.innerHTML = `
+      <div class="tray-inner">
+        <div class="prompt-tray-bar">
+          <div class="prompt-title-group">
+            <span class="modal-tag">${BOLT_SVG} TRIGGER EFFECT</span>
+            <span class="prompt-trigger-text">Stardust Dragon</span>
+          </div>
+          <div class="prompt-bar-actions">
+            <button type="button" class="dx-btn dx-btn-dark">HIDE TRAY</button>
+          </div>
+        </div>
+        <div class="yn-layout">
+          <img class="yn-card" src="${FULL}44508094.jpg" alt="Stardust Dragon" />
+          <div class="yn-col">
+            <div class="yn-summary">
+              <strong>Activate Stardust Dragon's effect?</strong>
+              <p>When a card or effect is activated that would destroy a card(s) on the field (Quick Effect): You can Tribute this card; negate the activation, and if you do, destroy it. During the End Phase, if this effect was activated this turn (and was not negated): You can Special Summon this card from your GY.</p>
+            </div>
+            <div class="yn-actions">
+              <button type="button" class="dx-btn dx-btn-gold">YES &bull; ACTIVATE</button>
+              <button type="button" class="dx-btn dx-btn-danger">NO</button>
+            </div>
+          </div>
+        </div>
+      </div>`;
+  } else if (state === "picker") {
+    const cands = [
+      { id: "44508094", o: "YOU • MZONE 1", sel: true, req: true },
+      { id: "14558127", o: "YOU • MZONE 3", sel: true },
+      { id: "70095154", o: "OPP • MZONE 2", opp: true },
+      { id: "89631139", o: "OPP • MZONE 1", opp: true },
+      { id: "23434538", o: "YOU • HAND" },
+      { id: "97268402", o: "YOU • HAND" },
+      { id: "63977008", o: "YOU • GY" },
+    ];
+    tray.innerHTML = `
+      <div class="tray-inner">
+        <div class="prompt-tray-bar">
+          <div class="prompt-title-group">
+            <span class="modal-tag">SYNCHRO MATERIAL (2 / 2)</span>
+            <span class="prompt-trigger-text">Select non-Tuner monster(s) totaling Level 8</span>
+          </div>
+          <div class="prompt-bar-actions">
+            <button type="button" class="dx-btn dx-btn-dark">HIDE TRAY</button>
+            <button type="button" class="dx-btn dx-btn-gold">CONFIRM</button>
+            <button type="button" class="dx-btn dx-btn-danger">CANCEL</button>
+          </div>
+        </div>
+        <div class="picker-strip">
+          ${cands.map(c => `
+            <div class="pick-slot ${c.sel ? "is-selected" : ""}">
+              <span class="owner-pill ${c.opp ? "is-opp" : ""}">${c.o}</span>
+              <img src="${FULL}${c.id}.jpg" alt="" />
+              ${c.req ? `<span class="pick-req">REQUIRED</span>` : ""}
+            </div>`).join("")}
+        </div>
+      </div>`;
+  } else if (state === "announce") {
+    tray.classList.add("is-compact");
+    const attrs = ["DARK","LIGHT","EARTH","WATER","FIRE","WIND","DIVINE"];
+    tray.innerHTML = `
+      <div class="tray-inner">
+        <div class="prompt-tray-bar">
+          <div class="prompt-title-group">
+            <span class="modal-tag">DECLARE ATTRIBUTE</span>
+            <span class="prompt-trigger-text">Choose 1 Attribute for <strong>Gozen Match / DNA Transplant</strong></span>
+          </div>
+          <div class="prompt-bar-actions">
+            <button type="button" class="dx-btn dx-btn-dark">HIDE TRAY</button>
+          </div>
+        </div>
+        <div class="announce-grid">
+          ${attrs.map((a, i) => `<button type="button" class="ann-chip ${i === 1 ? "active" : ""}">${a}</button>`).join("")}
+        </div>
+      </div>`;
+  }
+</script>
+</body>
+</html>

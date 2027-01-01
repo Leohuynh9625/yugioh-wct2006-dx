@@ -5,6 +5,8 @@
 
 import { arenaControls, musicControls, sfxControls, bindDuelSettings } from "./ui/duel_settings.js";
 import { prepareIntro } from "./ui/intro.js";
+import { mountDuelLoadingScreen } from "./ui/loading_screen.js";
+import { preloadEssentialTier1, startBackgroundTier2, preloadDuelContext } from "./ui/preloader.js";
 import { gameHeader } from "./ui/game_header.js";
 import { arenaReports, mountArenaReports } from "./ui/arena_report.js";
 import { sfx, bgm } from "./audio.js";
@@ -30,7 +32,7 @@ import { renderPackShop } from "./ui/pack_shop.js";
 import { renderDeckBuilder } from "./ui/deck_builder.js";
 import { renderCardGallery } from "./ui/card_gallery.js";
 import { renderTournamentScreen } from "./ui/tournament_ui.js";
-import { openGameModal, openEquipDeckModal } from "./ui/ui_kit.js";
+import { openGameModal, openConfirmModal, openEquipDeckModal } from "./ui/ui_kit.js";
 
 const state = {
   cards: [],
@@ -193,10 +195,31 @@ function getActiveDeck() {
   };
 }
 
+async function syncNativeFullscreenFrame(isFullscreen) {
+  if (!window.pywebview?.api) return;
+  try {
+    await fetch("/api/window/fullscreen-frame", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ fullscreen: Boolean(isFullscreen) }),
+    });
+  } catch {
+    // Ignore on non-desktop runtimes
+  }
+}
+
+function isWindowFullscreen() {
+  return (
+    window.innerWidth >= window.screen.width - 8 &&
+    window.innerHeight >= window.screen.height - 8
+  );
+}
+
 async function toggleFullscreen() {
   sfx.click();
   if (window.pywebview?.api?.toggle_fullscreen) {
     await window.pywebview.api.toggle_fullscreen();
+    setTimeout(() => void syncNativeFullscreenFrame(isWindowFullscreen()), 80);
   } else if (!document.fullscreenElement) {
     await document.documentElement.requestFullscreen().catch(() => {});
   } else {
@@ -339,16 +362,24 @@ async function navigate(screenName, extra = null) {
   else if (screenName === "gallery") state.cleanupScreen = renderCardGallery(root, ctx);
   else if (screenName === "settings") state.cleanupScreen = renderSettings(root, ctx);
   else if (screenName === "duel") {
-    root.innerHTML = `<div class="loading-screen" aria-busy="true"><p>Preparing OCGCore duel engine &amp; card scripts...</p></div>`;
+    const loader = mountDuelLoadingScreen(root, extra, ctx.profile);
     const returnFromDuel = () => navigate(extra?.returnTo || "campaign", { bossId: extra?.cpuOpponent?.id });
     try {
-      await prepareDuelBundle(extra);
+      await preloadDuelContext(extra, {
+        byId: state.byId,
+        byName: state.byName,
+        profile: ctx.profile,
+        prepareBundleFn: prepareDuelBundle,
+        onProgress: (p) => loader.update(p),
+      });
     } catch (err) {
       console.error(err);
       notify(err.message, "error");
       returnFromDuel();
       return;
     }
+    if (state.screen !== "duel") return;
+    await loader.leave();
     if (state.screen !== "duel") return;
     state.cleanupDuel = startDuelScreen(
       root,
@@ -393,7 +424,6 @@ function renderTitleMenu(root, ctx) {
           }</strong>
         </div>
         <div class="dp-crest">${SVG_ICONS.dp} ${ctx.profile.dp.toLocaleString()} DP</div>
-        <button id="title-btn-mute" class="game-icon-btn" title="Toggle Audio">${sfx.muted ? SVG_ICONS.soundOff : SVG_ICONS.soundOn}</button>
         <button id="title-btn-fs" class="game-icon-btn" title="Fullscreen (F11)">${SVG_ICONS.fullscreen}</button>
       </div>
 
@@ -418,6 +448,17 @@ function renderTitleMenu(root, ctx) {
               </span>
             </button>
           `).join("")}
+          <button type="button" id="title-btn-exit" class="menu-blade is-exit">
+            <span class="mb-face">
+              <span class="mb-icon">
+                <svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"
+                  fill="none" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>
+                </svg>
+              </span>
+              <span class="mb-label">Exit</span>
+            </span>
+          </button>
         </nav>
       </div>
 
@@ -437,7 +478,7 @@ function renderTitleMenu(root, ctx) {
   const aceEl = createHdCard(aceCard, { size: "showcase", tilt: true });
   root.querySelector("#ace-card-stage").appendChild(aceEl);
 
-  root.querySelectorAll(".menu-blade").forEach((btn) => {
+  root.querySelectorAll(".menu-blade[data-go]").forEach((btn) => {
     btn.addEventListener("mouseenter", () => sfx.hover());
     btn.addEventListener("click", () => {
       sfx.click();
@@ -445,11 +486,37 @@ function renderTitleMenu(root, ctx) {
     });
   });
 
-  root.querySelector("#title-btn-mute").addEventListener("click", async (e) => {
-    sfx.setMuted(!sfx.muted);
-    e.currentTarget.innerHTML = sfx.muted ? SVG_ICONS.soundOff : SVG_ICONS.soundOn;
-    state.profile.settings.muted = sfx.muted;
-    await saveProfile();
+  const exitBtn = root.querySelector("#title-btn-exit");
+  exitBtn?.addEventListener("mouseenter", () => sfx.hover());
+  exitBtn?.addEventListener("click", () => {
+    sfx.click();
+    openConfirmModal({
+      tag: "EXIT GAME",
+      tagTone: "danger",
+      title: "DO YOU WANT TO QUIT?",
+      size: "sm",
+      actions: [
+        {
+          id: "btn-exit-yes",
+          label: "YES",
+          variant: "danger",
+          onClick: async () => {
+            sfx.click();
+            if (window.pywebview?.api?.close_app) {
+              await window.pywebview.api.close_app();
+            } else {
+              await fetch("/api/app/quit", { method: "POST" }).catch(() => {});
+              window.close();
+            }
+          },
+        },
+        {
+          id: "btn-exit-no",
+          label: "NO",
+          variant: "dark",
+        },
+      ],
+    });
   });
 
   root.querySelector("#title-btn-fs").addEventListener("click", toggleFullscreen);
@@ -820,8 +887,7 @@ function renderCampaign(root, ctx, bossId) {
       cardEl.innerHTML = `
         <button class="camp-pick" aria-pressed="false">
           <span class="camp-art">${portraitHtml}</span>
-          ${title}
-          ${nameLabel}
+          <span class="camp-foot">${title}${nameLabel}</span>
         </button>`;
       if (!cpu.avatarId && !cpu.isGlitchBoss) {
         recoverBossPortrait(cardEl.querySelector(".camp-art img"), avCard, alternate);
@@ -958,7 +1024,7 @@ function renderAiArena(root, ctx) {
         group: "MY DECKS",
         badge: "MY",
         name: d.name || "Custom Deck",
-        desc: `${mainIds.length} Main • ${fusionIds.length} Extra${sideIds.length ? ` • ${sideIds.length} Side` : ""}`,
+        desc: `Custom (${mainIds.length} Main • ${fusionIds.length} Extra • ${sideIds.length} Side)`,
         thumbUrl: cover ? artCropUrl(cover) : "",
         mainIds,
         fusionIds,
@@ -973,7 +1039,7 @@ function renderAiArena(root, ctx) {
         group: "STARTERS",
         badge: "STARTER",
         name: sd.name,
-        desc: `${mainIds.length} Main • ${fusionIds.length} Extra`,
+        desc: `Starter (${mainIds.length} Main • ${fusionIds.length} Extra • 0 Side)`,
         thumbUrl: cover ? artCropUrl(cover) : "",
         mainIds,
         fusionIds,
@@ -999,7 +1065,7 @@ function renderAiArena(root, ctx) {
         group: "BOSSES",
         badge: cpu.isGlitchBoss ? "GLITCH" : "BOSS",
         name: displayName,
-        desc: `${cpu.title || "Boss"} • ${mainIds.length}/${fusionIds.length}`,
+        desc: `${cpu.isGlitchBoss ? "Glitch" : "Boss"} (${mainIds.length} Main • ${fusionIds.length} Extra)`,
         bossId: cpu.id,
         isGlitchBoss: Boolean(cpu.isGlitchBoss),
         thumbUrl: cpu.isGlitchBoss
@@ -1021,31 +1087,31 @@ function renderAiArena(root, ctx) {
     const current = state.aiArenaDecks[slotIdx];
     const presets = getAllPresetDecks();
     let activeGroup = "ALL";
-    let selectedPresetIdx = presets.findIndex((p) => current?.bossId ? p.bossId === current.bossId : !p.bossId && p.name === current?.name);
+    const activePresetIdx = presets.findIndex((p) =>
+      current?.bossId ? p.bossId === current.bossId : !p.bossId && p.name === current?.name
+    );
 
     const arenaModal = openGameModal({
       modalRoot,
       tag: `AUTO ARENA • ${arenaLabels[slotIdx]}`,
-      title: `${arenaLabels[slotIdx]} • CHOOSE A DECK`,
-      size: "xl",
+      title: "CHOOSE YOUR DUEL DECK",
+      size: "md",
       extraClass: "arena-picker-modal",
       closeOnBackdrop: true,
       bodyHtml: `
-        <p class="arena-picker-hint">Import and save decks in <strong>Deck Studio</strong> to find them under <strong>MY DECKS</strong>.</p>
         <div class="arena-picker-toolbar">
-          <input id="arena-deck-search" class="game-input arena-search-input" type="text" placeholder="Search deck name..." />
+          <input id="arena-deck-search" class="game-input arena-search-input" type="text" placeholder="Search deck..." />
           <div class="arena-filter-tabs" id="arena-filter-tabs">
             <button type="button" class="gtab active" data-grp="ALL">ALL</button>
-            <button type="button" class="gtab" data-grp="MY DECKS">MY DECKS</button>
+            <button type="button" class="gtab" data-grp="MY DECKS">MY</button>
             <button type="button" class="gtab" data-grp="STARTERS">STARTER</button>
             <button type="button" class="gtab" data-grp="BOSSES">BOSS</button>
           </div>
         </div>
-        <div class="arena-picker-grid" id="arena-picker-grid"></div>
+        <div class="deck-picker-grid arena-picker-grid" id="arena-picker-grid"></div>
       `,
       footerHtml: `
-        <button id="btn-arena-save" class="blade-btn blade-gold">LOAD DECK &bull; ${arenaLabels[slotIdx]}</button>
-        <button id="btn-arena-cancel" class="blade-btn blade-dark">CANCEL</button>
+        <button type="button" id="btn-arena-cancel" class="blade-btn blade-dark">CANCEL</button>
       `,
     });
     if (!arenaModal) return;
@@ -1071,28 +1137,41 @@ function renderAiArena(root, ctx) {
       gridEl.innerHTML = filtered
         .map(
           ({ d, idx }) => `
-            <button type="button" class="arena-picker-card ${idx === selectedPresetIdx ? "active" : ""}" data-idx="${idx}">
-              ${d.isGlitchBoss ? `<div class="arena-picker-thumb">${createGlitchAvatarHtml()}</div>` : d.thumbUrl ? `<img class="arena-picker-thumb" src="${d.thumbUrl}" alt="${escapeHtml(d.name)}" />` : `<div class="arena-picker-thumb"></div>`}
-              <div class="arena-picker-meta">
-                <div class="arena-picker-title-row">
-                  <span class="arena-picker-name">${escapeHtml(d.name)}</span>
-                  <span class="arena-picker-badge">${escapeHtml(d.badge)}</span>
-                </div>
-                <span class="arena-picker-sub">${escapeHtml(d.desc)}</span>
-              </div>
+            <button type="button" class="deck-pick-option with-thumb ${idx === activePresetIdx ? "active" : ""}" data-idx="${idx}">
+              ${
+                d.isGlitchBoss
+                  ? `<span class="deck-pick-thumb is-glitch">${createGlitchAvatarHtml()}</span>`
+                  : d.thumbUrl
+                    ? `<img class="deck-pick-thumb" src="${d.thumbUrl}" alt="" loading="lazy" />`
+                    : `<span class="deck-pick-thumb"></span>`
+              }
+              <span class="deck-pick-meta">
+                <strong>${escapeHtml(d.name)}</strong>
+                <span>${escapeHtml(d.desc)}</span>
+              </span>
             </button>`
         )
         .join("");
 
-      gridEl.querySelectorAll(".arena-picker-card").forEach((cardBtn) => {
+      gridEl.querySelectorAll(".deck-pick-option").forEach((cardBtn) => {
         cardBtn.addEventListener("click", () => {
-          sfx.click();
           const idx = Number(cardBtn.dataset.idx);
           const picked = presets[idx];
-          if (!picked) return;
-          selectedPresetIdx = idx;
-          gridEl.querySelectorAll(".arena-picker-card").forEach((el) => el.classList.remove("active"));
-          cardBtn.classList.add("active");
+          if (!picked || picked.mainIds.length < 20) {
+            notify("Deck needs at least 20 valid Main Deck cards.", "error");
+            return;
+          }
+          sfx.click();
+          state.aiArenaDecks[slotIdx] = {
+            name: picked.name || `${arenaLabels[slotIdx]} Deck`,
+            mainIds: picked.mainIds.slice(0, 60),
+            fusionIds: (picked.fusionIds || []).slice(0, 15),
+            sideIds: (picked.sideIds || []).slice(0, 15),
+            bossId: picked.bossId || null,
+            isGlitchBoss: Boolean(picked.isGlitchBoss),
+          };
+          arenaModal.close({ restoreFocus: false });
+          renderAiArena(root, ctx);
         });
       });
     };
@@ -1106,24 +1185,6 @@ function renderAiArena(root, ctx) {
         tab.classList.add("active");
         renderPresetGrid();
       });
-    });
-    modalRoot.querySelector("#btn-arena-save").addEventListener("click", () => {
-      sfx.click();
-      const finalIds = presets[selectedPresetIdx] || current;
-      if (!finalIds || finalIds.mainIds.length < 20) {
-        notify("Deck needs at least 20 valid Main Deck cards.", "error");
-        return;
-      }
-      state.aiArenaDecks[slotIdx] = {
-        name: finalIds.name || `${arenaLabels[slotIdx]} Deck`,
-        mainIds: finalIds.mainIds.slice(0, 60),
-        fusionIds: (finalIds.fusionIds || []).slice(0, 15),
-        sideIds: (finalIds.sideIds || []).slice(0, 15),
-        bossId: finalIds.bossId || null,
-        isGlitchBoss: Boolean(finalIds.isGlitchBoss),
-      };
-      close();
-      renderAiArena(root, ctx);
     });
     modalRoot.querySelector("#btn-arena-cancel").addEventListener("click", () => {
       sfx.click();
@@ -1501,14 +1562,20 @@ function renderSettings(root, ctx) {
               } catch {
                 // Fall through to error message below
               }
-              if (updMsg) updMsg.textContent = job.message || job.error;
+              const safeErr = /https?:|github|ignis|ygopro|urllib|errno|getaddrinfo/i.test(String(job.error || ""))
+                ? "Unable to complete update. Please check your internet connection."
+                : (job.message || "Update failed. Please try again.");
+              if (updMsg) updMsg.textContent = safeErr;
               if (updBtn) updBtn.disabled = false;
-              notify(`Update failed: ${job.error}`, "error");
+              notify(safeErr, "error");
             }, 1200);
             return;
           }
-          if (updMsg) updMsg.textContent = job.message || job.error;
-          notify(`Update failed: ${job.error}`, "error");
+          const safeErr = /https?:|github|ignis|ygopro|urllib|errno|getaddrinfo/i.test(String(job.error || ""))
+            ? "Unable to complete update. Please check your internet connection."
+            : (job.message || "Update failed. Please try again.");
+          if (updMsg) updMsg.textContent = safeErr;
+          notify(safeErr, "error");
         } else {
           await ctx.reloadBootstrap();
           ctx.cards = state.cards;
@@ -1516,7 +1583,7 @@ function renderSettings(root, ctx) {
           ctx.updateMeta = state.updateMeta;
           ctx.passcodeAliases = state.passcodeAliases;
           const added = job.result?.addedCards ?? 0;
-          notify(`Database updated! ${added} new · ${job.result?.upgradedCards || 0} released.`, "success");
+          notify(`Cards updated! ${added} new · ${job.result?.upgradedCards || 0} released.`, "success");
           renderSettings(root, { ...ctx, cards: state.cards, banlist: state.banlist, updateMeta: state.updateMeta, passcodeAliases: state.passcodeAliases });
         }
         return;
@@ -1612,7 +1679,7 @@ function renderSettings(root, ctx) {
     btn.disabled = true;
     btn.textContent = "CHECKING...";
     box.classList.remove("hidden");
-    box.innerHTML = `<span>Contacting Project Ignis card database...</span>`;
+    box.innerHTML = `<span>Checking for updates...</span>`;
     try {
       const resp = await fetch("/api/update/check", {
         method: "POST",
@@ -1653,7 +1720,7 @@ function renderSettings(root, ctx) {
         if (!pollTimer) pollTimer = setInterval(refreshStatus, 800);
       });
     } catch (err) {
-      box.innerHTML = `<span class="update-err">Could not check updates (check internet connection): ${escapeHtml(err.message)}</span>`;
+      box.innerHTML = `<span class="update-err">Could not check updates. Please check your internet connection and try again.</span>`;
     } finally {
       btn.disabled = false;
       btn.textContent = "CHECK FOR UPDATES";
@@ -1701,10 +1768,19 @@ async function boot() {
   applyAutoUiScale();
   window.addEventListener("resize", applyAutoUiScale);
   vfx.init();
-  const enterGame = prepareIntro(document.querySelector(".dx-intro"));
+  const intro = prepareIntro(document.querySelector(".dx-intro"));
+  intro.setProgress(6, "Loading Card Catalog");
+
+  // Start Tier 1 Hub + core SFX byte preloading IMMEDIATELY in parallel with bootstrap/WASM
+  // so time spent reading the Intro letter is productively used.
+  const tier1Task = preloadEssentialTier1((p) => {
+    const scaled = 22 + Math.round(p.percent * 0.78);
+    intro.setProgress(scaled, p.stage);
+  });
 
   const res = await fetch("/api/bootstrap");
   const data = await res.json();
+  intro.setProgress(24, "Initializing Duel Engine");
   state.cards = data.cards;
   state.packs = data.packs;
   state.profile = data.profile;
@@ -1737,7 +1813,7 @@ async function boot() {
     await saveProfile();
   }
 
-  sfx.setVolume(state.profile.settings?.sfxVolume ?? 0.65);
+  sfx.setVolume(state.profile.settings?.sfxVolume ?? state.profile.settings?.volume ?? 0.65);
   sfx.setMuted(state.profile.settings?.muted);
   bgm.setVolume(state.profile.settings?.musicVolume ?? 0.45);
   bgm.setEnabled(state.profile.settings?.duelBgm !== false);
@@ -1755,8 +1831,34 @@ async function boot() {
     }
   });
 
-  await enterGame();
+  const ensureStartupFullscreen = () => {
+    try {
+      const api = window.pywebview?.api;
+      if (!api?.toggle_fullscreen) return;
+      const alreadyAutoFs = sessionStorage.getItem("wct_auto_fs") === "1";
+      sessionStorage.setItem("wct_auto_fs", "1");
+      if (!alreadyAutoFs && !isWindowFullscreen()) {
+        Promise.resolve(api.toggle_fullscreen()).finally(() => {
+          setTimeout(() => void syncNativeFullscreenFrame(true), 120);
+        });
+      } else if (isWindowFullscreen()) {
+        setTimeout(() => void syncNativeFullscreenFrame(true), 80);
+      }
+    } catch {
+      // Ignore storage or bridge errors on non-desktop runtimes
+    }
+  };
+  if (window.pywebview?.api?.toggle_fullscreen) {
+    ensureStartupFullscreen();
+  } else {
+    window.addEventListener("pywebviewready", ensureStartupFullscreen, { once: true });
+  }
+
+  // Fail-open cap on Tier 1 visual/audio warm-up so boot never stalls excessively
+  await Promise.race([tier1Task, new Promise((r) => setTimeout(r, 4500))]);
+  await intro.ready();
   await navigate("hub");
+  startBackgroundTier2();
   void syncCardsOnLaunch();
 }
 

@@ -21,6 +21,37 @@
   --dx-vault-border: rgba(215, 173, 104, 0.42);
 }
 
+/* Unified Egyptian Antique-Bronze Scrollbars (replaces native white Windows scrollbar everywhere) */
+*::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+*::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+*::-webkit-scrollbar-track {
+  background: rgba(12, 9, 6, 0.28);
+  border-radius: 999px;
+}
+*::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, rgba(215, 173, 104, 0.52), rgba(146, 103, 48, 0.42));
+  border-radius: 999px;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, rgba(245, 196, 81, 0.88), rgba(196, 146, 72, 0.78));
+}
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(196, 152, 82, 0.55) rgba(12, 9, 6, 0.28);
+  }
+}
+
 /* Title Menu Top-HUD DX Test/Kit Entry Pills */
 .title-top-hud .dx-entry {
   display: inline-flex;
@@ -160,8 +191,6 @@
 .dx-modal-scroll {
   max-height: min(62vh, 540px);
   overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: #a87f40 #140f0a;
   padding-right: 8px;
 }
 .game-modal.arena-analysis {
@@ -240,6 +269,30 @@
   background-image: url("/assets/options/btn-gold.png");
   color: #2b1804;
   text-shadow: 0 1px 0 rgba(255, 240, 194, 0.55);
+}
+/* Keep the ends at the PNG's native aspect ratio. Overlap the center
+   by 2px to avoid border-image seams at fractional display scales. */
+#modal-root :is(.game-modal, .dx-metal-dialog) .modal-footer button.blade-btn.blade-danger {
+  --danger-frame: url("/assets/tournament/btn-danger.png");
+  --cap: 18px;
+  border-inline: var(--cap) solid transparent;
+  padding-inline: calc(24px - var(--cap));
+  background: var(--danger-frame) center / 140% 100% no-repeat padding-box;
+  clip-path: none;
+  color: #ffe8d5;
+  text-shadow: 0 1px 2px #350a04;
+  &::before, &::after {
+    content: "";
+    position: absolute;
+    inset: 0 auto;
+    width: calc(var(--cap) + 2px);
+    background: var(--danger-frame) left center / auto 100% no-repeat;
+    clip-path: none;
+    pointer-events: none;
+    z-index: -1;
+  }
+  &::before { left: calc(-1 * var(--cap)); }
+  &::after { right: calc(-1 * var(--cap)); background-position: right center; }
 }
 .game-modal .modal-footer .blade-btn::before,
 .game-modal .modal-footer .blade-btn::after,

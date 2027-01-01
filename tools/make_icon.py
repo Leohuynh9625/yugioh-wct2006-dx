@@ -5,10 +5,14 @@ Yu-Gi-Oh! Ultimate Masters: WCT 2006 HD.
 """
 
 from pathlib import Path
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+SRC_PNG = BASE_DIR / "assets" / "wct2006_hd.png"
 OUT_ICO = BASE_DIR / "assets" / "wct2006_hd.ico"
+OUT_FAVICON = BASE_DIR / "public" / "favicon.ico"
+OUT_PUBLIC_PNG = BASE_DIR / "public" / "assets" / "wct2006_hd.png"
+ICON_SIZES = [256, 128, 64, 48, 32, 24, 16]
 
 
 def render_icon(size: int = 512) -> Image.Image:
@@ -79,14 +83,30 @@ def render_icon(size: int = 512) -> Image.Image:
     return img
 
 
+def _build_mipmap(master: Image.Image, size: int) -> Image.Image:
+    cur = master
+    while cur.width > size * 2:
+        cur = cur.resize((cur.width // 2, cur.height // 2), Image.Resampling.LANCZOS)
+    img = cur.resize((size, size), Image.Resampling.LANCZOS)
+    if size <= 64:
+        r, g, b, a = img.split()
+        rgb = Image.merge("RGB", (r, g, b)).filter(
+            ImageFilter.UnsharpMask(radius=0.75, percent=55 if size >= 32 else 70, threshold=4)
+        )
+        r2, g2, b2 = rgb.split()
+        img = Image.merge("RGBA", (r2, g2, b2, a))
+    return img
+
+
 def main() -> None:
     OUT_ICO.parent.mkdir(parents=True, exist_ok=True)
-    master = render_icon(512)
-    master.save(
-        OUT_ICO,
-        format="ICO",
-        sizes=[(256, 256), (128, 128), (64, 64), (48, 48), (32, 32), (16, 16)],
-    )
+    master = Image.open(SRC_PNG).convert("RGBA") if SRC_PNG.is_file() else render_icon(512)
+    frames = [_build_mipmap(master, s) for s in ICON_SIZES]
+    frames[0].save(OUT_ICO, format="ICO", append_images=frames[1:])
+    OUT_FAVICON.parent.mkdir(parents=True, exist_ok=True)
+    frames[0].save(OUT_FAVICON, format="ICO", append_images=frames[1:])
+    OUT_PUBLIC_PNG.parent.mkdir(parents=True, exist_ok=True)
+    frames[0].save(OUT_PUBLIC_PNG, format="PNG", optimize=True)
     print(f"Generated icon: {OUT_ICO} ({OUT_ICO.stat().st_size} bytes)")
 
 

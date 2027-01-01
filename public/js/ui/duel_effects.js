@@ -496,7 +496,7 @@ export class DuelEffects {
     },aura ? [seal,flash,...aura.objects] : [seal,pillar]);
   }
 
-  shatter(mesh, pos, yaw, colorCard, delay, speed, sound) {
+  shatter(mesh, pos, yaw, colorCard, delay, speed, sound, preBreakSound = null) {
     const {width,depth} = mesh.geometry.parameters;
     const shards = fracture(mesh.userData.frontMat.map,width,depth);
     shards.position.set(pos.x,.09,pos.z);
@@ -504,9 +504,14 @@ export class DuelEffects {
     shards.visible = false;
     this.arena.scene.add(shards);
     let broken = false;
+    let cracked = false;
     this.play(790*speed, ms => {
       const u = ms/(790*speed);
       if(u<.26) {
+        if(!cracked && ms > 0) {
+          cracked = true;
+          preBreakSound?.();
+        }
         mesh.position.x = pos.x+.042*Math.sin(u*95);
         mesh.userData.frontMat.emissive.setHex(0xff4233);
         mesh.userData.frontMat.emissiveIntensity = u*2;
@@ -565,9 +570,14 @@ export class DuelEffects {
     trail.rotation.y = Math.atan2(-dir.x,-dir.z);
     const origin = a.mesh.position.clone();
     let struck = false;
+    let dashed = false;
     this.play(duration*speed, ms => {
       // Pin the first contact frame if rendering skipped over the hit.
       const clock = ms/(1000*speed);
+      if (!dashed && ms >= 0) {
+        dashed = true;
+        opts.onDash?.(impact * 1000 * speed);
+      }
       const t = !struck && clock>=impact && clock<(lethal ? 1.35 : .52) ? impact : clock;
       const age = t-impact;
       const wind = smooth(t/windup);

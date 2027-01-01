@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<title>Tournament · Knockout Cup Lobby Review</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #14110e; color: #f3ead8; font: 14px/1.55 "Segoe UI", sans-serif; padding: 24px 32px 48px; }
+  h1 { font-size: 21px; color: #f6d58b; margin-bottom: 6px; }
+  h2 { font-size: 16px; color: #f6d58b; margin: 26px 0 10px; border-bottom: 1px solid #85613c55; padding-bottom: 6px; }
+  p { color: #cfc3ab; margin-bottom: 10px; max-width: 1100px; }
+  code { background: #26201a; color: #ffe6a8; padding: 1px 5px; border-radius: 3px; font-size: 12.5px; }
+  .bar { margin: 14px 0 18px; display: flex; gap: 10px; }
+  button { padding: 7px 14px; background: #2c231a; color: #f6d58b; border: 1px solid #85613c; cursor: pointer; font-weight: 600; }
+  button:hover { background: #3b2f23; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; margin-bottom: 20px; }
+  .card { background: #1c1814; border: 1px solid #85613c55; padding: 12px; }
+  .stage { padding: 16px; min-height: 220px; display: grid; place-items: center; background: #101010; }
+  body.light .stage { background: #f0f0f0; }
+  .stage img { max-width: 100%; max-height: 220px; display: block; }
+  .meta { font-size: 12.5px; color: #cfc3ab; margin-top: 8px; }
+  .preview { width: 100%; max-width: 1440px; display: block; border: 1px solid #85613c66; margin-bottom: 14px; }
+  .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 16px; }
+</style>
+</head>
+<body>
+  <h1>Tournament · Sảnh Knockout Cup · Google Flow Review (Nano Banana 3 · 2K · 0 credits)</h1>
+  <p>Phạm vi: CHỈ duyệt sảnh đăng ký Knockout Cup. Chưa sửa CSS/JS/HTML trong <code>public/</code>, chưa tích hợp game, chưa commit, không chạm <code>data/player_profile.json</code>. Tất cả chữ, số, logo, lá bài và nút là lớp HTML/CSS riêng.</p>
+  <p><strong>Kiểm tra tách nền:</strong> <code>tournament-slab.png</code> (<code>1464×1464</code> RGBA, góc vát cân 0px lệch) — <code>inner_min_alpha = 255</code>, <code>holes = 0</code>, <code>pink_strict = 0</code>, <code>pink_loose = 0</code>, 9-slice khuyến nghị <code>275px</code>. Kiểm tra dịch nút khi đổi deck: <strong>0.000 px</strong> (normal vs long/invalid).</p>
+  <div class="bar"><button onclick="document.body.classList.toggle('light')">Đổi nền kiểm tra sáng / tối</button></div>
+
+  <p><strong>Quyết định đã duyệt:</strong> Dùng nền có sẵn <code>public/assets/temple/rotunda.jpg</code> + khung đá đồng mới <code>tournament-slab.png</code> (<code>1464×1464</code> RGBA, 9-slice <code>275px</code>). <code>tournament-hall.jpg</code> chỉ giữ làm bản dự phòng, không cần chép vào <code>public/</code>.</p>
+  <h2>Assets (0 credits)</h2>
+  <div class="grid">
+    <div class="card">
+      <div class="stage"><img src="tournament-slab.png" alt="tournament-slab.png" /></div>
+      <div class="meta"><b>01 · tournament-slab.png</b> · 1464×1464 RGBA · <b>ĐÃ CHỌN</b> · khung đá than viền đồng Ai Cập dùng chung 2 cột (9-slice <code>275px</code>).</div>
+    </div>
+    <div class="card">
+      <div class="stage"><img src="../../../../public/assets/temple/rotunda.jpg" alt="rotunda.jpg" /></div>
+      <div class="meta"><b>Nền · public/assets/temple/rotunda.jpg</b> · 2688×1512 RGB · <b>ĐÃ CHỌN</b> (tái sử dụng nền sẵn có).</div>
+    </div>
+  </div>
+
+  <h2>Preview cuối (nền <code>rotunda.jpg</code> đã chọn) · 1600×940 &amp; 1120×720</h2>
+  <div class="pair">
+    <div><img class="preview" src="preview-lobby-1600x940.jpg" alt="rotunda 1600x940" /><div class="meta"><b>rotunda.jpg</b> · 1600×940</div></div>
+    <div><img class="preview" src="preview-lobby-1120x720.jpg" alt="rotunda 1120x720" /><div class="meta"><b>rotunda.jpg</b> · 1120×720 (giữ 2 cột, không cuộn, không cắt nút)</div></div>
+  </div>
+
+  <h2>QA trạng thái deck tên dài &amp; deck lỗi (1120×720 · nền <code>rotunda.jpg</code>)</h2>
+  <div class="pair">
+    <div><img class="preview" src="qa-state-long-1120-rotunda.jpg" alt="long deck 1120 rotunda" /><div class="meta">Deck tên dài (tối đa 2 dòng, nút đứng yên tuyệt đối)</div></div>
+    <div><img class="preview" src="qa-state-invalid-1120-rotunda.jpg" alt="invalid deck 1120 rotunda" /><div class="meta">Deck lỗi (32 lá Main, cảnh báo cố định, nút ENTER bị khóa)</div></div>
+  </div>
+
+  <h2>Bản dự phòng không dùng: <code>tournament-hall.jpg</code></h2>
+  <div class="pair">
+    <div><img class="preview" src="preview-lobby-1600x940-hall.jpg" alt="hall 1600x940" /><div class="meta">tournament-hall.jpg · 1600×940 (lưu tham khảo)</div></div>
+    <div><img class="preview" src="preview-lobby-1120x720-hall.jpg" alt="hall 1120x720" /><div class="meta">tournament-hall.jpg · 1120×720 (lưu tham khảo)</div></div>
+  </div>
+
+  <h2>QA tách nền &amp; co giãn 9-slice</h2>
+  <img class="preview" src="qa-slab.png" alt="qa-slab.png" />
+</body>
+</html>

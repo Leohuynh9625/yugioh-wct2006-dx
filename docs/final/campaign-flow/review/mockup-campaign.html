@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Campaign · Duelist Select Mockup</title>
+<style>
+  @font-face {
+    font-family: "WCT Chakra Petch";
+    src: url("../../../../public/assets/fonts/chakra-petch/files/chakra-petch-latin-700-normal.woff2") format("woff2");
+    font-weight: 700;
+    font-style: normal;
+  }
+
+  :root {
+    --font-ui: "WCT Chakra Petch", "Segoe UI", system-ui, sans-serif;
+    --gold-bright: #ffe6a8;
+    --gold-warm: #d7ad68;
+    --gold-amber: #f5c451;
+    --ivory: #fff0d3;
+    --text-main: #ede1ca;
+    --text-muted: #c8b48e;
+    --cyan-sel: #7de8ff;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #0e0b09;
+    color: var(--ivory);
+    font-family: var(--font-ui);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .screen {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background:
+      linear-gradient(180deg, rgba(14, 10, 7, 0.36) 0%, rgba(16, 11, 7, 0.16) 44%, rgba(8, 6, 4, 0.62) 100%),
+      radial-gradient(ellipse 88% 82% at 50% 42%, transparent 40%, rgba(6, 4, 3, 0.64) 100%),
+      url("campaign-hall.jpg") center 46% / cover no-repeat;
+  }
+
+  /* Shared temple header */
+  .hdr {
+    --bar-h: clamp(46px, 6.1vh, 58px);
+    position: relative;
+    z-index: 10;
+    height: var(--bar-h);
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #1c1814;
+    border-style: solid;
+    border-color: transparent;
+    border-width: 0;
+    border-image: url("../../../../public/assets/shared/header/lintel.png") 12 0 12 0 fill / 5px 0 5px 0 repeat stretch;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.72);
+  }
+  .hdr-l, .hdr-r {
+    height: 100%;
+    display: flex;
+    align-items: center;
+    gap: 0.55em;
+    font: 700 clamp(13px, calc(var(--bar-h) * 0.29), 18px) / 1 var(--font-ui);
+    letter-spacing: 0.08em;
+    color: #ffe8b3;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.88);
+    border-style: solid;
+    border-color: transparent;
+    border-width: 0;
+  }
+  .hdr-l {
+    --u: calc(var(--bar-h) / 394);
+    padding: 0 calc(260 * var(--u) + 18px) 0 24px;
+    border-image: url("../../../../public/assets/shared/header/cap-left.png") 0 260 0 0 fill / 0 calc(260 * var(--u)) 0 0 stretch;
+  }
+  .hdr-r {
+    --u: calc(var(--bar-h) / 377);
+    padding: 0 24px 0 calc(230 * var(--u) + 18px);
+    border-image: url("../../../../public/assets/shared/header/cap-right.png") 0 0 0 230 fill / 0 0 0 calc(230 * var(--u)) stretch;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Main 2-column Campaign stage */
+  .camp-stage {
+    position: relative;
+    z-index: 2;
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(310px, 26vw, 410px);
+    gap: clamp(18px, 2.2vw, 34px);
+    padding: clamp(16px, 2.4vh, 26px) clamp(20px, 2.8vw, 42px) clamp(14px, 2vh, 22px);
+    overflow: hidden;
+  }
+
+  /* ---- LEFT: TIER TABS + 4×2 GRID + PAGER ---- */
+  .camp-left {
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: clamp(10px, 1.5vh, 16px);
+  }
+
+  /* Slanted Egyptian Tier Tab Strip (campaign-tier-tab.png / -active.png, 2019×682) */
+  .tier-strip {
+    flex: none;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0;
+    padding: 0 8px;
+  }
+  .tier-tab {
+    position: relative;
+    width: calc(100% + 14px);
+    margin-left: -7px;
+    height: clamp(50px, 6.6vh, 62px);
+    padding: 6px 22px 5px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    text-align: center;
+    background: url("campaign-tier-tab.png") center / 100% 100% no-repeat;
+    border: none;
+    color: var(--text-main);
+    filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.72));
+    z-index: 1;
+  }
+  .tier-tab strong {
+    font: 700 clamp(9.5px, 0.76vw, 12px) / 1.04 var(--font-ui);
+    letter-spacing: 0.08em;
+    color: var(--gold-bright);
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+    white-space: nowrap;
+  }
+  .tier-tab span {
+    font: 700 clamp(8px, 0.62vw, 10px) / 1.08 var(--font-ui);
+    letter-spacing: 0.04em;
+    color: #d6c5a3;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.82);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+  .tier-tab em {
+    font-style: normal;
+    font: 700 clamp(8.5px, 0.66vw, 10.5px) / 1 var(--font-ui);
+    color: #ebd094;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.82);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .tier-tab.active {
+    background-image: url("campaign-tier-tab-active.png");
+    z-index: 3;
+    filter: drop-shadow(0 0 12px rgba(245, 196, 81, 0.52)) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.76));
+  }
+  .tier-tab.active strong,
+  .tier-tab.active span,
+  .tier-tab.active em {
+    color: #241404;
+    text-shadow: 0 1px 0 rgba(255, 240, 195, 0.42);
+  }
+
+  /* 4×2 Opponent Portrait Grid */
+  .camp-grid {
+    flex: 1 1 0;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    gap: clamp(10px, 1.1vw, 16px);
+  }
+  .boss-card {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.78));
+  }
+  .boss-card.active {
+    filter:
+      drop-shadow(0 0 12px rgba(125, 232, 255, 0.85))
+      drop-shadow(0 0 4px rgba(255, 255, 255, 0.65))
+      drop-shadow(0 8px 18px rgba(0, 0, 0, 0.82));
+  }
+  .boss-card-art {
+    position: absolute;
+    left: 6.4%;
+    width: 87.2%;
+    top: 4.8%;
+    height: 69.5%;
+    overflow: hidden;
+    background: radial-gradient(ellipse at 50% 42%, rgba(92, 70, 40, 0.45), #14110e 85%);
+    z-index: 1;
+  }
+  .boss-card-art img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top center;
+    display: block;
+  }
+  .boss-card-frame {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: fill;
+    pointer-events: none;
+    z-index: 2;
+  }
+  .boss-card-foot {
+    position: absolute;
+    left: 11%;
+    width: 78%;
+    top: 75.5%;
+    height: 21.5%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 0 4px;
+    text-align: center;
+    background: transparent;
+    border: none;
+    z-index: 3;
+  }
+  .boss-card.active .boss-card-foot small { color: #b7f0ff; }
+  .boss-card-foot small {
+    display: block;
+    font: 700 clamp(7.5px, 0.58vw, 9px) / 1.1 var(--font-ui);
+    letter-spacing: 0.08em;
+    color: var(--gold-warm);
+    text-transform: uppercase;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+  .boss-card-foot strong {
+    display: block;
+    margin-top: 2px;
+    font: 700 clamp(10.5px, 0.88vw, 13.5px) / 1.12 var(--font-ui);
+    letter-spacing: 0.05em;
+    color: var(--gold-bright);
+    text-transform: uppercase;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+    text-shadow: 0 1px 4px #000;
+  }
+
+  /* Pager using shared btn-square + arrow-prev/next */
+  .camp-pager {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+  }
+  .pager-btn {
+    width: 34px;
+    height: 34px;
+    border: none;
+    background: url("../../../../public/assets/shared/controls/btn-square.png") center / contain no-repeat;
+    display: grid;
+    place-items: center;
+  }
+  .pager-btn img { width: 46%; height: auto; }
+  .pager-num {
+    min-width: 68px;
+    height: 30px;
+    display: grid;
+    place-items: center;
+    background: rgba(18, 15, 12, 0.88);
+    border: 1px solid rgba(215, 173, 104, 0.56);
+    font: 700 13px / 1 var(--font-ui);
+    letter-spacing: 0.1em;
+    color: var(--ivory);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ---- RIGHT: HERO RUNE HALO + CARVED PEDESTAL ---- */
+  .camp-hero {
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0;
+  }
+  .hero-halo-wrap {
+    position: relative;
+    flex: 1 1 0;
+    min-height: 0;
+    width: 100%;
+    display: grid;
+    place-items: center;
+    margin-bottom: -14px;
+  }
+  .hero-rune-ring {
+    position: absolute;
+    height: min(96%, 392px);
+    aspect-ratio: 1 / 1;
+    width: auto;
+    object-fit: contain;
+    pointer-events: none;
+    filter: drop-shadow(0 0 18px rgba(245, 196, 81, 0.45));
+  }
+  .hero-portrait-clip {
+    position: relative;
+    z-index: 2;
+    height: min(64%, 256px);
+    aspect-ratio: 1 / 1;
+    width: auto;
+    border-radius: 50%;
+    overflow: hidden;
+    border: 2px solid rgba(255, 224, 146, 0.55);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.78);
+  }
+  .hero-portrait-clip img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  /* Carved bronze & basalt pedestal (campaign-pedestal.png, 1912×1248, 1.532:1) */
+  .hero-pedestal {
+    position: relative;
+    z-index: 3;
+    flex: none;
+    width: 100%;
+    aspect-ratio: 1912 / 1248;
+    background: url("campaign-pedestal.png") center / 100% 100% no-repeat;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10.5% 13.5% 10%;
+    text-align: center;
+    filter: drop-shadow(0 16px 32px rgba(0, 0, 0, 0.85));
+  }
+  .ped-sub {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font: 700 clamp(10px, 0.82vw, 12px) / 1 var(--font-ui);
+    letter-spacing: 0.1em;
+    color: var(--text-main);
+    text-transform: uppercase;
+  }
+  .ped-era {
+    padding: 2.5px 6px;
+    background: rgba(14, 12, 10, 0.8);
+    border: 1px solid rgba(215, 173, 104, 0.52);
+    color: var(--gold-bright);
+    font-size: 0.92em;
+  }
+  .ped-name {
+    font: 700 clamp(22px, 2.2vw, 32px) / 1.05 var(--font-ui);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--gold-bright);
+    text-shadow: 0 2px 0 #5b3714, 0 4px 12px #000;
+  }
+  .ped-fmt {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 86%;
+    gap: 6px;
+  }
+  .ped-fmt span {
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font: 700 clamp(9.5px, 0.72vw, 11px) / 1 var(--font-ui);
+    letter-spacing: 0.08em;
+    color: var(--text-muted);
+    background: rgba(14, 12, 10, 0.72);
+    border: 1px solid rgba(215, 173, 104, 0.34);
+  }
+  .ped-fmt span.active {
+    color: var(--gold-bright);
+    border-color: var(--gold-amber);
+    background: rgba(148, 102, 34, 0.34);
+    box-shadow: inset 0 0 10px rgba(245, 196, 81, 0.25);
+  }
+  .ped-cta {
+    width: 100%;
+    height: clamp(42px, 5.6vh, 52px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-style: solid;
+    border-color: transparent;
+    border-width: 0 20px;
+    background: transparent;
+    border-image: url("../../../../public/assets/options/btn-gold.png") 0 150 fill / 0 20px stretch;
+    font: 700 clamp(12.5px, 1.05vw, 15.5px) / 1 var(--font-ui);
+    letter-spacing: 0.08em;
+    color: #241404;
+    text-shadow: 0 1px 0 rgba(255, 240, 195, 0.55);
+    filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.72));
+    white-space: nowrap;
+  }
+
+  /* 1120×720 compact tuning */
+  @media (max-width: 1200px), (max-height: 760px) {
+    .camp-stage {
+      grid-template-columns: minmax(0, 1fr) 294px;
+      gap: 14px;
+      padding: 12px 16px 12px;
+    }
+    .tier-strip { padding: 0 6px; }
+    .tier-tab {
+      width: calc(100% + 10px);
+      margin-left: -5px;
+      height: 49px;
+      padding: 4px 16px 4px;
+      gap: 1.5px;
+    }
+    .tier-tab strong { font-size: 9.5px; }
+    .tier-tab span { font-size: 7.5px; letter-spacing: 0.02em; }
+    .tier-tab em { font-size: 8px; }
+    .hero-rune-ring { height: min(94%, 290px); }
+    .hero-portrait-clip { height: min(63%, 190px); }
+    .hero-pedestal { padding: 10% 13% 9.5%; }
+    .ped-name { font-size: 22px; }
+    .ped-fmt { width: 92%; }
+    .ped-fmt span { height: 24px; font-size: 9px; }
+    .ped-cta { height: 40px; font-size: 12px; }
+  }
+</style>
+</head>
+<body>
+<div class="screen">
+  <header class="hdr">
+    <div class="hdr-l"><span>&lsaquo;</span> MENU</div>
+    <div class="hdr-r">23,750 DP</div>
+  </header>
+
+  <main class="camp-stage">
+    <section class="camp-left">
+      <div class="tier-strip">
+        <div class="tier-tab active"><strong>TIER I</strong><span>NOVICE</span><em>+300 DP</em></div>
+        <div class="tier-tab"><strong>TIER II</strong><span>CHALLENGER</span><em>+600 DP</em></div>
+        <div class="tier-tab"><strong>TIER III</strong><span>CHAMPIONSHIP</span><em>+1,000 DP</em></div>
+        <div class="tier-tab"><strong>TIER IV</strong><span>WCT LEGENDS</span><em>+2,000 DP</em></div>
+        <div class="tier-tab"><strong>TIER V</strong><span>MODERN ERA</span><em>+2,500 DP</em></div>
+        <div class="tier-tab"><strong>TIER VI</strong><span>APEX LEGENDS</span><em>+4,000 DP</em></div>
+      </div>
+
+      <div class="camp-grid">
+        <div class="boss-card active">
+          <div class="boss-card-art"><img src="../../../../cache/crop/40640057.jpg" alt="Kuriboh" /></div>
+          <img class="boss-card-frame" src="campaign-card-frame.png" alt="" />
+          <div class="boss-card-foot"><small>FLUFFY GUARDIAN</small><strong>KURIBOH</strong></div>
+        </div>
+        <div class="boss-card">
+          <div class="boss-card-art"><img src="../../../../cache/crop/26202165.jpg" alt="Sangan" /></div>
+          <img class="boss-card-frame" src="campaign-card-frame.png" alt="" />
+          <div class="boss-card-foot"><small>UNDERWORLD SCAVENGER</small><strong>SANGAN</strong></div>
+        </div>
+        <div class="boss-card">
+          <div class="boss-card-art"><img src="../../../../cache/crop/26376390.jpg" alt="Copycat" /></div>
+          <img class="boss-card-frame" src="campaign-card-frame.png" alt="" />
+          <div class="boss-card-foot"><small>MIRAGE MIMIC</small><strong>COPYCAT</strong></div>
+        </div>
+        <div class="boss-card">
+          <div class="boss-card-art"><img src="../../../../public/assets/avatars/400/weevil-underwood.png" alt="Insector Haga" /></div>
+          <img class="boss-card-frame" src="campaign-card-frame.png" alt="" />
+          <div class="boss-card-foot"><small>INSECT REGIONAL CHAMP</small><strong>INSECTOR HAGA</strong></div>
+        </div>
+        <div class="boss-card">
+          <div class="boss-card-art"><img src="../../../../public/assets/avatars/400/rex-raptor.png" alt="Dinosaur Ryuzaki" /></div>
+          <img class="boss-card-frame" src="campaign-card-frame.png" alt="" />
+          <div class="boss-card-foot"><small>DINOSAUR DUELIST</small><strong>DINOSAUR RYUZAKI</strong></div>
+        </div>
+        <div class="boss-card">
+          <div class="boss-card-art"><img src="../../../../public/assets/avatars/400/mako-tsunami.png" alt="Ryota Kajiki" /></div>
+          <img class="boss-card-frame" src="campaign-card-frame.png" alt="" />
+          <div class="boss-card-foot"><small>MASTER OF THE SEAS</small><strong>RYOTA KAJIKI</strong></div>
+        </div>
+        <div class="boss-card">
+          <div class="boss-card-art"><img src="../../../../public/assets/avatars/400/ishizu-ishtar.png" alt="Anzu Mazaki" /></div>
+          <img class="boss-card-frame" src="campaign-card-frame.png" alt="" />
+          <div class="boss-card-foot"><small>LIGHT OF FRIENDSHIP</small><strong>ANZU MAZAKI</strong></div>
+        </div>
+        <div class="boss-card">
+          <div class="boss-card-art"><img src="../../../../public/assets/avatars/400/joey-wheeler.png" alt="Hiroto Honda" /></div>
+          <img class="boss-card-frame" src="campaign-card-frame.png" alt="" />
+          <div class="boss-card-foot"><small>STEEL VANGUARD</small><strong>HIROTO HONDA</strong></div>
+        </div>
+      </div>
+
+      <div class="camp-pager">
+        <button type="button" class="pager-btn"><img src="../../../../public/assets/shared/controls/arrow-prev.png" alt="" /></button>
+        <div class="pager-num">1 / 2</div>
+        <button type="button" class="pager-btn"><img src="../../../../public/assets/shared/controls/arrow-next.png" alt="" /></button>
+      </div>
+    </section>
+
+    <aside class="camp-hero">
+      <div class="hero-halo-wrap">
+        <img class="hero-rune-ring" src="campaign-rune-circle.png" alt="" />
+        <div class="hero-portrait-clip">
+          <img src="../../../../cache/crop/40640057.jpg" alt="Kuriboh" />
+        </div>
+      </div>
+      <div class="hero-pedestal">
+        <div class="ped-sub"><span>FLUFFY GUARDIAN</span><span class="ped-era">MR1</span></div>
+        <h1 class="ped-name">KURIBOH</h1>
+        <div class="ped-fmt">
+          <span>SINGLE (BO1)</span>
+          <span class="active">MATCH (BO3)</span>
+        </div>
+        <button type="button" class="ped-cta">MATCH BO3 &bull; +480 DP</button>
+      </div>
+    </aside>
+  </main>
+</div>
+</body>
+</html>

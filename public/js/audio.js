@@ -14,19 +14,45 @@ const CUE_LEVELS = {
   directRush: 1.24, direct: 1.12, directHeavy: 1.26, finish: 1.3,
 };
 
-const VARIANTS = { draw: 3, discard: 2, set: 2, flip: 2, impact: 2, heavy: 2 };
+const VARIANTS = { draw: 3, discard: 2, set: 2, flip: 2, impact: 2, heavy: 2, attackDash: 2 };
 const ATTRIBUTES = ["earth", "water", "fire", "wind", "light", "dark", "divine"];
 const SUMMON_KINDS = ["fusion", "synchro", "xyz", "pendulum", "link"];
 const SCREENS = ["hub", "campaign", "deck", "shop", "gallery", "arena", "settings", "duel"];
+const ESSENTIAL_SAMPLE_KEYS = [
+  "hover", "click",
+  "draw", "set", "flip", "reveal", "phase", "battle",
+  "summon", "special", "boss", "spell", "trap", "chain",
+  "attackDash", "directDeclare", "directRush",
+  "impact", "heavy", "direct", "directHeavy",
+  "preBreak", "break", "portraitCharge", "portraitBurst", "finish",
+  "negate", "land", "landHeavy", "landBoss",
+  "tributeSoul", "banish", "lpTick", "recover",
+];
 const SAMPLE_KEYS = [
-  "hover", "click", ...SCREENS.map(screen => `screen_${screen}`),
-  ...Object.keys(CUE_LEVELS), "shuffle", "handShuffle", "discard", "mill", "land", "landHeavy", "landBoss", "lpTick", "recover", "packRip", "packRare",
-  "victory", "defeat", "tributeSoul", "banish", "controlSteal", "equipAttach",
-  "pharaohReady", "pharaohAwaken", ...SUMMON_KINDS,
+  ...ESSENTIAL_SAMPLE_KEYS,
+  ...SCREENS.map(screen => `screen_${screen}`),
+  "ritual", "shuffle", "handShuffle", "discard", "mill", "packRip", "packRare",
+  "victory", "defeat", "controlSteal", "equipAttach",
+  "pharaohReady", "pharaohAwaken", "bossCutIn", "fusionVortex", ...SUMMON_KINDS,
   ...Object.entries(VARIANTS).flatMap(([key, count]) =>
     Array.from({ length: count - 1 }, (_, i) => `${key}_${i + 2}`)),
   ...ATTRIBUTES.flatMap(attr => [`impact_${attr}`, `heavy_${attr}`]),
 ];
+const UNIQUE_SAMPLE_KEYS = [...new Set(SAMPLE_KEYS)];
+const ESSENTIAL_SET = new Set(ESSENTIAL_SAMPLE_KEYS);
+const MAX_ACTIVE_VOICES = 14;
+const CUE_COOLDOWN_MS = {
+  lpTick: 35,
+  recover: 40,
+  break: 55,
+  preBreak: 70,
+  impact: 45,
+  heavy: 55,
+  attackDash: 70,
+  draw: 40,
+  flip: 35,
+  set: 40,
+};
 
 class SoundEngine {
   constructor() {
@@ -36,27 +62,127 @@ class SoundEngine {
     this.lastHoverAt = 0;
     this.cues = new Map();
     this.samples = new Map();
+    this.rawBuffers = new Map();
     this.variantIndex = new Map();
+    this.lastPlayedAt = new Map();
+    this.activeVoices = 0;
     this.sfxBus = null;
+    this._fetchPromise = null;
+    this._fetchDone = false;
+    this._decoding = false;
+    this.samplesReady = null;
+  }
+
+  _canSpawnVoice(key) {
+    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    const cooldown = CUE_COOLDOWN_MS[key] || 0;
+    if (cooldown > 0) {
+      const last = this.lastPlayedAt.get(key) || 0;
+      if (now - last < cooldown) return false;
+      this.lastPlayedAt.set(key, now);
+    }
+    if (this.activeVoices >= MAX_ACTIVE_VOICES && key !== "finish" && key !== "portraitBurst") {
+      return false;
+    }
+    return true;
+  }
+
+  _trackVoice(voice) {
+    this.activeVoices++;
+    voice.onended = () => {
+      this.activeVoices = Math.max(0, this.activeVoices - 1);
+    };
+  }
+
+  // Fetch WAV bytes into memory EVEN when muted (without creating AudioContext)
+  // so unmuting or first combat impact has zero network latency.
+  async preload({ essentialOnly = false, onProgress = null, timeoutMs = 8000 } = {}) {
+    if (typeof fetch !== "function") return { loaded: 0, total: 0 };
+    const keys = essentialOnly ? ESSENTIAL_SAMPLE_KEYS : UNIQUE_SAMPLE_KEYS;
+    let done = 0;
+    const total = keys.length;
+    const pending = keys.filter((k) => !this.samples.has(k) && !this.rawBuffers.has(k));
+    done = total - pending.length;
+    onProgress?.(done, total);
+    if (!pending.length) {
+      if (this.ctx) await this._decodeRawBuffers(this.ctx, keys);
+      return { loaded: total, total };
+    }
+
+    let idx = 0;
+    const deadline = Date.now() + timeoutMs;
+    const worker = async () => {
+      while (idx < pending.length && Date.now() < deadline) {
+        const key = pending[idx++];
+        try {
+          const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+          const t = ctrl ? setTimeout(() => ctrl.abort(), 3500) : null;
+          const response = await fetch(`/assets/sfx/${key}.wav`, ctrl ? { signal: ctrl.signal } : undefined);
+          if (t) clearTimeout(t);
+          if (!response.ok) {
+            done++;
+            onProgress?.(done, total);
+            continue;
+          }
+          const ab = await response.arrayBuffer();
+          this.rawBuffers.set(key, ab);
+          if (this.ctx) {
+            try {
+              const buffer = await this.ctx.decodeAudioData(ab.slice(0));
+              this.samples.set(key, buffer);
+              this.rawBuffers.delete(key);
+            } catch {
+              // Keep procedural fallback
+            }
+          }
+        } catch {
+          // Offline/timeout/missing: leave this key on procedural fallback
+        }
+        done++;
+        onProgress?.(done, total);
+      }
+    };
+    await Promise.all(Array.from({ length: 6 }, worker));
+    return { loaded: done, total };
+  }
+
+  async _decodeRawBuffers(ctx, keys = UNIQUE_SAMPLE_KEYS) {
+    if (this._decoding || !ctx) return;
+    this._decoding = true;
+    try {
+      for (const key of keys) {
+        if (this.samples.has(key)) continue;
+        const ab = this.rawBuffers.get(key);
+        if (!ab) continue;
+        try {
+          const buffer = await ctx.decodeAudioData(ab.slice(0));
+          this.samples.set(key, buffer);
+          this.rawBuffers.delete(key);
+        } catch {
+          this.rawBuffers.delete(key);
+        }
+      }
+    } finally {
+      this._decoding = false;
+    }
+  }
+
+  isEssentialReady() {
+    let count = 0;
+    for (const k of ESSENTIAL_SAMPLE_KEYS) {
+      if (this.samples.has(k) || this.rawBuffers.has(k)) count++;
+    }
+    return count >= Math.floor(ESSENTIAL_SAMPLE_KEYS.length * 0.85);
   }
 
   // Decode ahead of playback, limiting concurrent requests to the local server.
   // Never replay a late sample over the synth that already covered its event.
   async _preloadSamples(ctx) {
-    const pending = SAMPLE_KEYS.values();
-    const worker = async () => {
-      for (const key of pending) {
-        try {
-          const response = await fetch(`/assets/sfx/${key}.wav`);
-          if (!response.ok) continue;
-          const buffer = await ctx.decodeAudioData(await response.arrayBuffer());
-          this.samples.set(key, buffer);
-        } catch {
-          // Missing, offline or undecodable: leave this key on its procedural fallback.
-        }
-      }
-    };
-    await Promise.all(Array.from({ length: 4 }, worker));
+    await this._decodeRawBuffers(ctx, ESSENTIAL_SAMPLE_KEYS);
+    await this.preload({ essentialOnly: true, timeoutMs: 6000 });
+    await this._decodeRawBuffers(ctx, UNIQUE_SAMPLE_KEYS);
+    void this.preload({ essentialOnly: false, timeoutMs: 12000 });
+    this._fetchDone = true;
   }
 
   _prepareCtx() {
@@ -164,8 +290,9 @@ class SoundEngine {
     return this.sfxBus;
   }
 
-  _playSample(key, durationMs) {
+  _playSample(key, durationMs, gainScale = 1) {
     if (this.muted) return false;
+    if (!this._canSpawnVoice(key)) return true;
     const count = VARIANTS[key];
     let buffer;
     if (count) {
@@ -179,8 +306,19 @@ class SoundEngine {
     if (!ctx) return false;
     const voice = ctx.createBufferSource();
     voice.buffer = buffer;
-    if (durationMs > 0) voice.playbackRate.value = buffer.duration * 1000 / durationMs;
-    voice.connect(this._output(ctx));
+    if (durationMs > 0) {
+      const rawRate = (buffer.duration * 1000) / durationMs;
+      voice.playbackRate.value = Math.max(0.55, Math.min(2.2, rawRate));
+    }
+    this._trackVoice(voice);
+    if (gainScale !== 1) {
+      const g = ctx.createGain();
+      g.gain.value = Math.max(0, Math.min(1.5, gainScale));
+      voice.connect(g);
+      g.connect(this._output(ctx));
+    } else {
+      voice.connect(this._output(ctx));
+    }
     voice.start();
     return true;
   }
@@ -273,6 +411,54 @@ class SoundEngine {
   activateTrap() { this._cue("trap"); }
 
   directRush() { this._cue("directRush"); }
+  directDeclare() {
+    if (this._playSample("directDeclare")) return;
+    this._cue("battle");
+  }
+  attackDash(durationMs) {
+    if (this._playSample("attackDash", durationMs)) return;
+    this._cue("directRush");
+  }
+  preBreak() {
+    if (this._playSample("preBreak")) return;
+    const node = this._gain(0.24);
+    if (!node) return;
+    const { ctx, g } = node;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(2200, t);
+    osc.frequency.exponentialRampToValueAtTime(4200, t + 0.16);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+    osc.connect(g);
+    osc.start(t);
+    osc.stop(t + 0.19);
+  }
+  negate() {
+    if (this._playSample("negate")) return;
+    this._cue("chain");
+  }
+  portraitCharge(durationMs) {
+    if (this._playSample("portraitCharge", durationMs)) return;
+    const node = this._gain(0.28);
+    if (!node) return;
+    const { ctx, g } = node;
+    const dur = Math.max(0.2, Math.min(2.0, (durationMs || 770) / 1000));
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    osc.type = "sawtooth";
+    osc.frequency.setValueAtTime(68, t);
+    osc.frequency.exponentialRampToValueAtTime(280, t + dur);
+    g.gain.setValueAtTime(0.02, t);
+    g.gain.linearRampToValueAtTime(0.32, t + dur);
+    osc.connect(g);
+    osc.start(t);
+    osc.stop(t + dur + 0.02);
+  }
+  portraitBurst() {
+    if (this._playSample("portraitBurst")) return;
+    this._cue("finish");
+  }
   directHit(heavy = false) { this._cue(heavy ? "directHeavy" : "direct"); }
 
   attackImpact(heavy = false, attribute = "") {
@@ -425,6 +611,7 @@ class SoundEngine {
   }
 
   fusionVortex() {
+    if (this._playSample("fusionVortex")) return;
     const node = this._gain(.5);
     if (!node) return;
     const { ctx, g } = node;
@@ -442,6 +629,7 @@ class SoundEngine {
   }
 
   bossCutIn() {
+    if (this._playSample("bossCutIn")) return;
     const node = this._gain(.59);
     if (!node) return;
     const { ctx, g } = node;
@@ -471,21 +659,39 @@ class SoundEngine {
   chainClank() { this._cue("chain"); }
 
   finalBlow(returnMs) {
-    // Effect damage has no attacking card or return animation.
+    // finish.wav already includes pre-baked stereo room reflections so we avoid
+    // synchronous JS convolution/delay-line computation on the explosion frame.
     if (returnMs == null) return this._cue("finish");
     if (returnMs <= 0) return;
+    const sample = this.samples.get("finish");
+    if (sample) {
+      if (this.muted) return;
+      const ctx = this._ensureCtx();
+      if (!ctx) return;
+      const voice = ctx.createBufferSource();
+      voice.buffer = sample;
+      const gain = ctx.createGain();
+      const t = ctx.currentTime;
+      const playSec = Math.min(sample.duration, Math.max(0.45, returnMs / 1000));
+      gain.gain.setValueAtTime(1.0, t);
+      gain.gain.setValueAtTime(1.0, t + Math.max(0.05, playSec - 0.18));
+      gain.gain.linearRampToValueAtTime(0.0001, t + playSec);
+      voice.connect(gain);
+      gain.connect(this._output(ctx));
+      this._trackVoice(voice);
+      voice.start(t);
+      voice.stop(t + playSec + 0.02);
+      return;
+    }
     const ctx = this._ensureCtx();
     if (!ctx) return;
-    const sample = this.samples.get("finish");
-    const rate = sample?.sampleRate ?? RATE;
+    const rate = RATE;
     const seconds = returnMs / 1000;
-    const buffer = ctx.createBuffer(sample?.numberOfChannels ?? 1, Math.max(1, Math.round(rate * seconds)), rate);
-    for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
-      const input = sample ? sample.getChannelData(ch) : renderCue("finish");
-      buffer.copyToChannel(finalBlowRoom(input, rate, ch, seconds), ch);
-    }
+    const buffer = ctx.createBuffer(1, Math.max(1, Math.round(rate * seconds)), rate);
+    buffer.copyToChannel(finalBlowRoom(renderCue("finish"), rate, 0, seconds), 0);
     const voice = ctx.createBufferSource();
     voice.buffer = buffer;
+    this._trackVoice(voice);
     voice.connect(this._output(ctx));
     voice.start();
   }

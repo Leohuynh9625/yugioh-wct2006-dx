@@ -6,6 +6,8 @@ and disk-cached HD card artwork proxied from YGOPRODeck.
 """
 
 import base64
+import ctypes
+from ctypes import wintypes
 import gzip
 import json
 import math
@@ -82,6 +84,7 @@ VALID_ART_IDS = set()
 BANLIST_DATA = {"updatedAt": None, "lists": {}}
 UPDATE_META = {}
 PASSCODE_ALIASES = {}
+BOOTSTRAP_STATIC_PREFIX = b'{"cards":[],"packs":[],"banlist":{},"updateMeta":{},"passcodeAliases":{},"profile":'
 UPDATER = UpdateManager()
 
 OCG_CARDS_FULL = None
@@ -115,6 +118,100 @@ REF_CODE_RE = re.compile(r"(?<![A-Za-z0-9_])(\d{5,9})(?![A-Za-z0-9_])")
 LOAD_CARD_SCRIPT_RE = re.compile(r"c(\d{5,9})\.lua")
 
 
+def _apply_process_fullscreen_frame(is_fullscreen: bool) -> int:
+    """Clear 1px Windows DWM glass margin / border stroke on this process's fullscreen window."""
+    if sys.platform != "win32":
+        return 0
+    try:
+        user32 = ctypes.windll.user32
+        dwm = ctypes.windll.dwmapi
+        pid = os.getpid()
+
+        class _Margins(ctypes.Structure):
+            _fields_ = [
+                ("cxLeftWidth", ctypes.c_int),
+                ("cxRightWidth", ctypes.c_int),
+                ("cyTopHeight", ctypes.c_int),
+                ("cyBottomHeight", ctypes.c_int),
+            ]
+
+        hwnds = []
+        enum_proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+        def _cb(hwnd, _lparam):
+            if not user32.IsWindowVisible(hwnd):
+                return True
+            win_pid = wintypes.DWORD(0)
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(win_pid))
+            if win_pid.value == pid:
+                hwnds.append(hwnd)
+            return True
+
+        user32.EnumWindows(enum_proc(_cb), 0)
+        margins = _Margins(0, 0, 0, 0)
+        ncrp = ctypes.c_int(1 if is_fullscreen else 2)
+        corner = ctypes.c_int(1 if is_fullscreen else 0)
+        border = ctypes.c_uint(0xFFFFFFFE if is_fullscreen else 0xFFFFFFFF)
+        ico_path = APP_DIR / "assets" / "wct2006_hd.ico"
+        h_big = None
+        h_small = None
+        if ico_path.is_file():
+            user32.LoadImageW.argtypes = [
+                wintypes.HINSTANCE,
+                wintypes.LPCWSTR,
+                wintypes.UINT,
+                ctypes.c_int,
+                ctypes.c_int,
+                wintypes.UINT,
+            ]
+            user32.LoadImageW.restype = wintypes.HANDLE
+            user32.SendMessageW.argtypes = [
+                wintypes.HWND,
+                wintypes.UINT,
+                wintypes.WPARAM,
+                wintypes.LPARAM,
+            ]
+            user32.SendMessageW.restype = wintypes.LPARAM
+            h_big = user32.LoadImageW(None, str(ico_path), 1, 256, 256, 0x0010)
+            h_small = user32.LoadImageW(None, str(ico_path), 1, 32, 32, 0x0010)
+        for hwnd in hwnds:
+            dwm.DwmExtendFrameIntoClientArea(hwnd, ctypes.byref(margins))
+            dwm.DwmSetWindowAttribute(hwnd, 2, ctypes.byref(ncrp), 4)
+            dwm.DwmSetWindowAttribute(hwnd, 33, ctypes.byref(corner), 4)
+            dwm.DwmSetWindowAttribute(hwnd, 34, ctypes.byref(border), 4)
+            user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x0037)
+            if h_big:
+                user32.SendMessageW(hwnd, 0x0080, 1, h_big)
+            if h_small:
+                user32.SendMessageW(hwnd, 0x0080, 0, h_small)
+        return len(hwnds)
+    except Exception:
+        return 0
+
+
+def _quit_process_gracefully() -> None:
+    """Close this game's desktop window(s) and terminate the local server cleanly."""
+    if sys.platform == "win32":
+        try:
+            user32 = ctypes.windll.user32
+            pid = os.getpid()
+            enum_proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+            def _cb(hwnd, _lparam):
+                win_pid = wintypes.DWORD(0)
+                user32.GetWindowThreadProcessId(hwnd, ctypes.byref(win_pid))
+                if win_pid.value == pid and user32.IsWindowVisible(hwnd):
+                    # WM_CLOSE = 0x0010
+                    user32.PostMessageW(hwnd, 0x0010, 0, 0)
+                return True
+
+            user32.EnumWindows(enum_proc(_cb), 0)
+        except Exception:
+            pass
+    time.sleep(0.35)
+    os._exit(0)
+
+
 def default_profile() -> dict:
     return {
         "version": 1,
@@ -139,6 +236,7 @@ def default_profile() -> dict:
         "settings": {
             "muted": False,
             "volume": 0.65,
+            "sfxVolume": 0.65,
             "musicVolume": 0.45,
             "duelBgm": True,
             "chainMode": "AUTO",
@@ -147,6 +245,7 @@ def default_profile() -> dict:
             "banlist": "TCG",
             "includeUnreleased": True,
             "matchFormat": "bo1",
+            "showZoneOutlines": True,
         },
     }
 
@@ -468,7 +567,7 @@ class WCTHandler(BaseHTTPRequestHandler):
 
     def _send_bytes(self, status: int, body: bytes, content_type: str, cache_control: str = "no-cache", allow_gzip: bool = False) -> None:
         use_gzip = allow_gzip and len(body) >= 2048 and "gzip" in (self.headers.get("Accept-Encoding") or "").lower()
-        payload = gzip.compress(body, compresslevel=5) if use_gzip else body
+        payload = gzip.compress(body, compresslevel=1) if use_gzip else body
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(payload)))
@@ -493,11 +592,10 @@ class WCTHandler(BaseHTTPRequestHandler):
 
         if path == "/api/bootstrap":
             prof = load_profile()
+            prof_json = json.dumps(prof, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
             with OCG_LOCK:
-                snapshot = {"cards": CARDS_DATA, "packs": PACKS_DATA, "profile": prof,
-                            "banlist": BANLIST_DATA, "updateMeta": UPDATE_META,
-                            "passcodeAliases": PASSCODE_ALIASES}
-            self._send_json(200, snapshot)
+                body = BOOTSTRAP_STATIC_PREFIX + prof_json + b"}"
+            self._send_bytes(200, body, "application/json; charset=utf-8", "no-store", allow_gzip=True)
             return
 
         if path == "/api/banlist":
@@ -560,16 +658,25 @@ class WCTHandler(BaseHTTPRequestHandler):
         ext = target.suffix.lower()
         ctype = MIME_MAP.get(ext) or mimetypes.guess_type(str(target))[0] or "application/octet-stream"
         range_hdr = self.headers.get("Range")
-        if ctype.startswith(("audio/", "video/")):
-            st = target.stat()
-            total = st.st_size
-            etag = f'"{st.st_mtime_ns:x}-{total:x}"'
-            if not range_hdr and self.headers.get("If-None-Match") == etag:
-                self.send_response(304)
-                self.send_header("ETag", etag)
-                self.send_header("Cache-Control", "no-cache")
-                self.end_headers()
-                return
+        st = target.stat()
+        total = st.st_size
+        etag = f'"{st.st_mtime_ns:x}-{total:x}"'
+        is_media = ctype.startswith(("audio/", "video/"))
+        if is_media:
+            cc = "public, max-age=3600, must-revalidate"
+        elif ext in (".wasm", ".woff2"):
+            cc = "public, max-age=86400, must-revalidate"
+        elif rel.startswith("assets/") and ext in (".png", ".jpg", ".jpeg", ".webp", ".svg", ".ico"):
+            cc = "public, max-age=3600, must-revalidate"
+        else:
+            cc = "no-cache"
+        if not range_hdr and self.headers.get("If-None-Match") == etag:
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", cc)
+            self.end_headers()
+            return
+        if is_media:
             if range_hdr:
                 m_rng = re.match(r"bytes=(\d*)-(\d*)", range_hdr.strip())
                 if m_rng:
@@ -587,7 +694,7 @@ class WCTHandler(BaseHTTPRequestHandler):
                     self.send_header("Content-Range", f"bytes {start}-{end}/{total}")
                     self.send_header("Content-Length", str(len(chunk)))
                     self.send_header("ETag", etag)
-                    self.send_header("Cache-Control", "no-cache")
+                    self.send_header("Cache-Control", cc)
                     self.end_headers()
                     self.wfile.write(chunk)
                     return
@@ -597,15 +704,43 @@ class WCTHandler(BaseHTTPRequestHandler):
             self.send_header("Accept-Ranges", "bytes")
             self.send_header("Content-Length", str(len(data)))
             self.send_header("ETag", etag)
-            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Cache-Control", cc)
             self.end_headers()
             self.wfile.write(data)
             return
         data = target.read_bytes()
-        self._send_bytes(200, data, ctype, "no-cache")
+        use_gzip = ext in (".js", ".mjs", ".css", ".html", ".json", ".svg") and len(data) >= 2048 and "gzip" in (self.headers.get("Accept-Encoding") or "").lower()
+        payload = gzip.compress(data, compresslevel=1) if use_gzip else data
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(payload)))
+        self.send_header("ETag", etag)
+        self.send_header("Cache-Control", cc)
+        if use_gzip:
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
+        self.end_headers()
+        self.wfile.write(payload)
 
     def do_POST(self) -> None:
         parsed = urlparse(self.path)
+        if parsed.path == "/api/app/quit":
+            self._send_json(200, {"ok": True})
+            threading.Thread(target=_quit_process_gracefully, daemon=True).start()
+            return
+
+        if parsed.path == "/api/window/fullscreen-frame":
+            length = int(self.headers.get("Content-Length", "0"))
+            raw = self.rfile.read(length) if length > 0 else b"{}"
+            try:
+                body = json.loads(raw.decode("utf-8"))
+                is_fs = bool(body.get("fullscreen", True))
+                updated = _apply_process_fullscreen_frame(is_fs)
+                self._send_json(200, {"ok": True, "updated": updated})
+            except Exception as exc:
+                self._send_json(200, {"ok": False, "error": str(exc)})
+            return
+
         if parsed.path == "/api/ocg/duel-bundle":
             length = int(self.headers.get("Content-Length", "0"))
             raw = self.rfile.read(length) if length > 0 else b"{}"
@@ -717,6 +852,17 @@ def build_duel_bundle(requested_ids: list) -> dict:
 
 
 def _build_duel_bundle_locked(requested_ids: list) -> dict:
+    with OCG_LOCK:
+        static_payload = {
+            "cards": CARDS_DATA,
+            "packs": PACKS_DATA,
+            "banlist": BANLIST_DATA,
+            "updateMeta": UPDATE_META,
+            "passcodeAliases": PASSCODE_ALIASES,
+        }
+        raw_static = json.dumps(static_payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        BOOTSTRAP_STATIC_PREFIX = raw_static[:-1] + b',"profile":'
+
     _ensure_ocg_full_loaded()
     cards_out = {}
     scripts_out = dict(OCG_FRAMEWORK_SCRIPTS)
@@ -814,7 +960,7 @@ def reload_all_databases() -> None:
 
 
 def load_databases() -> None:
-    global CARDS_DATA, PACKS_DATA, CARDS_BY_ID, VALID_ART_IDS, BANLIST_DATA, UPDATE_META, PASSCODE_ALIASES
+    global CARDS_DATA, PACKS_DATA, CARDS_BY_ID, VALID_ART_IDS, BANLIST_DATA, UPDATE_META, PASSCODE_ALIASES, BOOTSTRAP_STATIC_PREFIX
     cards_src = _resolve_data_file("all_cards.json")
     if not cards_src.exists():
         cards_src = _resolve_data_file("wct2006_cards.json")
@@ -855,6 +1001,17 @@ def load_databases() -> None:
             PASSCODE_ALIASES = {}
     else:
         PASSCODE_ALIASES = {}
+
+    with OCG_LOCK:
+        static_payload = {
+            "cards": CARDS_DATA,
+            "packs": PACKS_DATA,
+            "banlist": BANLIST_DATA,
+            "updateMeta": UPDATE_META,
+            "passcodeAliases": PASSCODE_ALIASES,
+        }
+        raw_static = json.dumps(static_payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        BOOTSTRAP_STATIC_PREFIX = raw_static[:-1] + b',"profile":'
 
     _ensure_ocg_full_loaded()
 

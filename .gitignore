@@ -1,5 +1,6 @@
 # Heavy binaries & local artwork cache (packaged in portable .zip archive)
 YuGiOh_WCT2006_HD.exe
+Ultimate Masters Fanmade.exe
 *.exe.new
 cache/
 *_Preview.wav

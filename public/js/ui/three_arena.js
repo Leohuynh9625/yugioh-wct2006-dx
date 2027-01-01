@@ -171,7 +171,8 @@ export class ThreeArena {
     this.pointerTarget = { x: 0, y: 0 };
     this.shakeAmount = 0;
 
-    this.zoneMap = new Map(); // key -> { info, group, borderMat, fillMat, hitMesh }
+    this.zoneMap = new Map(); // key -> { info, group, border, innerBorder, borderMat, fillMat, hitMesh }
+    this.showZoneOutlines = callbacks.showZoneOutlines !== false;
     this.pickables = [];
     this.cardMeshes = new Map(); // key -> { mesh, targetPos, targetRotY, targetRotZ }
     this.deckShuffles = new Map();
@@ -219,6 +220,40 @@ export class ThreeArena {
     tex.anisotropy = this.maxAniso;
     this.texCache.set(url, tex);
     return tex;
+  }
+
+  preloadTexture(url, timeoutMs = 4000) {
+    if (!url || this.disposed) return Promise.resolve(null);
+    if (this.texCache.has(url)) {
+      const existing = this.texCache.get(url);
+      if (existing?.image?.complete && existing.image.naturalWidth > 0) return Promise.resolve(existing);
+    }
+    return new Promise((resolve) => {
+      let settled = false;
+      const done = (val) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(val);
+      };
+      const timer = setTimeout(() => done(null), timeoutMs);
+      const tex = this.texLoader.load(
+        url,
+        (loaded) => {
+          if (this.disposed) return done(null);
+          loaded.colorSpace = THREE.SRGBColorSpace;
+          loaded.anisotropy = this.maxAniso;
+          loaded.needsUpdate = true;
+          this.texCache.set(url, loaded);
+          done(loaded);
+        },
+        undefined,
+        () => done(null)
+      );
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = this.maxAniso;
+      this.texCache.set(url, tex);
+    });
   }
 
   _buildLights() {
@@ -297,14 +332,20 @@ export class ThreeArena {
       parent.add(rim);
       const url = theme.frame;
       if (!url) return;
-      const texture = this.texLoader.load(url, (map) => {
-        if (this.disposed) return;
+      const mountFrame = (map) => {
+        if (this.disposed || !map) return;
         map.colorSpace = THREE.SRGBColorSpace;
         map.anisotropy = this.maxAniso;
         // Replace only the top four bands after loading. Keep the side glow.
         rim.geometry.setDrawRange(4 * 4 * 6, Infinity);
         parent.add(buildArenaFrame(tableGeo.parameters, map, theme.frameInset));
-      });
+      };
+      const cached = this.texCache.get(url);
+      if (cached?.image?.complete && cached.image.naturalWidth > 0) {
+        mountFrame(cached);
+        return;
+      }
+      const texture = this.texLoader.load(url, mountFrame);
       this.texCache.set(url, texture);
       return;
     }
@@ -352,17 +393,18 @@ export class ThreeArena {
       border.position.y = 0.004;
       group.add(border);
 
+      let innerBorder = null;
       if (info.isEmz) {
         const innerGeo = new THREE.EdgesGeometry(new THREE.PlaneGeometry(w * 0.84, h * 0.84));
         const innerMat = new THREE.LineBasicMaterial({ color: 0xf5c451, transparent: true, opacity: 0.75 });
-        const inner = new THREE.LineSegments(innerGeo, innerMat);
-        inner.rotation.x = -Math.PI / 2;
-        inner.position.y = 0.005;
-        group.add(inner);
+        innerBorder = new THREE.LineSegments(innerGeo, innerMat);
+        innerBorder.rotation.x = -Math.PI / 2;
+        innerBorder.position.y = 0.005;
+        group.add(innerBorder);
       }
 
       this.scene.add(group);
-      const zObj = { key, info, group, borderMat, fillMat, hitMesh, baseColor, factionColor, hiddenByRuleset: false };
+      const zObj = { key, info, group, border, innerBorder, borderMat, fillMat, hitMesh, baseColor, factionColor, hiddenByRuleset: false };
       this.zoneMap.set(key, zObj);
       if (info.aliasKey) {
         this.zoneMap.set(info.aliasKey, zObj);
@@ -399,6 +441,11 @@ export class ThreeArena {
     if (this.hoveredKey && this.zoneMap.get(this.hoveredKey)?.hiddenByRuleset) {
       this.hoveredKey = null;
     }
+    this._refreshZoneAndTetherHighlights();
+  }
+
+  setZoneOutlinesVisible(visible = true) {
+    this.showZoneOutlines = Boolean(visible);
     this._refreshZoneAndTetherHighlights();
   }
 
@@ -739,7 +786,7 @@ export class ThreeArena {
     }
   }
 
-  triggerCardDestruction3D(side, row, zone, cardOrBanish = null, toBanished = false, extraDelay = 0, isDef = false, speed = 1, onBreak = null) {
+  triggerCardDestruction3D(side, row, zone, cardOrBanish = null, toBanished = false, extraDelay = 0, isDef = false, speed = 1, onBreak = null, onPreBreak = null) {
     let card = cardOrBanish;
     let banished = toBanished;
     if (typeof cardOrBanish === "boolean") {
@@ -780,7 +827,7 @@ export class ThreeArena {
       this.duelEffects.moveCard("Banish",mesh,mesh.position.clone(),rotY,side,760*speed,{delay:delaySec*1000});
       return;
     }
-    this.duelEffects.shatter(mesh, pos, rotY, artId ? card : null, delaySec, speed, onBreak);
+    this.duelEffects.shatter(mesh, pos, rotY, artId ? card : null, delaySec, speed, onBreak, onPreBreak);
   }
 
   triggerFlipReveal3D(side, row, zone, card, wasFaceDown = true, opts = {}) {
@@ -1028,13 +1075,14 @@ export class ThreeArena {
       visitedObjs.add(zObj);
       if (zObj.hiddenByRuleset) continue;
       const { side, row, zone, isEmz, aliasKey } = zObj.info;
+      const showIdle = this.showZoneOutlines;
       let col = zObj.baseColor;
-      let borderOp = isEmz ? 0.85 : 0.62;
-      let fillOp = isEmz ? 0.1 : 0.05;
+      let borderOp = showIdle ? (isEmz ? 0.85 : 0.62) : 0;
+      let fillOp = showIdle ? (isEmz ? 0.1 : 0.05) : 0;
 
       if (key === this.hoveredKey || (aliasKey && aliasKey === this.hoveredKey)) {
-        borderOp = 0.95;
-        fillOp = 0.16;
+        borderOp = showIdle ? 0.95 : 0.55;
+        fillOp = showIdle ? 0.16 : 0.08;
       }
       const linkedCol = linkedHighlightKeys.get(key) ?? (aliasKey ? linkedHighlightKeys.get(aliasKey) : undefined);
       if (linkedCol !== undefined) {
@@ -1082,6 +1130,8 @@ export class ThreeArena {
 
       zObj.borderMat.color.setHex(col);
       zObj.borderMat.opacity = borderOp;
+      if (zObj.border) zObj.border.visible = borderOp > 0.001;
+      if (zObj.innerBorder) zObj.innerBorder.visible = showIdle && !zObj.hiddenByRuleset;
       zObj.fillMat.color.setHex(col);
       zObj.fillMat.opacity = fillOp;
     }

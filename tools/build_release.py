@@ -46,13 +46,13 @@ DEV_ONLY_PUBLIC_FILES = {
 
 VFX_ENTRY_RE = re.compile(r'^[ \t]*<a href="/vfx\.html" class="dx-entry"[^>]*>.*?</a>\r?\n?', re.MULTILINE)
 
-PLAYER_README = """Yu-Gi-Oh! Ultimate Masters: World Championship 2006 DX
-======================================================
+PLAYER_README = """Ultimate Masters Fanmade
+========================
 
 HOW TO PLAY
 -----------
 1. Extract this entire folder anywhere on your PC (do not run from inside a .zip).
-2. Double-click YuGiOh_WCT2006_DX.exe to launch the game.
+2. Double-click "Ultimate Masters Fanmade.exe" to launch the game.
    - No Python installation required.
    - Requires Windows 10/11 (Edge WebView2 Runtime is built into Windows).
    - Full Offline edition: includes 9,200+ HD card artworks and the full OCGCore card database.
@@ -95,7 +95,7 @@ def run_pyinstaller() -> Path:
         "--onedir",
         "--noconsole",
         "--name",
-        "YuGiOh_WCT2006_DX",
+        "Ultimate Masters Fanmade",
         "--distpath",
         str(dist_dir),
         "--workpath",
@@ -118,10 +118,10 @@ def run_pyinstaller() -> Path:
         cmd.extend(["--icon", str(icon_path)])
     cmd.append(str(ROOT / "desktop_app.py"))
 
-    print("[1/4] Building YuGiOh_WCT2006_DX.exe with PyInstaller (--onedir)...")
+    print('[1/4] Building "Ultimate Masters Fanmade.exe" with PyInstaller (--onedir)...')
     subprocess.run(cmd, cwd=str(ROOT), check=True)
-    built = dist_dir / "YuGiOh_WCT2006_DX"
-    if not (built / "YuGiOh_WCT2006_DX.exe").is_file():
+    built = dist_dir / "Ultimate Masters Fanmade"
+    if not (built / "Ultimate Masters Fanmade.exe").is_file():
         raise RuntimeError(f"Expected exe not found at {built}")
     return built
 

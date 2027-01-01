@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<title>Tournament · Bracket & Finals Review</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #14110e; color: #f3ead8; font: 14px/1.55 "Segoe UI", sans-serif; padding: 24px 32px 48px; }
+  h1 { font-size: 21px; color: #f6d58b; margin-bottom: 6px; }
+  h2 { font-size: 16px; color: #f6d58b; margin: 26px 0 10px; border-bottom: 1px solid #85613c55; padding-bottom: 6px; }
+  p { color: #cfc3ab; margin-bottom: 10px; max-width: 1120px; }
+  code { background: #26201a; color: #ffe6a8; padding: 1px 5px; border-radius: 3px; font-size: 12.5px; }
+  .bar { margin: 14px 0 18px; }
+  button { padding: 7px 14px; background: #2c231a; color: #f6d58b; border: 1px solid #85613c; cursor: pointer; font-weight: 600; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+  .card { background: #1c1814; border: 1px solid #85613c55; padding: 12px; }
+  .stage { padding: 14px; min-height: 150px; display: grid; place-items: center; background: #101010; }
+  body.light .stage { background: #f0f0f0; }
+  .stage img { max-width: 100%; max-height: 150px; display: block; }
+  .meta { font-size: 12.5px; color: #cfc3ab; margin-top: 8px; }
+  .preview { width: 100%; max-width: 1440px; display: block; border: 1px solid #85613c66; margin-bottom: 10px; }
+  .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 16px; }
+</style>
+</head>
+<body>
+  <h1>Tournament · Bracket (Wing A/B) &amp; Finals Stage · Google Flow Review (0 credits)</h1>
+  <p>Nền đã chốt: dùng chung <code>public/assets/temple/rotunda.jpg</code>. Tái sử dụng <code>shared/header/*</code>, <code>shared/modal/ribbon.png</code>, <code>tournament_crest.png</code>, <code>options/btn-gold.png</code>, <code>options/btn-dark.png</code> và <code>tournament-slab.png</code>. Chưa sửa <code>public/</code>, chưa chạm <code>data/player_profile.json</code>, chưa commit.</p>
+  <div class="bar"><button onclick="document.body.classList.toggle('light')">Đổi nền sáng / tối</button></div>
+
+  <h2>Scout Pillar 4 bọ hung mới (3-slice dọc + nền đuốc ấm)</h2>
+  <div class="grid">
+    <div class="card"><div class="stage"><img src="scout-pillar-frame.png" alt="" /></div><div class="meta"><b>scout-pillar-frame.png</b> · 1208×2500 RGBA · <code>pink=0</code> · cắt 3 slice <code>top</code> (1372px) / <code>mid</code> (644px) / <code>bot</code> (484px) để 4 bọ hung không giãn</div></div>
+    <div class="card"><div class="stage"><img src="scout-portrait-backdrop.jpg" alt="" /></div><div class="meta"><b>scout-portrait-backdrop.jpg</b> · 1024×1024 RGB · nền đền tối với 2 ngọn đuốc ấm sau nhân vật</div></div>
+  </div>
+  <img class="preview" src="qa-scout-pillar.png" alt="QA Scout Pillar" />
+
+  <h2>5 asset bracket đã tách nền sạch</h2>
+  <div class="grid">
+    <div class="card"><div class="stage"><img src="bracket-final-frame.png" alt="" /></div><div class="meta"><b>bracket-final-frame.png</b> · 2288×1410 RGBA (1.623:1) · dùng chung cho <code>WING FINAL</code> &amp; <code>CHAMPIONSHIP</code> · <code>inner_min_alpha=255</code>, <code>pink=0</code></div></div>
+    <div class="card"><div class="stage"><img src="bracket-match.png" alt="" /></div><div class="meta"><b>bracket-match.png</b> · 3736×713 RGBA · <code>inner_min_alpha=255</code>, <code>pink=0</code></div></div>
+    <div class="card"><div class="stage"><img src="bracket-col-header.png" alt="" /></div><div class="meta"><b>bracket-col-header.png</b> · 5266×344 RGBA · <code>inner_min_alpha=255</code>, <code>pink=0</code></div></div>
+    <div class="card"><div class="stage"><img src="scout-portrait-frame.png" alt="" /></div><div class="meta"><b>scout-portrait-frame.png</b> · 1648×1646 RGBA · ô trong <code>(142, 141, 1364×1363)</code> (82.8%×82.8%), <code>pink=0</code></div></div>
+    <div class="card"><div class="stage"><img src="btn-danger.png" alt="" /></div><div class="meta"><b>btn-danger.png</b> · 2588×703 RGBA (3.68:1) · Google Flow 2K · <code>inner_min_alpha=255</code>, <code>pink=0</code></div></div>
+  </div>
+
+  <h2>Wing A (16) · 1600×940 &amp; 1120×720</h2>
+  <img class="preview" src="preview-wingA-1600x940.jpg" alt="Wing A 1600x940" />
+  <img class="preview" src="preview-wingA-1120x720.jpg" alt="Wing A 1120x720" />
+
+  <h2>Finals Stage (Top 8) · 1600×940 &amp; 1120×720</h2>
+  <img class="preview" src="preview-finals-1600x940.jpg" alt="Finals 1600x940" />
+  <img class="preview" src="preview-finals-1120x720.jpg" alt="Finals 1120x720" />
+
+  <h2>QA tách nền sáng / tối &amp; góc bọ hung</h2>
+  <img class="preview" src="qa-bracket-assets.png" alt="QA Bracket Assets" />
+</body>
+</html>
