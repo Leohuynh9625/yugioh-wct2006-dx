@@ -1,27 +1,47 @@
-# Yu-Gi-Oh! Ultimate Masters: World Championship 2006 DX
+# Ultimate Masters Fanmade
 
-A standalone Windows desktop fan remake and expanded DX edition of **Yu-Gi-Oh! Ultimate Masters: World Championship 2006**, powered by **OCGCore WASM**, a **3D Three.js duel arena**, WebGL1 3D foil card rendering, and an expanded multi-tier campaign.
+A free, non-commercial, offline Windows desktop fan game inspired by **Yu-Gi-Oh! Ultimate Masters: World Championship Tournament 2006** (GBA).
+
+Powered by **OCGCore WASM**, a **Three.js 3D duel arena**, WebGL1 3D foil card rendering, an expanded 6-tier campaign (38 opponents), Tournament mode, Deck Studio, Pack Opening, and **Pharaoh Atem Takeover**.
+
+> **Unofficial fan project:** *Yu-Gi-Oh!* is a trademark of Shueisha and Konami. This project is free, non-commercial, and not affiliated with, endorsed by, or sponsored by Konami or Shueisha.
+> **AI disclosure:** Developed with AI coding assistance (**OpenAI Codex** and **Google Antigravity**), and includes **AI-generated artwork and music**.
 
 ![Intro Screen](docs/dx-preview/dx_intro.jpg)
 
-## Download & Play (Windows — Full Offline)
+---
 
-No Python or Node.js installation required.
+## Download & Play (Windows — Full Offline v1.0.3)
 
-1. Go to [**Releases**](https://github.com/Leohuynh9625/yugioh-wct2006-dx/releases) and download **`Ultimate_Master_Final_v1_Windows.zip`** (~1.55 GB, Full Offline with 9,200+ HD artworks and complete OCGCore database).
-2. **Extract the entire `.zip` archive** to a folder on your PC (do not run the game from inside the `.zip` preview).
-3. Double-click **`YuGiOh_WCT2006_DX.exe`** to play.
+No separate Python or Node.js installation required.
 
-> **Windows SmartScreen note:** Because this is an unsigned indie fan project, Windows Defender SmartScreen may display *"Windows protected your PC"* on first launch. Click **More info → Run anyway**.  
-> **Requirements:** Windows 10 or Windows 11 (Microsoft Edge WebView2 Runtime is built into Windows).
+1. Download [**`Ultimate-Master-Final-v1.0.3.zip`**](https://github.com/Leohuynh9625/Ultimate-Master-Final/releases/download/v1.0.3/Ultimate-Master-Final-v1.0.3.zip) *(~1.99 GiB full offline archive with **9,945 cached card images**)*
+   - [SHA-256 checksum](https://github.com/Leohuynh9625/Ultimate-Master-Final/releases/download/v1.0.3/Ultimate-Master-Final-v1.0.3.zip.sha256)
+   - [Release notes (`v1.0.3`)](https://github.com/Leohuynh9625/Ultimate-Master-Final/releases/tag/v1.0.3)
+2. **Extract the entire `.zip` archive** into a new folder (do not run from inside the `.zip` viewer).
+3. Double-click **`Ultimate Masters Fanmade.exe`** to launch.
 
-## Highlights
+> **System requirements:** Windows 10 or Windows 11 with Microsoft Edge WebView2 Runtime.
+> **Windows SmartScreen note:** Because this indie fan build is not digitally code-signed, Windows Defender SmartScreen may display *"Windows protected your PC"* on first launch. Check the archive against the published SHA-256 checksum before opening it.
 
-- **3D Duel Arena & DX Visuals**: 3D card motion, card transfers (Hand / Deck / GY / Banished), 7 Special Summon gates, 3D Chain Link stage, combat impact feedback, and optional Auto Arena cinema camera.
-- **Full OCGCore Rules Engine**: Offline card database and Lua scripts supporting Master Rules (`AUTO` Era-Sync, `MR1`, `MR2`, `MR5`).
-- **6-Tier Campaign & Duel AI**: 38 campaign opponents across 6 tiers with distinct boss profiles, custom Glitch Boss deck import, and archetype-aware AI strategies.
-- **Card Gallery & 3D Foil Skins**: Hardware perspective-correct WebGL1 foil shaders (8 rarities from Common to Ghost) with tilt-responsive studio, lunar, and prism lighting.
-- **Booster Pack Shop & Deck Studio**: Animated booster pack unsealing (50 pulls across 5 pages), custom deck building, and `.ydk` / `ydke://` deck import & export.
+---
+
+## What's New in v1.0.3
+
+- Updated **Campaign**, **Tournament**, **Side Deck**, and **Coin Toss** screens
+- Smoother **Pharaoh Atem Takeover** sequence and revised duel effects
+- Faster deck selection and a **TCG / OCG / OFF** banlist switch in **Deck Studio**
+- Fullscreen startup, an Exit confirmation dialog, and optional card zone frames
+- **9,945 cached card images** bundled for offline play
+
+## Key Features
+
+- **3D Duel Arena & VFX:** Three.js 3D board motion, card transfers (Hand / Deck / GY / Banished), 7 Special Summon gates, 3D Chain Link stage, combat impact feedback, and optional Auto Arena camera.
+- **Offline OCGCore Rules Engine:** A database of 14,500+ cards and Lua scripts supporting Master Rules (`AUTO` Era-Sync, `MR1`, `MR2`, `MR5`).
+- **6-Tier Campaign & AI:** 38 campaign opponents across 6 tiers with distinct boss profiles, archetype-aware AI, custom Glitch Boss deck import, and **Tournament** mode.
+- **Card Gallery & 3D Foil Shaders:** Hardware perspective-correct WebGL1 foil rendering (8 rarities from Common to Ghost) with tilt-responsive studio, lunar, and prism lighting.
+- **Booster Pack Shop & Deck Studio:** Animated booster pack opening (50 pulls across 5 pages), custom deck building, and `.ydk` / `ydke://` deck import & export.
+- **Audio:** 19 music tracks covering menus, duels, and special events (AI-generated music).
 
 | 3D Duel HUD | Card Gallery 3D Foil |
 | :---: | :---: |
@@ -31,28 +51,58 @@ No Python or Node.js installation required.
 | :---: | :---: |
 | ![Booster Pack](docs/dx-preview/dx_pack.png) | ![Combat Feedback](docs/dx-preview/dx_combat_moves.png) |
 
-## Save Data & Importing Decks
+---
 
-- Your save file is created automatically on first launch at `data/player_profile.json`. Back up that file anytime to preserve your DP, unlocked cards, and custom decks.
-- To test a deck from **YGOPRODeck**, copy its **YDKE** code (`ydke://...`), open **Deck Studio → Import**, paste the code, and name your deck.
+## Save Data & Updating
 
-## Building a Release from Source (Developers)
+Your progress (DP, unlocked cards, custom decks, settings) is automatically saved to:
 
-Requires Python 3.12+ (`pip install -r requirements.txt`).
+```text
+data/player_profile.json
+```
+
+When updating to a newer release, close the game, back up `data/player_profile.json` from your previous folder, and copy it into the new release's `data/` folder before launching.
+
+## Importing Decks
+
+Copy any **YDKE** code (`ydke://...`) from YGOPRODeck (or prepare a `.ydk` file), open **Deck Studio → Import**, paste/select the deck, and save it with a name.
+
+---
+
+## Building from source on Windows
+
+Use Python 3.12 and a separate working copy. Install dependencies with `python -m pip install -r requirements.txt`. The checkout excludes the artwork cache and generated databases, including `data/ocg_scripts.zip` and `data/ocg_scripts.json`. Packaging requires those inputs for full offline play. The command below packages a prepared working copy.
 
 ```powershell
-# Build Full Offline player folder + ZIP archive
-python tools/build_release.py --out "..\Ultimate Master Final v1" --zip "..\Ultimate_Master_Final_v1_Windows.zip"
+python tools/build_release.py --out "..\Ultimate Masters Fanmade" --zip "..\Ultimate-Master-Final-local.zip"
 ```
 
 ## Feedback & Bug Reports
 
-Found a bug, weird card interaction, or have ideas for animations, AI, or future updates?  
-Open an issue on [**GitHub Issues**](https://github.com/Leohuynh9625/yugioh-wct2006-dx/issues/new/choose) — feedback is always welcome!
+Found a bug, card interaction issue, or have suggestions for AI difficulty, duel pacing, or UI?
+Please open an issue on [**GitHub Issues**](https://github.com/Leohuynh9625/Ultimate-Master-Final/issues) — honest feedback from playtesters is very welcome!
 
-## Credits
+---
 
-Built with card data and artwork from [YGOPRODeck](https://ygoprodeck.com/) and open-source projects from **Project Ignis**:
-- [ProjectIgnis/BabelCDB](https://github.com/ProjectIgnis/BabelCDB)
-- [ProjectIgnis/CardScripts](https://github.com/ProjectIgnis/CardScripts)
-- [ProjectIgnis/LFLists](https://github.com/ProjectIgnis/LFLists)
+## Credits & Third-Party Notices
+
+This project gratefully uses open-source resources and community card data:
+
+- **Project Ignis** *(duel rules scripts, card databases, and banlists)*:
+  - [`ProjectIgnis/CardScripts`](https://github.com/ProjectIgnis/CardScripts) — **GNU AGPL-3.0**
+  - [`ProjectIgnis/BabelCDB`](https://github.com/ProjectIgnis/BabelCDB)
+  - [`ProjectIgnis/LFLists`](https://github.com/ProjectIgnis/LFLists)
+- **OCGCore** via [ocgcore-wasm 0.1.7](https://github.com/n1xx1/ocgcore-wasm), built from [EDOPro core](https://github.com/edo9300/ygopro-core).
+- **YGOPRODeck** — Card data & artwork metadata: [https://ygoprodeck.com/](https://ygoprodeck.com/)
+- **AI Transparency:** Built with coding assistance from OpenAI Codex and Google Antigravity; contains AI-generated artwork and music.
+
+See [`CREDITS_AND_NOTICES.md`](CREDITS_AND_NOTICES.md) for full attribution details.
+
+---
+
+## License & Source Code
+
+[`LICENSE`](LICENSE) contains the GNU Affero General Public License v3.0 for Project Ignis CardScripts and the EDOPro engine. See the [third-party notices](CREDITS_AND_NOTICES.md) for component-specific terms. This notice grants no rights to third-party artwork, music or trademarks.
+
+- **Source code:** https://github.com/Leohuynh9625/yugioh-wct2006-dx/tree/final-overhaul
+- **Windows offline build (`v1.0.3`):** https://github.com/Leohuynh9625/Ultimate-Master-Final/releases/tag/v1.0.3
